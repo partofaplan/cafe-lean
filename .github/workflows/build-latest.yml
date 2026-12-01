@@ -39,5 +39,9 @@ jobs:
         with:
           context: .
           push: true
-          tags: ${{ secrets.DOCKER_USERNAME }}/${{ github.event.repository.name }}:1.0.0-latest
+          # Two tags for the same image. The sha tag names exactly one build and never moves;
+          # the deploy asks for it, so a registry cache can never hand back an older image.
+          tags: |
+            ${{ secrets.DOCKER_USERNAME }}/${{ github.event.repository.name }}:1.0.0-latest
+            ${{ secrets.DOCKER_USERNAME }}/${{ github.event.repository.name }}:sha-${{ github.sha }}
           no-cache: true

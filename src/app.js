@@ -459,6 +459,17 @@ function createApp(options = {}) {
     });
 
     // Moving or deleting the topic under discussion can end the discussion, hence the timer sync.
+    // Participants answer "keep going or move on?" when a discussion's time is up
+    handle('continue_vote', { participant: true }, (payload, meeting) => {
+      const result = commit(meeting, rules.castContinueVote(meeting, session.participantId, payload.choice));
+      if (result.ok) sendYourVotes(meeting);
+      return result;
+    });
+
+    handle('set_options', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.setOptions(meeting, payload))
+    ));
+
     handle('move_topic', { admin: true }, (payload, meeting) => (
       commit(meeting, rules.moveTopic(meeting, payload.topicId, payload.column), { timer: true })
     ));

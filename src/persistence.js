@@ -28,6 +28,7 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
         currentTopicId: m.currentTopicId,
         endedAt: m.endedAt,
         lastPhase: m.lastPhase,
+        hideVotes: !!m.hideVotes,
         createdAt: m.createdAt,
         lastActivityAt: m.lastActivityAt,
         maxVotesPerParticipant: m.maxVotesPerParticipant,
@@ -103,6 +104,8 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
       currentTopicId: byId.has(m.currentTopicId) ? m.currentTopicId : null,
       endedAt: Number(m.endedAt) || null,
       lastPhase: PHASES.includes(m.lastPhase) ? m.lastPhase : (PHASES.includes(m.phase) ? m.phase : null),
+      hideVotes: m.hideVotes === true,
+      continueVote: null,
       createdAt: Number(m.createdAt) || Date.now(),
       lastActivityAt: Number(m.lastActivityAt) || Number(m.createdAt) || Date.now(),
       maxVotesPerParticipant: Number(m.maxVotesPerParticipant) || config.maxVotes,
@@ -145,6 +148,9 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
             meeting.phasePaused = true; meeting.phaseRemainingMs = 0; meeting.phaseEndsAt = null;
           }
         }
+        // A discussion whose time is up is waiting on the room's keep-going answer; answers
+        // given before the restart are not kept, so the question simply opens again.
+        if (meeting.phase === 'discuss' && meeting.phasePaused && !meeting.phaseRemainingMs) meeting.continueVote = new Map();
       } catch (e) {
         console.error(`Skipping unreadable meeting ${id}:`, e.message);
       }

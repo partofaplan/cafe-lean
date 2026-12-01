@@ -419,3 +419,76 @@ test('facilitator flow over sockets', async (t) => {
     void p;
   });
 });
+
+test('continue vote and hidden counts over sockets', async (t) => {
+  const app = await startApp();
+  t.after(() => app.stop());
+
+  await t.test('only participants answer, each once, and the facilitator sees the tally', async () => {
+    const { m, p, admin, startPhase, addTopic } = await setup(app, 'CONT1');
+    const viewer = await app.joinViewer(m.meetingId);
+    const cookie = await app.participantCookie(m.meetingId);
+    const p2 = await app.joinWithCookie(m.meetingId, cookie);
+    await startPhase('create');
+    const topic = await addTopic('A');
+    await startPhase('discuss', { topicId: topic.id });
+    assert.deepEqual(await call(p, 'continue_vote', { choice: 'up' }), { ok: false, error: 'no_continue_vote' });
+
+    // Let the timer run out the way the server does it
+    const meeting = app.meetings.get('CONT1');
+    require('../src/meetings').expirePhase(meeting);
+    assert.deepEqual(await call(admin, 'continue_vote', { choice: 'up' }), { ok: false, error: 'not_participant' });
+    assert.deepEqual(await call(viewer, 'continue_vote', { choice: 'up' }), { ok: false, error: 'not_participant' });
+    assert.deepEqual(await call(p, 'continue_vote', { choice: 'up' }), { ok: true });
+    assert.deepEqual(await call(p2, 'continue_vote', { choice: 'down' }), { ok: true });
+    assert.deepEqual(await call(p2, 'continue_vote', { choice: 'neutral' }), { ok: true });
+    const s = await stateWhere(admin, (x) => x.continueVote && x.continueVote.neutral === 1);
+    assert.deepEqual(s.continueVote, { up: 1, neutral: 1, down: 0 });
+    await votesWhere(p2, (v) => v.continueChoice === 'neutral');
+
+    // A second tab of the same browser shares the answer rather than adding one
+    const p2tab = await app.joinWithCookie(m.meetingId, cookie);
+    assert.equal(p2tab.lastVotes.continueChoice, 'neutral');
+    await call(p2tab, 'continue_vote', { choice: 'down' });
+    assert.deepEqual((await stateWhere(admin, (x) => x.continueVote && x.continueVote.down === 1)).continueVote, { up: 1, neutral: 0, down: 1 });
+
+    await call(admin, 'add_minute', {});
+    assert.equal((await stateWhere(admin, (x) => !x.phasePaused)).continueVote, null);
+  });
+
+  await t.test('the server asks the question itself when the discussion timer fires', async () => {
+    const { m, admin, startPhase, addTopic } = await setup(app, 'CONT2');
+    await startPhase('create');
+    const topic = await addTopic('A');
+    await startPhase('discuss', { topicId: topic.id });
+    app.meetings.get(m.meetingId).phaseEndsAt = Date.now() + 150;
+    await call(admin, 'pause_phase', {});
+    await call(admin, 'resume_phase', {}); // reschedules the server timer for the shortened end
+    const s = await stateWhere(admin, (x) => x.phasePaused && x.phaseRemainingMs === 0, 3000);
+    assert.deepEqual(s.continueVote, { up: 0, neutral: 0, down: 0 });
+  });
+
+  await t.test('with hidden counts, no role receives per-topic numbers during voting', async () => {
+    const { m, p, admin, startPhase, addTopic } = await setup(app, 'HIDE1');
+    const viewer = await app.joinViewer(m.meetingId);
+    assert.deepEqual(await call(p, 'set_options', { hideVotes: true }), { ok: false, error: 'not_authorized' });
+    assert.deepEqual(await call(admin, 'set_options', { hideVotes: true }), { ok: true });
+    await startPhase('create');
+    const topic = await addTopic('Secret favourite');
+    await startPhase('voting');
+    await call(p, 'vote', { topicId: topic.id });
+    for (const socket of [admin, p, viewer]) {
+      const s = await stateWhere(socket, (x) => x.totals.votesCast === 1);
+      assert.equal(s.votesHidden, true);
+      assert.equal(s.topics[0].votes, null);
+    }
+    assert.deepEqual(p.lastVotes.topicCounts, { [topic.id]: 1 });
+    await call(admin, 'next_topic', {});
+    const revealed = await stateWhere(viewer, (x) => x.phase === 'discuss');
+    assert.equal(revealed.topics[0].votes, 1);
+    // The setting survives a save and reload
+    app.flush();
+    const saved = JSON.parse(require('fs').readFileSync(require('path').join(app.dataDir, 'state.json'), 'utf8'));
+    assert.equal(saved.HIDE1.hideVotes, true);
+  });
+});

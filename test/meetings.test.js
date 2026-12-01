@@ -57,7 +57,7 @@ test('votes: only while voting, limited per participant, removable, and kept con
   for (const id of [a, a, b]) assert.equal(rules.castVote(m, 'p1', id).ok, true);
   assert.deepEqual(rules.castVote(m, 'p1', b), { ok: false, error: 'no_votes_left' });
   assert.equal(rules.castVote(m, 'p2', b).ok, true);
-  assert.deepEqual(rules.participantVotes(m, 'p1'), { topicCounts: { [a]: 2, [b]: 1 }, max: 3 });
+  assert.deepEqual(rules.participantVotes(m, 'p1'), { topicCounts: { [a]: 2, [b]: 1 }, max: 3, continueChoice: null });
   assert.equal(m.topics.find((t) => t.id === b).votes, 2);
 
   assert.equal(rules.removeVote(m, 'p1', a).ok, true);
@@ -332,4 +332,71 @@ test('the last phase is remembered after it ends, and an ended meeting can be re
   rules.endMeeting(m);
   rules.moveTopic(m, ids[1], 'doing');
   assert.equal(rules.meetingStateForClient(m).ended, false);
+});
+
+// ---- Continue vote and hidden counts ----
+
+test('when a discussion runs out of time the room is asked whether to keep going', () => {
+  const { m, ids } = meetingWithTopics([2, 1]);
+  rules.startPhase(m, { phase: 'voting' });
+  rules.expirePhase(m);
+  assert.equal(rules.continueTally(m), null, 'only discussions ask the question');
+  assert.deepEqual(rules.castContinueVote(m, 'p1', 'up'), { ok: false, error: 'no_continue_vote' });
+
+  rules.nextTopic(m);
+  assert.equal(rules.continueTally(m), null, 'not while the clock is running');
+  rules.expirePhase(m);
+  assert.deepEqual(rules.continueTally(m), { up: 0, neutral: 0, down: 0 });
+  for (const bad of ['yes', '', null, 1, {}, '__proto__']) {
+    assert.deepEqual(rules.castContinueVote(m, 'p1', bad), { ok: false, error: 'invalid_choice' });
+  }
+  rules.castContinueVote(m, 'p1', 'up');
+  rules.castContinueVote(m, 'p2', 'down');
+  rules.castContinueVote(m, 'p3', 'neutral');
+  rules.castContinueVote(m, 'p1', 'down'); // changing your mind replaces your answer
+  assert.deepEqual(rules.continueTally(m), { up: 0, neutral: 1, down: 2 });
+  assert.equal(rules.participantVotes(m, 'p1').continueChoice, 'down');
+  assert.equal(rules.participantVotes(m, 'p9').continueChoice, null);
+  assert.deepEqual(rules.meetingStateForClient(m).continueVote, { up: 0, neutral: 1, down: 2 });
+  assert.ok(!JSON.stringify(rules.meetingStateForClient(m)).includes('p1'));
+
+  // Keeping going closes the question; it is asked afresh next time
+  rules.addMinute(m);
+  assert.equal(rules.continueTally(m), null);
+  rules.expirePhase(m);
+  assert.deepEqual(rules.continueTally(m), { up: 0, neutral: 0, down: 0 });
+  // Moving on closes it too
+  rules.nextTopic(m);
+  assert.equal(rules.continueTally(m), null);
+  assert.equal(m.currentTopicId, ids[1]);
+  rules.expirePhase(m);
+  rules.endMeeting(m);
+  assert.equal(rules.continueTally(m), null);
+});
+
+test('hidden vote counts are withheld from everyone until voting ends', () => {
+  const { m, ids } = meetingWithTopics([0, 0]);
+  assert.deepEqual(rules.setOptions(m, { hideVotes: 'yes' }), { ok: false, error: 'invalid_option' });
+  assert.equal(rules.setOptions(m, {}).ok, true);
+  assert.equal(rules.meetingStateForClient(m).config.hideVotes, false);
+  rules.setOptions(m, { hideVotes: true });
+
+  rules.startPhase(m, { phase: 'voting' });
+  rules.castVote(m, 'p1', ids[1]);
+  rules.castVote(m, 'p2', ids[1]);
+  let state = rules.meetingStateForClient(m);
+  assert.equal(state.votesHidden, true);
+  assert.deepEqual(state.topics.map((t) => t.votes), [null, null]);
+  assert.equal(state.totals.votesCast, 2, 'the overall count is still shown so the room can see progress');
+  // The voter still sees their own votes
+  assert.deepEqual(rules.participantVotes(m, 'p1').topicCounts, { [ids[1]]: 1 });
+  // Still hidden when time is up but voting has not been closed
+  rules.expirePhase(m);
+  assert.equal(rules.meetingStateForClient(m).votesHidden, true);
+
+  rules.nextTopic(m);
+  state = rules.meetingStateForClient(m);
+  assert.equal(state.votesHidden, false);
+  assert.deepEqual(state.topics.map((t) => t.votes), [0, 2]);
+  assert.equal(m.currentTopicId, ids[1], 'the hidden winner is still discussed first');
 });

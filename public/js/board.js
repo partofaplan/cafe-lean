@@ -44,10 +44,13 @@ socket.on('state', (next) => {
     for (const t of sortTopics(byCol[col])){
       const c = el({ className: 'card' });
       c.appendChild(el({ text: t.title }));
-      c.appendChild(el({ className: 'votes', text: `▲ ${t.votes || 0}` }));
+      c.appendChild(el({ className: 'votes', text: CafeLean.votesText(t) }));
       cols[col].appendChild(c);
     }
   }
+  const tally = document.getElementById('continueTally');
+  tally.style.display = state.continueVote ? '' : 'none';
+  if (state.continueVote) tally.textContent = `Time is up. Keep going? ${CafeLean.tallyText(state.continueVote)}`;
   document.getElementById('participants').textContent = state.totals?.participants ?? 0;
   document.getElementById('votes').textContent = state.totals?.votesCast ?? 0;
 });

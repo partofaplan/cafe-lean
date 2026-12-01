@@ -38,6 +38,12 @@
       .item-main { flex: 1; }
       .item-status { margin-top: 4px; }
       button:disabled { opacity: 0.45; cursor: not-allowed; }
+      .continue { border-color: #92400e; background: #1f1a0e; }
+      .continue h3 { margin: 0 0 10px; }
+      .choices { display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+      .choice { padding: 14px 6px; }
+      .choice[aria-pressed="true"] { background:#1d4ed8; border-color:#93c5fd; font-weight: 600; }
+      @media (max-width: 420px){ .choices { grid-template-columns: 1fr; } }
       .phase-waiting { background: #111a3b; border: 1px solid #2b3a79; color: #c7d2fe; }
       .progress { position: relative; width: 240px; height: 8px; background: #0f1630; border:1px solid #23305f; border-radius: 999px; overflow: hidden; }
       .progress .bar { height: 100%; width: 0%; background: linear-gradient(90deg, #2563eb, #60a5fa); transition: width 0.3s ease; }
@@ -61,6 +67,15 @@
     </header>
     <div class="container">
       <div id="phaseBanner" class="phase-banner" role="status" aria-live="polite" style="display:none;">—</div>
+      <div id="continueCard" class="card continue" style="display:none;">
+        <h3 id="continueTitle">Time is up. Keep discussing this topic?</h3>
+        <div class="choices" role="group" aria-labelledby="continueTitle">
+          <button type="button" class="choice" data-choice="up">👍 Keep going</button>
+          <button type="button" class="choice" data-choice="neutral">🤷 Not sure</button>
+          <button type="button" class="choice" data-choice="down">👎 Move on</button>
+        </div>
+        <div id="continueNote" class="muted" aria-live="polite">Your answer helps the facilitator decide.</div>
+      </div>
       <div id="createCard" class="card">
         <div class="row">
           <input id="topicInput" type="text" placeholder="Propose a topic" maxlength="200" aria-label="Propose a topic" />

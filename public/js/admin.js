@@ -154,11 +154,13 @@ function nextStep(view){
     if (!top) return { hint: 'There is nothing in To Discuss to vote on. Add a topic, or stop voting.', label: 'Stop voting', run: () => send('end_phase') };
     return {
       hint: view.expired ? 'Voting time is up. Add a minute or start the discussion.' : `${plural(votesCast, 'vote')} from ${voters === 1 ? '1 person' : `${voters} people`} so far. When voting is done, start with the top topic.`,
-      urgent: view.expired, label: 'Discuss the top topic', run: nextTopic,
+      urgent: view.expired, label: state.votesHidden ? 'Reveal votes and discuss the top topic' : 'Discuss the top topic', run: nextTopic,
     };
   }
   if (view.phase === 'discuss') {
-    const prefix = view.expired ? 'Time is up. Add a minute to keep going, or move on. ' : '';
+    // When time is up the room is asked whether to keep going; show what people say.
+    const asked = view.expired && state.continueVote ? `The room says: ${CafeLean.tallyText(state.continueVote)}. ` : '';
+    const prefix = view.expired ? `Time is up. ${asked}Add a minute to keep going, or move on. ` : '';
     return top
       ? { hint: `${prefix}Up next: ${top.title}`, urgent: view.expired, label: 'Next topic', run: nextTopic }
       : { hint: `${prefix}This is the last topic.`, urgent: view.expired, label: 'Finish topic', run: nextTopic };
@@ -274,7 +276,7 @@ function render(){
       c.addEventListener('dragstart', (e) => { if(e.dataTransfer){ e.dataTransfer.setData('text/plain', t.id); } });
       c.appendChild(el({ className: 'title', text: t.title }));
       const meta = el({ className: 'meta' });
-      meta.appendChild(el({ className:'votes', text: `▲ ${t.votes || 0}` }));
+      meta.appendChild(el({ className:'votes', text: CafeLean.votesText(t) }));
       // Buttons do everything drag-and-drop does, for phones and keyboards.
       const bar = el({ className:'btnbar' });
       if (col === 'todo') {
@@ -318,6 +320,7 @@ document.body.insertAdjacentHTML('beforeend', `
       <div class="field"><label for="mDurVote">Voting</label><input id="mDurVote" type="number" min="1" max="60" /></div>
       <div class="field"><label for="mDurDiscuss">Discussing each topic</label><input id="mDurDiscuss" type="number" min="1" max="60" /></div>
       <div class="field"><label for="mVoteLimit">Votes per person</label><input id="mVoteLimit" type="number" min="1" max="10" /></div>
+      <label class="check"><input id="mHideVotes" type="checkbox" /> <span>Hide vote totals until voting ends <span class="muted">(so early votes do not sway later ones)</span></span></label>
       <div class="row" style="margin-top:14px;justify-content:flex-end;">
         <button id="mCancel" class="btn" type="button">Cancel</button>
         <button id="mSave" class="btn primary" type="button">Save</button>
@@ -358,6 +361,7 @@ function preloadTimersModal(){
   $('mDurVote').value = durations.voting;
   $('mDurDiscuss').value = durations.discuss;
   $('mVoteLimit').value = voteLimit;
+  $('mHideVotes').checked = !!(state && state.config && state.config.hideVotes);
 }
 function openTimersModal(){ preloadTimersModal(); timersDialog.open($('mDurCreate')); }
 $('mCancel').onclick = () => timersDialog.close();
@@ -366,10 +370,12 @@ $('mSave').onclick = async () => {
   const v = Number($('mDurVote').value)||durations.voting;
   const s = Number($('mDurDiscuss').value)||durations.discuss;
   const votesVal = Number($('mVoteLimit').value);
+  const hide = $('mHideVotes').checked;
   timersDialog.close(true);
   const res = await send('set_durations', { create: c, voting: v, discuss: s });
   if (!res.ok) return;
   if (Number.isFinite(votesVal) && votesVal >= 1 && votesVal !== voteLimit) await send('set_vote_limit', { maxVotes: votesVal });
+  if (hide !== !!(state && state.config && state.config.hideVotes)) await send('set_options', { hideVotes: hide });
   toast('Settings saved', 'success');
 };
 

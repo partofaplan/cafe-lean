@@ -18,7 +18,7 @@ const socket = CafeLean.connect({
     let tried = false;
     try { tried = sessionStorage.getItem('rejoinTried') === '1'; sessionStorage.setItem('rejoinTried', '1'); } catch { tried = true; }
     if (!tried) location.reload();
-    else toast('You can watch, but adding topics and voting need cookies to be allowed for this site.', 'error', 8000);
+    else toast('Allow cookies for this site to add topics and vote.', 'error', 8000);
   },
 });
 
@@ -122,7 +122,7 @@ function bannerText(view){
   // The question itself is in a card just below; say so here, where screen readers listen
   if (!view.expired) return subject;
   // (the topic is named in the question itself, so the bubble stays short enough to read whole)
-  return continueChoice ? 'Time is up. Thanks, your answer is in!' : 'Time is up: keep going or move on? Answer below.';
+  return continueChoice ? 'Thanks!' : 'Time is up!';
 }
 
 function updatePhaseUI(){
@@ -184,8 +184,13 @@ function render(){
   $('topicCount').textContent = state.topics.length;
   // While people are voting the list keeps its order, so a topic never jumps away under a finger.
   const items = sortTopics(state.topics, { byVotes: state.phase !== 'voting' && state.phase !== 'create' });
+  // Before anything has started there is no list yet: the heading and its zero would only be noise
+  const waitingToStart = items.length === 0 && !state.phase && !state.lastPhase && !state.ended;
+  $('topicCount').parentElement.hidden = waitingToStart;
   if (items.length === 0){
-    list.appendChild(el('div', 'empty', state.phase === 'create' ? 'No topics yet. Be the first to add one!' : 'No topics yet. They will appear here.'));
+    // Before anything has started, show what is coming instead of an empty list
+    if (waitingToStart) list.appendChild(howItWorks());
+    else list.appendChild(el('div', 'empty', state.phase === 'create' ? 'Be the first to add one!' : 'No topics yet.'));
   }
   for (const t of items){
     const col = t.column || 'todo';
@@ -280,6 +285,27 @@ function render(){
   }
 }
 
+// The three steps as pictures (the same rows as the ? help)
+function howItWorks(){
+  const steps = el('ol', 'mini-steps');
+  const row = (picture, strong, rest) => {
+    const item = el('li');
+    item.appendChild(picture);
+    const text = el('span');
+    text.appendChild(el('strong', null, strong));
+    if (rest) text.append(rest);
+    item.appendChild(text);
+    steps.appendChild(item);
+  };
+  const emoji = (char) => { const node = el('span', 'emoji', char); node.setAttribute('aria-hidden', 'true'); return node; };
+  const beans = el('span', 'emoji beans'); beans.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 3; i += 1) beans.appendChild(el('span', 'token'));
+  row(emoji('💡'), 'Add topics');
+  row(beans, 'Vote:', ` you get ${plural(maxVotes, 'vote')}`);
+  row(emoji('💬'), 'Discuss', ' the winners, on a timer');
+  return steps;
+}
+
 // Who is here, and what I am called
 function renderPeople(){
   const total = (state.totals && state.totals.participants) || 0;
@@ -328,13 +354,19 @@ async function saveName(name){
   nameDialog.close(true);
   toast(name ? `Nice to meet you, ${res.name}!` : `You are ${res.name} again.`, 'success', 2600);
 }
-$('nameForm').addEventListener('submit', (e) => { e.preventDefault(); const name = $('nameInput').value.trim(); if (name) saveName(name); else $('nameInput').focus(); });
+$('nameForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('nameInput').value.trim();
+  if (name) return saveName(name);
+  toast('Type a name, or use a fun nickname.', 'info', 3000);
+  $('nameInput').focus();
+});
 $('nameReset').onclick = () => saveName('');
 
 // The first time the reactions appear, say what they are and who sees them
 function explainReactions(){
   try { if (sessionStorage.getItem('reactionsExplained')) return; sessionStorage.setItem('reactionsExplained', '1'); } catch { /* say it anyway */ }
-  toast('Tap an emoji to react. Everyone sees it float by; nobody sees who sent it.', 'info', 6000);
+  toast('Tap to react. Everyone sees it, nobody sees who sent it.', 'info', 5000);
 }
 for (const button of document.querySelectorAll('#reactBar .react')) {
   // One reaction every third of a second is all the server takes; show that instead of dropping taps silently
@@ -386,13 +418,13 @@ function renderContinue(){
   questionOpen = open;
   if (!open) return;
   const current = state.topics.find((t) => t.id === state.currentTopicId);
-  $('continueTitle').textContent = current ? `Time is up. Keep discussing "${current.title}"?` : 'Time is up. Keep discussing this topic?';
+  $('continueTitle').textContent = current ? `Keep discussing "${current.title}"?` : 'Keep discussing this topic?';
   for (const button of continueCard.querySelectorAll('.choice')) {
     button.setAttribute('aria-pressed', String(button.dataset.choice === continueChoice));
   }
   $('continueNote').textContent = continueChoice
-    ? `Thanks. So far: ${CafeLean.tallyText(state.continueVote)}. You can change your answer.`
-    : 'Your answer helps the host decide.';
+    ? `So far: ${CafeLean.tallyText(state.continueVote)}`
+    : 'The host decides.';
 }
 for (const button of continueCard.querySelectorAll('.choice')) {
   button.onclick = async () => {

@@ -125,7 +125,7 @@ test('the board reveals the winner, and the chime can be switched on', async ({ 
   await bell.click();
   await expect(bell).toHaveAttribute('aria-pressed', 'true');
   await expect(bell).toHaveText('Chime on');
-  await expect(board.locator('.toast.info')).toContainText('you will hear a ding when time is up');
+  await expect(board.locator('.toast.info')).toContainText('it dings when time is up');
   expect(await board.evaluate(() => localStorage.getItem('cafeLeanSound'))).toBe('on');
 
   await step(admin, 'Start collecting topics');

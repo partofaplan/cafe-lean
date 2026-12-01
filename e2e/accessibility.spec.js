@@ -41,6 +41,7 @@ for (const colorScheme of ['light', 'dark']) {
       await expect(admin.locator('body')).toHaveAttribute('data-role', 'facilitator');
       const setup = await context.newPage();
       await setup.goto(`/setup/${id}`);
+      await setup.locator('#settingsDetails summary').click(); // timers and votes are folded away by default
       const board = await (await browser.newContext({ colorScheme, viewport: { width: 1600, height: 900 } })).newPage();
       await board.goto(`/board/${id}`);
       const phone = watch(await (await browser.newContext({ ...devices['iPhone 13'], colorScheme })).newPage(), problems);

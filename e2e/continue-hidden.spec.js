@@ -24,8 +24,8 @@ test('when discussion time is up, the room says whether to keep going', async ({
   await shortDiscussion(admin, 'Release cadence');
   await expect(alice.locator('#continueCard')).toBeVisible({ timeout: 10_000 });
   await expect(alice.locator('#continueCard')).toBeInViewport();
-  await expect(alice.locator('#continueTitle')).toHaveText('Time is up. Keep discussing "Release cadence"?');
-  await expect(alice.locator('#phaseBanner')).toContainText('keep going or move on?');
+  await expect(alice.locator('#continueTitle')).toHaveText('Keep discussing "Release cadence"?');
+  await expect(alice.locator('#phaseBanner')).toHaveText('Time is up!');
 
   await alice.getByRole('button', { name: /Keep going/ }).tap();
   await expect(alice.getByRole('button', { name: /Keep going/ })).toHaveAttribute('aria-pressed', 'true');
@@ -47,7 +47,7 @@ test('when discussion time is up, the room says whether to keep going', async ({
   await shortDiscussion(admin, 'Release cadence');
   await expect(alice.locator('#continueCard')).toBeVisible({ timeout: 10_000 });
   await expect(alice.locator('.choice[aria-pressed="true"]')).toHaveCount(0);
-  await expect(alice.locator('#continueNote')).toHaveText('Your answer helps the host decide.');
+  await expect(alice.locator('#continueNote')).toHaveText('The host decides.');
   await expect(admin.locator('#nextHint')).toContainText('Keep going 0 · Not sure 0 · Move on 0');
 });
 
@@ -96,6 +96,7 @@ test('the hidden-totals choice can be made on the setup page', async ({ browser,
   const { meetingId, admin } = await openMeeting(browser, request);
   const setup = await admin.context().newPage();
   await setup.goto(`/setup/${meetingId}`);
+  await setup.locator('#settingsDetails summary').click(); // timers and votes are folded away by default
   await expect(setup.locator('#hideVotes')).not.toBeChecked();
   await setup.locator('#hideVotes').check();
   await setup.locator('#saveDur').click();

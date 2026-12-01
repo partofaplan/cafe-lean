@@ -73,7 +73,7 @@ test('the facilitator role moves to a phone with a private code shown on the fac
   admin.on('request', (r) => urls.push(r.url()));
   await more(admin, '#handoff');
   await expect(admin.locator('#handoffOverlay')).toBeVisible();
-  await expect(admin.locator('#handoffOverlay')).toContainText('Anyone who scans this code or opens this link can run the meeting');
+  await expect(admin.locator('#handoffOverlay')).toContainText('anyone who has it can run the meeting, and that cannot be undone');
   await expect(admin.locator('#handoffQr')).toBeHidden(); // never shown until asked for
   await admin.locator('#handoffShow').click();
   const link = await scanQr(admin.locator('#handoffQr'));
@@ -155,7 +155,7 @@ test('setup warns when its links would only open on this computer', async ({ bro
   const { meetingId, admin } = await openMeeting(browser, request);
   const setup = await admin.context().newPage();
   await setup.goto(`/setup/${meetingId}`); // the test server is reached as 127.0.0.1
-  await expect(setup.locator('#localNote')).toContainText('only opens on this computer');
+  await expect(setup.locator('#localNote')).toContainText('Phones cannot open "localhost"');
 });
 
 test('a participant reaches the summary and gets back to the meeting', async ({ browser, request }) => {
@@ -334,4 +334,65 @@ test('idle labels follow where the topics are, not only the last step', async ({
   expect(await label({ topics: [topic('todo')], lastPhase: 'voting' })).toBe('Voting has stopped');
   expect(await label({ topics: [topic('todo'), topic('done')], lastPhase: 'discuss' })).toBe('Between topics');
   expect(await label({ topics: [topic('todo')], lastPhase: 'discuss', ended: true })).toBe('Meeting ended');
+});
+
+// ----- Less text -----
+
+test('setup shows the join code, keeps settings folded with their values, and unfolds on a mistake', async ({ browser, request }) => {
+  const { meetingId, admin } = await openMeeting(browser, request);
+  const setup = await admin.context().newPage();
+  await setup.goto(`/setup/${meetingId}`);
+  expect(await scanQr(setup.locator('#joinQr'))).toBe(new URL(`/join/${meetingId}`, setup.url()).href);
+  const fold = setup.locator('#settingsDetails');
+  await expect(fold).not.toHaveAttribute('open', '');
+  await expect(fold.locator('summary')).toContainText('Topics 5 · Voting 3 · Each topic 5 min · 3 votes each');
+  await expect(setup.locator('#durCreate')).toBeHidden();
+  // Edits show in the folded line straight away, before they are saved
+  await fold.locator('summary').click();
+  await setup.locator('#durDiscuss').fill('12');
+  await setup.locator('#voteLimit').fill('');
+  await fold.locator('summary').click();
+  await expect(fold.locator('summary')).toContainText('Each topic 12 min');
+  // Starting with a bad value opens the fold and puts the cursor in the field
+  await setup.locator('#startCreate').click();
+  await expect(setup.locator('.toast.error')).toContainText('votes per participant');
+  await expect(fold).toHaveAttribute('open', '');
+  await expect(setup.locator('#voteLimit')).toBeFocused();
+  await expect(setup).toHaveURL(new RegExp(`/setup/${meetingId}$`));
+});
+
+test('nothing explains itself unasked: no pop-up help for a first-time host, and a newcomer sees the three steps', async ({ browser, request }) => {
+  const created = await (await request.post('/api/create')).json();
+  const context = await browser.newContext();
+  await context.addInitScript(([id, token]) => localStorage.setItem(`adminToken:${id}`, token), [created.meetingId, created.adminToken]);
+  const admin = await context.newPage();
+  await admin.goto(`/admin/${created.meetingId}`);
+  await expect(admin.locator('body')).toHaveAttribute('data-role', 'facilitator');
+  await expect(admin.locator('#helpOverlay')).toBeHidden();
+  await expect(admin.locator('#primaryAction')).toHaveText('Start collecting topics');
+  await admin.locator('#helpBtn').click();
+  await expect(admin.locator('#helpOverlay .mini-steps li')).toHaveCount(3);
+  await admin.keyboard.press('Escape');
+
+  const phone = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
+  await phone.goto(`/join/${created.meetingId}`);
+  await expect(phone.locator('#list .mini-steps li')).toContainText(['Add topics', 'Vote: you get 3 votes', 'Discuss the winners, on a timer']);
+  await step(admin, 'Start collecting topics');
+  await expect(phone.locator('#list .mini-steps')).toHaveCount(0);
+  await expect(phone.locator('#list .empty')).toHaveText('Be the first to add one!');
+});
+
+test('the board tells the room what to do on their phones', async ({ browser, request }) => {
+  const { meetingId, admin, participants: [alice] } = await openMeeting(browser, request);
+  const board = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+  await board.goto(`/board/${meetingId}`);
+  await expect(board.locator('#nowDiscussing')).toBeHidden();
+  await step(admin, 'Start collecting topics');
+  await expect(board.locator('#currentTopic')).toHaveText('Add your topics on your phone');
+  await addTopic(alice, 'Something');
+  await step(admin, 'Start voting');
+  await expect(board.locator('#currentTopic')).toHaveText('Vote on your phone');
+  await step(admin, 'Discuss the top topic');
+  await expect(board.locator('#heroLabel')).toHaveText('Now discussing');
+  await expect(board.locator('#currentTopic')).toHaveText('Something');
 });

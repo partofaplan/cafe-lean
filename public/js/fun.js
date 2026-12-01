@@ -149,7 +149,7 @@ window.Fun = (function(){
       try { localStorage.setItem(SOUND_KEY, next ? 'on' : 'off'); } catch { /* not remembered */ }
       if (next) chime();
       show();
-      if (typeof toast === 'function') toast(next ? 'Chime on: you will hear a ding when time is up.' : 'Chime off.', 'info', 3000);
+      if (typeof toast === 'function') toast(next ? 'Chime on: it dings when time is up.' : 'Chime off.', 'info', 3000);
     });
     show();
   }

@@ -69,4 +69,14 @@ async function more(admin, selector) {
   await admin.locator(selector).click();
 }
 
-module.exports = { test, watch, dismissHelp, openMeeting, addTopic, step, more };
+// Decodes a QR code from a screenshot of it and returns its text. This proves the code encodes
+// the right thing and renders cleanly; it cannot prove a camera reads it from across a room.
+async function scanQr(locator) {
+  const jsQR = require('jsqr');
+  const { PNG } = require('pngjs');
+  const png = PNG.sync.read(await locator.screenshot());
+  const result = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
+  return result ? result.data : null;
+}
+
+module.exports = { test, watch, dismissHelp, openMeeting, addTopic, step, more, scanQr };

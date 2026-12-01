@@ -169,24 +169,6 @@ test('a participant sees what is happening before the meeting starts and when ti
   await expect(phone.locator('#createCard')).toBeVisible();
 });
 
-test('the landing page explains a link to a meeting that does not exist', async ({ page }) => {
-  await page.goto('/join/nope99');
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('#notice')).toContainText('could not find a meeting with the code NOPE99');
-  await page.goto('/?missing=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E');
-  await expect(page.locator('#notice')).toBeVisible();
-  expect(await page.locator('#notice img').count()).toBe(0);
-});
-
-test('choosing a meeting code that is taken says so', async ({ page, request }) => {
-  await request.post('/api/create-with-id', { data: { meetingId: 'TAKEN77' } });
-  await page.goto('/');
-  page.once('dialog', (dialog) => dialog.accept('taken77'));
-  await page.locator('#customCode').click();
-  await expect(page.locator('.toast.error')).toContainText('TAKEN77 is already in use');
-  await expect(page).toHaveURL(/\/$/);
-});
-
 test('setup saves every setting before starting, and is read-only without the token', async ({ browser, request }) => {
   const { meetingId, admin } = await openMeeting(browser, request);
   const setup = await admin.context().newPage();

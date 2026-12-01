@@ -19,6 +19,9 @@
       button.primary { background: #2563eb; border-color: #2563eb; font-weight: 600; }
       button.small { font-size: 14px; padding: 6px 10px; }
       .link { color: #93c5fd; overflow-wrap: anywhere; }
+      .qr { width: 160px; flex: none; border-radius: 8px; overflow: hidden; background:#fff; line-height: 0; }
+      .qr svg { width: 100%; height: auto; display:block; }
+      .qr.qr-missing { width: auto; max-width: 280px; padding: 10px 12px; background: transparent; border: 1px dashed #5b6aa5; color: #a3b0d4; font-size: 14px; line-height: 1.4; }
       .steps li { margin-bottom: 14px; line-height: 1.5; }
       .phase { display:grid; grid-template-columns: 1fr auto; gap: 10px; align-items:center; margin-top: 12px; }
       .phase h3 { margin: 0; }
@@ -26,6 +29,7 @@
       .vote-limit strong { color: var(--primary); }
     </style>
     <script src="/socket.io/socket.io.js"></script>
+    <script src="/vendor/qrcode.js"></script>
     <script src="/ui.js"></script>
     <script src="/js/common.js"></script>
   </head>
@@ -94,12 +98,19 @@
           <li>
             Send people the join link:
             <div class="row"><a id="shareLink" class="link"></a><button id="copyJoin" class="small">Copy</button></div>
+            <div class="muted">In the room, people can also scan the code shown on the board.</div>
           </li>
           <li>Put the board on a shared screen: <a id="boardLink" class="link" target="_blank" rel="noopener">Open board ↗</a></li>
           <li>
             Want to run the meeting from another device, such as your phone?
-            <button id="copyAdminLink" class="small">Copy facilitator link</button>
-            <div class="muted">Anyone who opens that link can run this meeting, so only send it to yourself or a co-facilitator.</div>
+            <div class="row" style="align-items:flex-start; margin-top:6px;">
+              <div id="adminQr" class="qr" hidden></div>
+              <div>
+                <button id="showAdminQr" class="small">Show my private facilitator code</button>
+                <button id="copyAdminLink" class="small">Copy facilitator link</button>
+                <div class="muted" style="margin-top:6px;"><strong>Private.</strong> Anyone who scans this code or opens that link can run the meeting, and it cannot be taken back. Do not show it while this screen is shared, projected or recorded. It hides itself after 30 seconds. (For people joining, use the code on the board.)</div>
+              </div>
+            </div>
           </li>
         </ol>
       </div>

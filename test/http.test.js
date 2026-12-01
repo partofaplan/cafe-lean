@@ -56,3 +56,33 @@ test('http api', async (t) => {
     }
   });
 });
+
+test('joining and sharing endpoints', async (t) => {
+  const app = await startApp({ limits: { lookupsPerWindow: 6 } });
+  t.after(() => app.stop());
+  await app.createMeeting('LOOKUP1');
+
+  await t.test('the landing page can check whether a code exists', async () => {
+    const found = await app.api('GET', '/api/meetings/lookup-1');
+    assert.equal(found.status, 200);
+    assert.deepEqual(await found.json(), { exists: true, meetingId: 'LOOKUP1' });
+    const missing = await app.api('GET', '/api/meetings/NOPE99');
+    assert.equal(missing.status, 404);
+    assert.deepEqual(await missing.json(), { exists: false });
+    // Nothing about the meeting leaks through the lookup
+    assert.deepEqual(Object.keys(await (await app.api('GET', '/api/meetings/LOOKUP1')).json()).sort(), ['exists', 'meetingId']);
+  });
+
+  await t.test('lookups are rate limited so codes cannot be enumerated quickly', async () => {
+    const statuses = [];
+    for (let i = 0; i < 6; i += 1) statuses.push((await app.api('GET', `/api/meetings/GUESS${i}`)).status);
+    assert.ok(statuses.includes(429), statuses.join(','));
+  });
+
+  await t.test('the QR library is served from this origin as JavaScript', async () => {
+    const res = await app.api('GET', '/vendor/qrcode.js');
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /javascript/);
+    assert.match(await res.text(), /QR Code Generator/);
+  });
+});

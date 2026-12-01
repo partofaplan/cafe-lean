@@ -62,6 +62,10 @@
       .dialog li { margin-bottom: 6px; line-height: 1.5; }
       .field { display:flex; justify-content:space-between; align-items:center; gap: 12px; margin-top: 10px; }
       .field input { width: 90px; }
+      .qr { width: min(320px, 70vw); margin: 12px auto; border-radius: 8px; overflow: hidden; background:#fff; line-height: 0; }
+      .qr svg { width: 100%; height: auto; display:block; }
+      .join-url { font-size: 20px; font-weight: 700; color: #bfdbfe; overflow-wrap: anywhere; text-align:center; }
+      .qr.qr-missing { width: auto; max-width: 280px; padding: 10px 12px; background: transparent; border: 1px dashed #5b6aa5; color: #a3b0d4; font-size: 14px; line-height: 1.4; }
       kbd { background:#111a3b; border:1px solid #2b3a79; border-radius:4px; padding:1px 6px; font-size: 13px; }
       @media (max-width: 900px){
         .cols { grid-template-columns: 1fr; }
@@ -73,6 +77,7 @@
       }
     </style>
     <script src="/socket.io/socket.io.js"></script>
+    <script src="/vendor/qrcode.js"></script>
     <script src="/ui.js"></script>
     <script src="/js/common.js"></script>
   </head>
@@ -84,6 +89,7 @@
         <div class="row">
           <a id="openBoard" class="btn" target="_blank" rel="noopener">Open board ↗</a>
           <button id="copyLink" class="btn">Copy join link</button>
+          <button id="showQr" class="btn">Show join code</button>
           <button id="copyAdminLink" class="btn facilitator-only" title="Use this link to run the meeting from another device">Copy facilitator link</button>
           <button id="helpBtn" class="btn" title="How it works" aria-label="How it works">?</button>
         </div>

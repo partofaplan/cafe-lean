@@ -168,7 +168,51 @@ window.CafeLean = (function(){
   }, true);
   const anyDialogOpen = () => openDialogs.length > 0;
 
+  // Draws a QR code for `text` as an SVG element (dark modules on a white card, so it scans
+  // in any theme). Needs /vendor/qrcode.js on the page.
+  function qrSvg(text, label){
+    const qr = qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    const count = qr.getModuleCount();
+    const quiet = 4; // the margin scanners need around the code
+    const size = count + quiet * 2;
+    let d = '';
+    for (let row = 0; row < count; row += 1) {
+      for (let col = 0; col < count; col += 1) {
+        if (qr.isDark(row, col)) d += `M${col + quiet},${row + quiet}h1v1h-1z`;
+      }
+    }
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', label || 'QR code');
+    svg.setAttribute('shape-rendering', 'crispEdges');
+    const background = document.createElementNS(ns, 'rect');
+    background.setAttribute('width', size); background.setAttribute('height', size); background.setAttribute('fill', '#ffffff');
+    const modules = document.createElementNS(ns, 'path');
+    modules.setAttribute('d', d); modules.setAttribute('fill', '#000000');
+    svg.appendChild(background); svg.appendChild(modules);
+    return svg;
+  }
+
+  // Puts a QR code for `text` inside `container`, replacing whatever was there.
+  function showQr(container, text, label){
+    container.textContent = '';
+    container.classList.remove('qr-missing');
+    try { container.appendChild(qrSvg(text, label)); }
+    catch {
+      // The QR script did not load: say so readably instead of leaving an empty white box
+      container.classList.add('qr-missing');
+      container.textContent = 'The scannable code could not be loaded. Use the address instead.';
+    }
+  }
+
+  const joinUrl = `${location.origin}/join/${meetingId}`;
+  const shortUrl = (url) => url.replace(/^https?:\/\//, '');
+
   function plural(n, word){ return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
-  return { meetingId, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, plural, PHASE_NAMES };
+  return { meetingId, joinUrl, shortUrl, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, PHASE_NAMES };
 })();

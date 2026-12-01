@@ -26,6 +26,7 @@ const PUBLIC_DIR = path.join(ROOT, 'public');
 const ID = customAlphabet('123456789ABCDEFGHJKLMNPQRSTUVWXYZ', 6);
 const TOPIC_ID = customAlphabet('0123456789abcdefghijklmnopqrstuvwxyz', 10);
 const MEETING_ID_RE = /^[A-Z0-9]{4,12}$/;
+const QR_LIBRARY = require.resolve('qrcode-generator');
 
 const fail = (error) => ({ ok: false, error });
 
@@ -55,6 +56,7 @@ function limitsFromEnv(env = process.env) {
     // HTTP: meetings created, and new browser identities issued, per IP per window
     createPerWindow: intFromEnv(env.RATE_CREATE, 20),
     identitiesPerWindow: intFromEnv(env.RATE_IDENTITIES, 120),
+    lookupsPerWindow: intFromEnv(env.RATE_LOOKUPS, 300),
     windowMs: 10 * 60 * 1000,
     // Sockets: open connections in total, per IP and per meeting
     maxConnections: intFromEnv(env.MAX_CONNECTIONS, 5000),
@@ -186,6 +188,20 @@ function createApp(options = {}) {
       adminUrl: `/admin/${meetingId}`,
     };
   }
+
+  // The QR code generator runs in the browser (so links that carry the facilitator key are
+  // never sent to the server); it is served from the installed package.
+  app.get('/vendor/qrcode.js', (req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(QR_LIBRARY);
+  });
+
+  // Lets the landing page check a code before sending someone to a page that does not exist.
+  app.get('/api/meetings/:id', limiter(limits.lookupsPerWindow), (req, res) => {
+    const id = normalizeMeetingId(req.params.id);
+    if (!meetings.has(id)) return res.status(404).json({ exists: false });
+    res.json({ exists: true, meetingId: id });
+  });
 
   const neverUsed = (meeting) => meeting.lastActivityAt === meeting.createdAt && !io.sockets.adapter.rooms.has(meeting.id);
 

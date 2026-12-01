@@ -94,7 +94,7 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 - `UNUSED_MEETING_TTL_HOURS`: meetings in which nothing ever happened are deleted after this long (default `24`)
 - `MAX_MEETINGS`, `MAX_TOPICS`, `MAX_TOPICS_PER_PARTICIPANT`: caps (defaults `5000`, `200`, `10`). At the meeting cap, the oldest never-used meeting is replaced
 - `MAX_CONNECTIONS`, `MAX_CONNECTIONS_PER_IP`, `MAX_ROOM_CONNECTIONS`: open socket connections in total, per address and per meeting (defaults `5000`, `200`, `500`). Raise the per-address value if more than about 150 people join from one office network
-- `RATE_CREATE`, `RATE_IDENTITIES`: meetings created and new browsers admitted per IP per 10 minutes (defaults `20`, `120`)
+- `RATE_CREATE`, `RATE_IDENTITIES`, `RATE_LOOKUPS`: meetings created, new browsers admitted, and code lookups per IP per 10 minutes (defaults `20`, `120`, `300`)
 
 ## Security model
 
@@ -123,9 +123,16 @@ Rules worth knowing:
 - When a timer reaches zero the meeting waits: the facilitator adds a minute or moves on.
 - Countdowns use the server's clock, and pages reconnect and catch up automatically after losing signal.
 
+### Getting people in
+
+- The board shows a QR code and the join address, large until voting starts and as a strip afterwards for latecomers.
+- The facilitator screen has **Copy join link** and **Show join code** (a full-size QR to hold up or share on a call).
+- On the landing page people can type the meeting code; it is checked before they are sent anywhere, and lower case, spaces and dashes are accepted.
+- A link to a meeting that does not exist lands on the landing page with an explanation and the code filled in for correction.
+
 ### Running the meeting from another device
 
-The device that creates a meeting is signed in as its facilitator. To continue on another device (for example your phone), press **Copy facilitator link** and open that link there. The link carries the meeting's key after the `#`, which browsers never send to the server; the page takes the key and removes it from the address bar. Anyone with the link can run the meeting, so treat it like a password: send it only to yourself or a co-facilitator, and note that the browser that opens it may keep the link in its history. The key cannot be changed once a meeting exists. A device without the key sees the facilitator screen as view only, and a wrong or outdated link never replaces a key the device already holds.
+The device that creates a meeting is signed in as its facilitator. To continue on another device (for example your phone), press **Copy facilitator link** and open that link there, or use **Show a code to scan with my phone** on the setup page. QR codes are drawn in the browser, so the key is never sent to the server. The link carries the meeting's key after the `#`, which browsers never send to the server; the page takes the key and removes it from the address bar. Anyone with the link can run the meeting, so treat it like a password: send it only to yourself or a co-facilitator, and note that the browser that opens it may keep the link in its history. The key cannot be changed once a meeting exists. A device without the key sees the facilitator screen as view only, and a wrong or outdated link never replaces a key the device already holds.
 
 Keyboard shortcuts on the facilitator screen: `N` next step, `P` pause/resume, `+` add a minute.
 

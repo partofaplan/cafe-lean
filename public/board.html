@@ -19,12 +19,29 @@
       .votes { color: var(--accent); font-weight: 600; }
       .muted { color: var(--muted); font-size: 14px; }
       .hint { margin: 12px 0; }
+      [hidden] { display: none !important; }
+      .join-panel { display:flex; align-items:center; gap: 16px; margin: 12px 12px 0; padding: 12px 16px; background: var(--panel); border:1px solid var(--line); border-radius: 12px; }
+      .qr { width: 132px; flex: none; border-radius: 8px; overflow: hidden; background:#fff; line-height: 0; }
+      .qr svg { width: 100%; height: auto; display:block; }
+      .qr.qr-missing { width: auto; max-width: 280px; padding: 10px 12px; background: transparent; border: 1px dashed #5b6aa5; color: #a3b0d4; font-size: 14px; line-height: 1.4; }
+      .join-lead { font-weight: 600; font-size: 18px; }
+      .join-note { color: #fde68a; font-size: 14px; margin-top: 4px; }
+      .join-how { color: var(--muted); font-size: 15px; }
+      .join-url { font-size: 20px; font-weight: 700; color: #bfdbfe; overflow-wrap: anywhere; }
+      /* Before and while topics are collected, joining is the main thing on screen */
+      .invite .join-panel { justify-content:center; padding: 24px; gap: 32px; }
+      .invite .qr { width: min(280px, 34vw); }
+      .invite .join-lead { font-size: clamp(22px, 3vw, 40px); }
+      .invite .join-how { font-size: clamp(16px, 1.6vw, 24px); }
+      .invite .join-url { font-size: clamp(22px, 3.2vw, 46px); }
+      @media (max-width: 600px){ .join-panel, .invite .join-panel { flex-direction: column; text-align:center; } }
       .footer { padding: 8px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
       @media (max-width: 900px){ .cols { grid-template-columns: 1fr; } }
       .progress { position: relative; width: 240px; height: 8px; background: #0f1630; border:1px solid #23305f; border-radius: 999px; overflow: hidden; }
       .progress .bar { height: 100%; width: 0%; background: linear-gradient(90deg, #2563eb, #60a5fa); transition: width 0.3s ease; }
     </style>
     <script src="/socket.io/socket.io.js"></script>
+    <script src="/vendor/qrcode.js"></script>
     <script src="/ui.js"></script>
     <script src="/js/common.js"></script>
   </head>
@@ -35,6 +52,16 @@
         <div class="muted">Phase: <span id="phaseLabel">—</span> • Time: <span id="phaseTime">—</span> • Read-only display</div>
         <div class="progress" title="Phase progress"><div id="phaseProgressBar" class="bar"></div></div>
       </header>
+      <section id="joinPanel" class="join-panel" aria-label="How to join">
+        <div id="joinQr" class="qr"></div>
+        <div class="join-text">
+          <div class="join-lead">Join on your phone or laptop</div>
+          <div class="join-how">Scan the code, or go to</div>
+          <div id="joinUrl" class="join-url"></div>
+          <div class="join-how">Meeting code: <strong id="joinCode"></strong></div>
+          <div id="joinLocal" class="join-note" hidden>This address only works on this computer. Open the board through the address other people can reach.</div>
+        </div>
+      </section>
       <div class="cols">
         <div class="col"><h2>To Discuss</h2><div id="todo" class="list"></div></div>
         <div class="col"><h2>Discussing</h2><div id="doing" class="list"></div></div>

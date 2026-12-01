@@ -107,6 +107,7 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 - Pages have no inline scripts or styles, so the Content-Security-Policy allows same-origin resources only.
 - Text contrast meets WCAG AA in both themes. Every screen is checked with axe in the browser test suite, in light and dark (both the device-driven dark theme and the one chosen with the switch); the participant and facilitator screens are also checked at phone size. Dialogs trap and return focus, controls have visible focus and text labels, touch targets are at least 44px on touch screens, and motion is reduced when the device asks. Printing is always dark on white.
 - These are automated checks. The app has not yet been tried with a real screen reader by someone who relies on one.
+- Usability was tested with simulated users (agents driving a real browser as a first-time participant and facilitator). [docs/hallway-test.md](docs/hallway-test.md) is a five-minute script for trying it with real colleagues; [CHANGELOG.md](CHANGELOG.md) lists what changed in 2.0.0 and what is still limited.
 
 ## Security model
 

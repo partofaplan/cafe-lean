@@ -40,6 +40,8 @@ socket.on('state', (next) => {
   // read it shrinks to a strip for latecomers, and it goes away when the meeting has ended.
   document.body.classList.toggle('invite', !state.ended && state.topics.length === 0 && (!state.phase || state.phase === 'create'));
   document.getElementById('joinPanel').hidden = !!state.ended;
+  // More waiting topics than fit one column at reading size: switch to the denser layout
+  document.body.classList.toggle('crowded', state.topics.filter((t) => (t.column || 'todo') === 'todo').length > 7);
   const cols = { todo: document.getElementById('todo'), doing: document.getElementById('doing'), done: document.getElementById('done') };
   for (const k of Object.keys(cols)) cols[k].innerHTML = '';
   const byCol = { todo: [], doing: [], done: [] };

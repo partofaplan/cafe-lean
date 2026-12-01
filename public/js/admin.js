@@ -19,7 +19,7 @@ function readKeyFromLink(){
   history.replaceState(null, '', location.pathname);
   return !!match;
 }
-readKeyFromLink();
+const cameByLink = readKeyFromLink();
 let activeKey = storedToken(); // the key this device already holds, if any
 
 // The key is checked once, when joining. After that the server remembers this connection is
@@ -170,7 +170,7 @@ function nextStep(view){
   const voters = (state.totals && state.totals.voters) || 0;
   const addMinute = () => send('add_minute');
   // Once it is over, the useful next thing is what was said; reopening lives under More
-  if (state.ended) return { hint: 'The meeting has ended. Everyone sees a thank-you message and a link to the summary. To carry on after all, choose Reopen the meeting under More.', label: 'See the meeting summary', run: () => { location.href = `/summary/${meetingId}`; } };
+  if (state.ended) return { hint: 'The meeting has ended and everyone can open the summary. To carry on, use Reopen under More.', label: 'See the meeting summary', run: () => { location.href = `/summary/${meetingId}`; } };
   if (view.phase === 'create') {
     const count = state.topics.length;
     if (count === 0 && view.expired) return { hint: 'Time is up and nobody has added a topic yet. Give people another minute, or add a topic yourself.', urgent: true, label: 'Add 1 minute', run: addMinute };
@@ -286,6 +286,13 @@ function render(){
   primary.textContent = currentStep.label;
   // Never look pressable while a step is in flight, or while nothing can be sent
   primary.disabled = !!currentStep.disabled || stepRunning || CafeLean.isOffline();
+  // Decisions for the topic on the table are one tap away, wherever the list is scrolled to
+  const onTable = currentTopic();
+  $('currentNotes').hidden = !onTable;
+  if (onTable) $('currentNotes').setAttribute('aria-label', `Decisions and notes for: ${onTable.title}`);
+  // Going back a step is said in so many words
+  $('startCreate').textContent = state.lastPhase ? 'Collect topics again' : 'Collect topics';
+  $('startVote').textContent = state.lastPhase === 'voting' || state.lastPhase === 'discuss' ? 'Vote again' : 'Start voting';
   $('reopenMeeting').hidden = !state.ended;
   $('endMeeting').hidden = !!state.ended;
 
@@ -329,7 +336,9 @@ function render(){
       if (t.notes) c.appendChild(el('div', 'notes topic-notes', t.notes));
       // Buttons do everything drag-and-drop does, for phones and keyboards.
       const bar = el('div', 'btnbar topic-actions');
-      if (col === 'todo') {
+      // Once the meeting has ended only notes can still be written; the rest comes back with Reopen
+      if (state.ended) { /* no move buttons */ }
+      else if (col === 'todo') {
         bar.appendChild(button('Discuss', '', () => startDiscuss(t.id), t, 'play'));
       } else if (col === 'doing') {
         const timerRunning = view.phase === 'discuss' && isCurrent && !view.expired;
@@ -340,7 +349,7 @@ function render(){
         bar.appendChild(button('Reopen', '', () => move(t.id, 'todo'), t, 'arrow-left'));
       }
       bar.appendChild(button(t.notes ? 'Edit notes' : 'Notes', '', () => openTopicDialog(t), t, 'note'));
-      if (col !== 'doing') bar.appendChild(button('Delete', 'btn-danger', () => del(t), t, 'trash'));
+      if (col !== 'doing' && !state.ended) bar.appendChild(button('Delete', 'btn-danger', () => del(t), t, 'trash'));
       c.appendChild(bar);
       list.appendChild(c);
     }
@@ -387,6 +396,10 @@ $('mSave').onclick = async () => {
   toast('Settings saved', 'success');
 };
 
+// The topic on the table: the one being discussed, with or without a timer
+const currentTopic = () => (state && !state.ended ? (topicById(state.currentTopicId) || inColumn('doing')[0] || null) : null);
+$('currentNotes').onclick = () => { const topic = currentTopic(); if (topic) openTopicDialog(topic); };
+
 // Wording and notes for one topic
 let dialogTopic = null;
 const topicDirty = () => !!dialogTopic && ($('tTitle').value.trim() !== dialogTopic.title || $('tNotes').value.trim() !== (dialogTopic.notes || ''));
@@ -432,8 +445,10 @@ $('helpBtn').onclick = () => helpDialog.open($('hClose'));
 $('hClose').onclick = () => helpDialog.close();
 
 // First visit: show how it works once
+// (not on a device that arrived through the private link: its owner is already running the meeting)
 try {
   const key = 'onboarded_admin_v2';
+  if (cameByLink) localStorage.setItem(key, '1');
   if (!localStorage.getItem(key)){
     helpDialog.open($('hClose'));
     localStorage.setItem(key, '1');

@@ -236,6 +236,8 @@ textarea { min-height: 140px; resize: vertical; }
 .vote-arrow:not(:disabled):hover { background: var(--accent-soft); }
 .vote-arrow.up.selected:not(:disabled):hover { background: var(--accent-hover); }
 .vote-arrow:disabled { opacity: 0.5; cursor: not-allowed; border-style: dashed; }
+/* A + that cannot be pressed never keeps its filled, pressable look */
+.vote-arrow.up.selected:disabled { background: var(--surface); color: var(--text); border-color: var(--line-strong); }
 /* Between − and + is the number of votes this person has put on the topic; the room's total is a pill on the left */
 .vote-caption { font-size: 13px; font-weight: 600; color: var(--text-muted); margin-right: 4px; }
 .vote-box .your-votes { min-width: 2.2ch; text-align: center; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -296,13 +298,15 @@ html:has(.statusbar) { scroll-padding-top: 190px; }
 .deck-next { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; min-width: 0; }
 .next-hint { font-size: 15px; color: var(--text-muted); overflow-wrap: anywhere; }
 .next-hint.urgent { color: var(--danger); font-weight: 700; }
+.deck-actions { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
 .deck-tools { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+[data-phase="ended"] #addTopicForm { display: none; }
 .view-only .facilitator-only, .view-only .topic-actions { display: none !important; }
 .menu-wrap { position: relative; }
 .menu-wrap > summary { list-style: none; }
 .menu-wrap > summary::-webkit-details-marker { display: none; }
 .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 240px; padding: 8px; display: grid; gap: 6px; background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-2); }
-.menu .btn { justify-content: flex-start; }
+.menu .btn { justify-content: flex-start; text-align: left; }
 @media (max-width: 900px) {
   /* The wrapper steps aside so its two parts sit straight in the page and the first can stick */
   .deck { display: contents; }
@@ -312,9 +316,18 @@ html:has(.statusbar) { scroll-padding-top: 190px; }
   .deck-status .timer-clock { grid-area: 1 / 2; font-size: 28px; line-height: 1; }
   .deck-status .deck-label, .deck-status .progress { grid-column: 1 / -1; }
   .deck-next { align-items: stretch; gap: 8px; }
+  .deck-actions { flex-wrap: nowrap; }
+  .deck-actions #primaryAction { flex: 1; min-width: 0; }
+  .deck-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  /* One column of lists: the topic on the table comes first, not below everything still waiting */
+  .columns .column:has(#doing .topic) { order: -1; }
   .next-hint { font-size: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .deck-tools { align-items: flex-start; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
   .menu { right: auto; left: 0; }
+}
+/* On a phone the menu is a sheet at the bottom of the screen, so no item can fall off the edge */
+@media (max-width: 560px) {
+  .menu { position: fixed; left: 12px; right: 12px; bottom: 12px; top: auto; z-index: 60; max-height: 70vh; max-height: 70dvh; overflow: auto; }
 }
 /* Keyboard focus and anything scrolled to stop below the sticky controls, not under them */
 @media (max-width: 900px) { html:has(.deck-main) { scroll-padding-top: 240px; } }
@@ -330,14 +343,19 @@ html:has(.statusbar) { scroll-padding-top: 190px; }
 /* The list still to discuss is the long one: it gets half the width and flows into as many columns as fit */
 @media (min-width: 901px) {
   .page-board .columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
-  .page-board #todo { column-width: 260px; column-gap: 8px; }
-  .page-board #todo > * { break-inside: avoid; }
+  .page-board.crowded #todo { column-width: 260px; column-gap: 8px; }
+  .page-board.crowded #todo > * { break-inside: avoid; }
 }
 .page-board:not(.invite) .qr { width: 104px; padding: 4px; }
 .page-board .topic { padding: 9px 12px; margin-bottom: 8px; }
 .page-board .topic-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .page-board .topic-meta { margin-top: 0; flex: none; }
-.page-board .topic-title { font-size: clamp(16px, 1.25vw, 22px); }
+/* Few topics: large enough to read from the back of the room. Many: smaller, in columns, so they fit. */
+.page-board .topic-title { font-size: clamp(17px, 1.6vw, 30px); }
+.page-board .topic-notes { font-size: clamp(14.5px, 1.15vw, 22px); }
+.page-board .votes, .page-board .spent { font-size: clamp(14px, 1.1vw, 20px); }
+.page-board .column > h2 { font-size: clamp(15px, 1.1vw, 20px); }
+.page-board.crowded .topic-title { font-size: clamp(16px, 1.25vw, 22px); }
 .board-top { gap: 20px; padding: 14px 20px; }
 .board-timer { margin-left: auto; text-align: right; min-width: 200px; }
 .board-timer .timer-label { font-weight: 700; font-size: clamp(16px, 1.5vw, 22px); }
@@ -377,11 +395,11 @@ body.dialog-open { overflow: hidden; } /* the page behind a dialog does not scro
 kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px; background: var(--surface-2); font: 600 13px/1.4 var(--font); }
 
 #toastHost { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 200; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
-.toast { max-width: 440px; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--text); color: var(--bg); font-size: 15px; font-weight: 600; box-shadow: var(--shadow-2); border-left: 5px solid var(--line-strong); transition: opacity 0.3s, transform 0.3s; pointer-events: auto; }
+.toast { max-width: 440px; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--text); color: var(--bg); font-size: 15px; font-weight: 600; box-shadow: var(--shadow-2); transition: opacity 0.3s, transform 0.3s; pointer-events: auto; }
 .toast.leaving { opacity: 0; transform: translateY(6px); }
-.toast.success { border-left-color: var(--success-soft); }
-.toast.error { background: var(--danger); color: var(--surface); border-left-color: var(--danger-soft); }
-.toast.info { border-left-color: var(--voting-soft); }
+.toast.error { background: var(--danger); color: var(--surface); }
+/* Room under the last topic, so a message at the bottom of the screen never hides the one just added */
+.page-join main { padding-bottom: 96px; }
 
 /* Sits at the top of the page, in the flow, so it pushes the page down instead of covering the
    header. Sticky headers move below it (its height is published as --offline-h by common.js). */

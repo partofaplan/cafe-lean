@@ -9,7 +9,7 @@ test('participants can reword and withdraw their own topics while collecting', a
   await addTopic(bob, 'Bobs topic');
 
   const mine = alice.locator('#list .item', { hasText: 'Standup tiem' });
-  await expect(mine.locator('.status-pill.yours')).toHaveText('Yours');
+  await expect(mine.locator('.status-pill.yours')).toHaveText('You added this');
   // Other people's topics offer nothing to change
   const theirs = alice.locator('#list .item', { hasText: 'Bobs topic' });
   await expect(theirs.locator('.link-btn')).toHaveCount(0);

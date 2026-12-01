@@ -53,7 +53,10 @@
         </div>
         <div class="deck-next">
           <div id="nextHint" class="next-hint"></div>
-          <button id="primaryAction" class="btn btn-primary btn-lg facilitator-only" type="button">Start collecting topics</button>
+          <div class="deck-actions facilitator-only">
+            <button id="primaryAction" class="btn btn-primary btn-lg" type="button">Start collecting topics</button>
+            <button id="currentNotes" class="btn btn-lg" type="button" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#note"></use></svg>Notes</button>
+          </div>
         </div>
       </section>
       <section class="deck-tools" aria-label="More controls">
@@ -74,7 +77,7 @@
             </div>
           </details>
         </div>
-        <div class="muted small"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#users"></use></svg> <span id="participants">0</span> here · <span id="voters">0</span> voted · <span id="voteLimit">3</span> votes each</div>
+        <div class="muted small"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#users"></use></svg> <span id="participants">0</span> taking part · <span id="voters">0</span> voted · <span id="voteLimit">3</span> votes each</div>
       </section>
     </div>
     <main class="columns">
@@ -114,7 +117,7 @@
         <h2 id="topicTitle">Topic</h2>
         <label for="tTitle">Wording</label>
         <input id="tTitle" type="text" maxlength="200" autocomplete="off" />
-        <label for="tNotes">Notes and action items</label>
+        <label for="tNotes">Decisions, notes and action items</label>
         <textarea id="tNotes" maxlength="2000" placeholder="What was decided? Who does what next?"></textarea>
         <p class="hint">Everyone in the meeting can see these, and they appear in the summary.</p>
         <div class="dialog-actions">

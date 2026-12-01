@@ -86,7 +86,8 @@ function bannerText(view){
   const current = state.topics.find((t) => t.id === state.currentTopicId);
   const subject = current ? `Discussing: ${current.title}` : 'Discussing';
   // The question itself is in a card just below; say so here, where screen readers listen
-  return view.expired ? `${subject}. Time is up: keep going or move on? Answer below.` : subject;
+  if (!view.expired) return subject;
+  return continueChoice ? `${subject}. Time is up. Thanks, your answer is in.` : `${subject}. Time is up: keep going or move on? Answer below.`;
 }
 
 function updatePhaseUI(){
@@ -160,11 +161,11 @@ function render(){
     const meta = el('div', 'item-status topic-meta');
     // "To discuss" on every card says nothing; the status is shown once it differs
     if (col !== 'todo') meta.appendChild(el('span', `status-pill pill ${col}`, STATUS_NAMES[col]));
-    if (mine) meta.appendChild(el('span', 'status-pill pill yours', 'Yours'));
+    if (mine) meta.appendChild(el('span', 'status-pill pill yours', 'You added this'));
     if (canChange && editingId !== t.id) {
       const edit = el('button', 'link-btn', 'Edit'); edit.type = 'button';
       edit.setAttribute('aria-label', `Edit your topic: ${t.title}`);
-      edit.onclick = () => { editingId = t.id; editDraft = t.title; render(); const input = $('editInput'); if (input) { input.focus(); input.select(); } };
+      edit.onclick = () => { editingId = t.id; editDraft = t.title; render(); const input = $('editInput'); if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); } }; // cursor at the end: fixing a typo should not mean retyping
       const remove = el('button', 'link-btn', 'Delete'); remove.type = 'button';
       remove.setAttribute('aria-label', `Delete your topic: ${t.title}`);
       remove.onclick = async () => { if (confirm(`Delete your topic "${t.title}"?`)) await CafeLean.send(socket, 'delete_topic', { topicId: t.id }); };

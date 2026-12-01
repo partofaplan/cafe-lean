@@ -218,12 +218,14 @@ Manual deploy script:
   - `PROJECT_ID=<PROJECT_ID> REGION=<REGION> SERVICE=cafe-lean IMAGE=gcr.io/<PROJECT_ID>/cafe-lean:$(git rev-parse --short HEAD) ./scripts/deploy-cloudrun.sh`
 - Outputs the service URL when complete.
 
-GitHub Actions (optional):
-- Create a GCP service account with Cloud Run + Artifact Registry + Cloud Build permissions (e.g., roles/run.admin, roles/artifactregistry.admin, roles/cloudbuild.builds.editor).
-- Create a JSON key and add these GitHub secrets in your repo:
-  - `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_SERVICE` (e.g., `cafe-lean`), `GCP_SA_KEY` (the JSON key content)
-- On push to `main`, `.github/workflows/deploy-cloudrun.yml` builds and deploys.
- - If you prefer deploying a pre-built Docker Hub image in CI, you can modify the workflow to skip the build and just run `gcloud run deploy ... --image docker.io/partofaplan/cafe-lean:<tag>`.
+GitHub Actions (how this repository deploys):
+- A push to `main` runs the full test suite, then `.github/workflows/build-latest.yml` builds the image and pushes it to Docker Hub under two tags: `1.0.0-latest` and `sha-<commit>`.
+- When that succeeds, `.github/workflows/deploy-cloudrun.yml` deploys the `sha-<commit>` image to Cloud Run and then checks that the service runs that image and that the landing page answers. It can also be run by hand from `main`.
+- Cloud Run cannot pull this image from Docker Hub directly (it rewrites `docker.io` to a mirror that only carries popular images), so the workflow pulls it through an Artifact Registry remote repository named `dockerhub` in the same project and region. Create it once: `gcloud artifacts repositories create dockerhub --repository-format=docker --mode=remote-repository --remote-docker-repo=DOCKER-HUB --location=<REGION>`. The proxy caches tags, which is why the deploy uses the per-commit tag and never `1.0.0-latest`.
+- GitHub secrets: `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_SERVICE` (e.g., `cafe-lean`), `GCP_SA_KEY` (a service account key that may deploy to Cloud Run), `DOCKER_USERNAME`, `DOCKER_TOKEN`.
+- Public access is granted once by a project owner, not by the workflow (a deploy account with the Editor role cannot change who may open the service): `gcloud run services add-iam-policy-binding <SERVICE> --region <REGION> --member=allUsers --role=roles/run.invoker`. The setting survives later deploys. Until it is in place the deploy's final check fails with a message saying so.
+- Set `SESSION_SECRET` on the service once (`gcloud run services update <SERVICE> --region <REGION> --update-env-vars SESSION_SECRET=<32+ random characters>`); deploys keep it. Without it a new secret is generated whenever the instance restarts and participants' browsers are treated as new.
+- Cloud Run's front end reserves the path `/healthz`, so it answers 404 from outside even though the container serves it. Check the landing page instead.
 
 Custom domain:
 - Cloud Run → Custom Domains to map your domain to the service; or keep the default run.app URL.

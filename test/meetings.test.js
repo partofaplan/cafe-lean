@@ -400,3 +400,73 @@ test('hidden vote counts are withheld from everyone until voting ends', () => {
   assert.deepEqual(state.topics.map((t) => t.votes), [0, 2]);
   assert.equal(m.currentTopicId, ids[1], 'the hidden winner is still discussed first');
 });
+
+// ---- Review fixes: hidden totals stay hidden, pause at zero, votes returned on delete ----
+
+test('hidden totals stay hidden however voting is interrupted, until a discussion starts', () => {
+  const hidden = (m) => rules.meetingStateForClient(m).votesHidden;
+  const { m, ids } = meetingWithTopics([0, 0]);
+  rules.setOptions(m, { hideVotes: true });
+  assert.equal(hidden(m), false, 'nothing to hide before anyone has voted');
+  rules.startPhase(m, { phase: 'voting' });
+  rules.castVote(m, 'p1', ids[0]);
+  assert.equal(hidden(m), true);
+  // Stopping the timer, or going back to collecting, used to reveal the totals to everyone
+  rules.endPhase(m);
+  assert.equal(hidden(m), true);
+  assert.deepEqual(rules.meetingStateForClient(m).topics.map((t) => t.votes), [null, null]);
+  rules.startPhase(m, { phase: 'create' });
+  assert.equal(hidden(m), true);
+  rules.startPhase(m, { phase: 'voting' });
+  assert.equal(hidden(m), true);
+  // Moving on to discussion is what reveals them
+  rules.nextTopic(m);
+  assert.equal(hidden(m), false);
+  assert.deepEqual(rules.meetingStateForClient(m).topics.map((t) => t.votes), [1, 0]);
+  // A second round of voting hides them again
+  rules.startPhase(m, { phase: 'voting' });
+  assert.equal(hidden(m), true);
+  rules.endMeeting(m);
+  assert.equal(hidden(m), false);
+});
+
+test('the hidden-totals switch: on mid-vote hides from then on, off shows them', () => {
+  const hidden = (m) => rules.meetingStateForClient(m).votesHidden;
+  const { m } = meetingWithTopics([0]);
+  rules.startPhase(m, { phase: 'voting' });
+  assert.equal(hidden(m), false);
+  rules.setOptions(m, { hideVotes: true });
+  assert.equal(hidden(m), true);
+  rules.setOptions(m, { hideVotes: false });
+  assert.equal(hidden(m), false);
+  // Switching it on between steps does not hide results that are already public
+  rules.endPhase(m);
+  rules.setOptions(m, { hideVotes: true });
+  assert.equal(hidden(m), false);
+});
+
+test('pausing a discussion whose time has already passed asks the room instead', () => {
+  const { m, ids } = meetingWithTopics([1]);
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });
+  m.phaseEndsAt = Date.now() - 20; // the server timer has not fired yet
+  assert.equal(rules.pausePhase(m).ok, true);
+  assert.equal(m.phaseRemainingMs, 0);
+  assert.deepEqual(rules.continueTally(m), { up: 0, neutral: 0, down: 0 });
+});
+
+test('deleting a topic says whose votes were returned', () => {
+  const { m, ids } = meetingWithTopics([0, 0]);
+  rules.startPhase(m, { phase: 'voting' });
+  rules.castVote(m, 'p1', ids[0]); rules.castVote(m, 'p1', ids[1]); rules.castVote(m, 'p2', ids[1]);
+  const result = rules.deleteTopic(m, ids[1]);
+  assert.deepEqual(result.voters.sort(), ['p1', 'p2']);
+  assert.deepEqual(rules.deleteTopic(m, ids[0]).voters, ['p1']);
+});
+
+test('the shortest timer can be lowered for tests but is a minute by default', () => {
+  const m = meeting(null);
+  rules.startPhase(m, { phase: 'create', minutes: 0.05 });
+  assert.equal(m.phaseTotalMs, 60_000);
+  rules.startPhase(m, { phase: 'create', minutes: 0.05 }, { minMs: 2000 });
+  assert.equal(m.phaseTotalMs, 3000);
+});

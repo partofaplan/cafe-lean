@@ -71,7 +71,8 @@ function bannerText(view){
   if (view.phase === 'voting') return view.expired ? 'Voting time is up. Waiting for the facilitator.' : `Vote for the topics you care about. You have ${plural(maxVotes, 'vote')}.${state.votesHidden ? ' Totals are hidden until voting ends.' : ''}`;
   const current = state.topics.find((t) => t.id === state.currentTopicId);
   const subject = current ? `Discussing: ${current.title}` : 'Discussing';
-  return view.expired ? `${subject}. Time is up.` : subject;
+  // The question itself is in a card above the topics; say so here, where screen readers listen
+  return view.expired ? `${subject}. Time is up: keep going or move on? Answer at the top of this page.` : subject;
 }
 
 function updatePhaseUI(){
@@ -182,9 +183,15 @@ function render(){
 
 // The "keep going or move on?" question, shown while a discussion's time is up
 const continueCard = document.getElementById('continueCard');
+let questionOpen = false;
 function renderContinue(){
   const open = !!(state && state.continueVote) && canTakePart;
   continueCard.style.display = open ? '' : 'none';
+  if (open && !questionOpen) {
+    // A new question: bring it into view for someone scrolled down the list
+    continueCard.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  questionOpen = open;
   if (!open) return;
   const current = state.topics.find((t) => t.id === state.currentTopicId);
   document.getElementById('continueTitle').textContent = current ? `Time is up. Keep discussing "${current.title}"?` : 'Time is up. Keep discussing this topic?';
@@ -200,7 +207,8 @@ for (const button of continueCard.querySelectorAll('.choice')) {
     const previous = continueChoice;
     continueChoice = button.dataset.choice; renderContinue();
     const res = await CafeLean.send(socket, 'continue_vote', { choice: button.dataset.choice });
-    if (!res.ok) { continueChoice = previous; renderContinue(); }
+    // If the question closed while the tap was on its way, there is no earlier answer to go back to
+    if (!res.ok) { continueChoice = state && state.continueVote ? previous : null; renderContinue(); }
   };
 }
 

@@ -1,8 +1,12 @@
 const { expect } = require('@playwright/test');
 const { test, openMeeting, addTopic, step } = require('./helpers');
 
-// Moves a page's clock forward so the running timer has expired for it.
-const jumpClock = (page, minutes) => page.evaluate((m) => { const real = Date.now.bind(Date); Date.now = () => real() + m * 60_000; }, minutes);
+// Starts a discussion with a timer of a couple of seconds, so the test sees a real expiry
+// without waiting out a minute (the test server allows short timers; the interface does not).
+const shortDiscussion = (admin, title) => admin.evaluate((wanted) => {
+  const topic = state.topics.find((t) => t.title === wanted);
+  return new Promise((resolve) => socket.emit('start_phase', { phase: 'discuss', topicId: topic.id, minutes: 0.04 }, resolve));
+}, title);
 
 test('when discussion time is up, the room says whether to keep going', async ({ browser, request }) => {
   const { meetingId, admin, participants: [alice, bob] } = await openMeeting(browser, request, { participants: 2 });
@@ -10,35 +14,40 @@ test('when discussion time is up, the room says whether to keep going', async ({
   await board.goto(`/board/${meetingId}`);
   await step(admin, 'Start collecting topics');
   await addTopic(alice, 'Release cadence');
-  await addTopic(alice, 'Office snacks');
+  for (let i = 0; i < 8; i += 1) await addTopic(alice, `Filler topic ${i}`);
   await step(admin, 'Start voting');
   await step(admin, 'Discuss the top topic');
   await expect(alice.locator('#continueCard')).toBeHidden();
 
-  // Shorten the discussion to one minute, then wait it out on the server
-  await admin.locator('#adjustTimers').click();
-  await admin.locator('#mDurDiscuss').fill('1');
-  await admin.locator('#mSave').click();
-  await step(admin, 'Next topic');
-  await expect(admin.locator('#phaseLabel')).toHaveText('Discussing: Office snacks');
-  test.setTimeout(120_000);
-  await expect(alice.locator('#continueCard')).toBeVisible({ timeout: 75_000 });
-  await expect(alice.locator('#continueTitle')).toHaveText('Time is up. Keep discussing "Office snacks"?');
+  // Alice is reading further down the list when time runs out
+  await alice.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await shortDiscussion(admin, 'Release cadence');
+  await expect(alice.locator('#continueCard')).toBeVisible({ timeout: 10_000 });
+  await expect(alice.locator('#continueCard')).toBeInViewport();
+  await expect(alice.locator('#continueTitle')).toHaveText('Time is up. Keep discussing "Release cadence"?');
+  await expect(alice.locator('#phaseBanner')).toContainText('keep going or move on?');
 
   await alice.getByRole('button', { name: /Keep going/ }).tap();
   await expect(alice.getByRole('button', { name: /Keep going/ })).toHaveAttribute('aria-pressed', 'true');
   await bob.getByRole('button', { name: /Move on/ }).tap();
   await bob.getByRole('button', { name: /Not sure/ }).tap(); // changes the answer, does not add one
   await expect(admin.locator('#nextHint')).toContainText('The room says: Keep going 1 · Not sure 1 · Move on 0');
-  await expect(board.locator('#continueTally')).toHaveText('Time is up. Keep going? Keep going 1 · Not sure 1 · Move on 0');
+  await expect(board.locator('#continueTally')).toHaveText('Time is up. The room says: Keep going 1 · Not sure 1 · Move on 0');
   await expect(alice.locator('#continueNote')).toContainText('Keep going 1 · Not sure 1 · Move on 0');
 
   // The facilitator keeps going: the question closes and the clock runs again
   await admin.locator('#addMin').click();
   await expect(alice.locator('#continueCard')).toBeHidden();
   await expect(board.locator('#continueTally')).toBeHidden();
-  await expect(admin.locator('#phaseLabel')).toHaveText('Discussing: Office snacks');
+  await expect(admin.locator('#phaseLabel')).toHaveText('Discussing: Release cadence');
   await expect(admin.locator('#phaseTime')).toHaveText(/^(1:00|0:5\d)$/);
+
+  // When time runs out again the question is asked afresh: nobody's earlier answer is carried over
+  await shortDiscussion(admin, 'Release cadence');
+  await expect(alice.locator('#continueCard')).toBeVisible({ timeout: 10_000 });
+  await expect(alice.locator('.choice[aria-pressed="true"]')).toHaveCount(0);
+  await expect(alice.locator('#continueNote')).toHaveText('Your answer helps the facilitator decide.');
+  await expect(admin.locator('#nextHint')).toContainText('Keep going 0 · Not sure 0 · Move on 0');
 });
 
 test('hidden vote totals stay hidden on every screen until voting ends', async ({ browser, request }) => {
@@ -67,7 +76,14 @@ test('hidden vote totals stay hidden on every screen until voting ends', async (
   await expect(board.locator('#todo .card .votes')).toHaveText(['votes hidden', 'votes hidden']);
   await expect(admin.locator('#todo .card .votes')).toHaveText(['votes hidden', 'votes hidden']);
 
-  // Closing voting reveals them and the real winner goes first
+  // Stopping the voting timer does not give the totals away
+  await admin.locator('#moreMenu summary').click();
+  await admin.locator('#endPhase').click();
+  await expect(admin.locator('#phaseLabel')).toHaveText('—');
+  await expect(board.locator('#todo .card .votes')).toHaveText(['votes hidden', 'votes hidden']);
+  await expect(alice.locator('#list .vote-total')).toHaveText(['?', '?']);
+
+  // Moving on to discussion reveals them and the real winner goes first
   await step(admin, 'Reveal votes and discuss the top topic');
   await expect(board.locator('#doing .card')).toContainText('Quiet favourite');
   await expect(board.locator('#doing .card .votes')).toHaveText('▲ 2');

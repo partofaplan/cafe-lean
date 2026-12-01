@@ -50,7 +50,7 @@ socket.on('state', (next) => {
   }
   const tally = document.getElementById('continueTally');
   tally.style.display = state.continueVote ? '' : 'none';
-  if (state.continueVote) tally.textContent = `Time is up. Keep going? ${CafeLean.tallyText(state.continueVote)}`;
+  if (state.continueVote) tally.textContent = `Time is up. The room says: ${CafeLean.tallyText(state.continueVote)}`;
   document.getElementById('participants').textContent = state.totals?.participants ?? 0;
   document.getElementById('votes').textContent = state.totals?.votesCast ?? 0;
 });

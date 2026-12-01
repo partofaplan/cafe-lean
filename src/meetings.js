@@ -33,6 +33,7 @@ function newMeeting({ id, adminTokenHash, config }) {
     endedAt: null, // set when the facilitator ends the meeting
     lastPhase: null, // the most recent phase that ran, kept after it ends
     hideVotes: false, // keep vote counts secret until voting ends
+    votesRevealed: true, // false from the start of a hidden vote until a discussion starts or the meeting ends
     continueVote: null, // open while a discussion's time is up: keep going or move on?
     createdAt: now,
     lastActivityAt: now,
@@ -190,6 +191,7 @@ function nextTopic(meeting, { from } = {}) {
   meeting.currentTopicId = null;
   if (!next) {
     endPhase(meeting);
+    meeting.votesRevealed = true;
     return ok({ topicId: null });
   }
   startPhase(meeting, { phase: 'discuss', topicId: next.id });
@@ -204,6 +206,7 @@ function reopenMeeting(meeting) {
 }
 
 function endMeeting(meeting) {
+  meeting.votesRevealed = true;
   finishDiscussedTopics(meeting, null);
   meeting.currentTopicId = null;
   endPhase(meeting);
@@ -222,12 +225,13 @@ function deleteTopic(meeting, topicId) {
   const topic = findTopic(meeting, topicId);
   if (!topic) return fail('unknown_topic');
   meeting.topics = meeting.topics.filter((t) => t.id !== topic.id);
+  const voters = []; // participants who get votes back and need to be told
   for (const [participantId, record] of meeting.votesByParticipant) {
-    record.delete(topic.id);
+    if (record.delete(topic.id)) voters.push(participantId);
     if (record.size === 0) meeting.votesByParticipant.delete(participantId);
   }
   if (meeting.currentTopicId === topic.id) clearCurrentTopic(meeting);
-  return ok();
+  return ok({ voters });
 }
 
 function toInt(value) {
@@ -254,7 +258,7 @@ function setVoteLimit(meeting, maxVotes) {
   return ok();
 }
 
-function startPhase(meeting, { phase, minutes, topicId }) {
+function startPhase(meeting, { phase, minutes, topicId }, { minMs = 60_000 } = {}) {
   if (!PHASES.includes(phase)) return fail('invalid_phase');
   if (phase === 'discuss') {
     const topic = findTopic(meeting, topicId) || findTopic(meeting, meeting.currentTopicId);
@@ -264,7 +268,11 @@ function startPhase(meeting, { phase, minutes, topicId }) {
     meeting.currentTopicId = topic.id;
   }
   const durationMin = (typeof minutes === 'number' && Number.isFinite(minutes)) ? minutes : meeting.durations[phase];
-  const ms = Math.max(60_000, Math.min(60 * 60_000, Math.round(durationMin * 60_000)));
+  const ms = Math.max(minMs, Math.min(60 * 60_000, Math.round(durationMin * 60_000)));
+  // Hidden totals stay hidden from the moment voting starts until the group moves on to
+  // discussing: stopping the timer or going back to collecting must not reveal them early.
+  if (phase === 'voting' && meeting.hideVotes) meeting.votesRevealed = false;
+  if (phase === 'discuss') meeting.votesRevealed = true;
   meeting.phase = phase;
   meeting.lastPhase = phase;
   meeting.phaseEndsAt = Date.now() + ms;
@@ -311,6 +319,8 @@ function endPhase(meeting) {
 function pausePhase(meeting) {
   if (!meeting.phase || meeting.phasePaused) return fail('not_running');
   const now = Date.now();
+  // Time has already run out (the server's own timer is a moment behind): that is an expiry, not a pause
+  if (meeting.phaseEndsAt && meeting.phaseEndsAt <= now) { expirePhase(meeting); return ok(); }
   meeting.phaseRemainingMs = Math.max(0, (meeting.phaseEndsAt || now) - now);
   meeting.phaseEndsAt = null;
   meeting.phasePaused = true;
@@ -355,6 +365,10 @@ function continueTally(meeting) {
 function setOptions(meeting, { hideVotes }) {
   if (hideVotes !== undefined) {
     if (typeof hideVotes !== 'boolean') return fail('invalid_option');
+    // Switching it on while people are voting hides from now on; switching it off is the
+    // facilitator choosing to show the totals.
+    if (hideVotes && !meeting.hideVotes && meeting.phase === 'voting') meeting.votesRevealed = false;
+    if (!hideVotes) meeting.votesRevealed = true;
     meeting.hideVotes = hideVotes;
   }
   return ok();
@@ -362,7 +376,7 @@ function setOptions(meeting, { hideVotes }) {
 
 // What every client in the room may see. No tokens, no participant ids, no authorship.
 function meetingStateForClient(meeting, { participants = 0 } = {}) {
-  const votesHidden = !!meeting.hideVotes && meeting.phase === 'voting';
+  const votesHidden = !!meeting.hideVotes && meeting.votesRevealed === false;
   let votesCast = 0;
   for (const record of meeting.votesByParticipant.values()) {
     for (const n of record.values()) votesCast += n;

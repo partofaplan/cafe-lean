@@ -175,6 +175,7 @@ function nextStep(view){
   if (!top) return { hint: 'Every topic has been discussed.', label: 'End meeting', run: endMeeting };
   // What comes next depends on the step that just finished
   if (state.lastPhase === 'create' || !state.lastPhase) return { hint: 'Topics are in. Let people vote on what matters most.', label: 'Start voting', run: () => send('start_phase', { phase: 'voting' }) };
+  if (state.votesHidden) return { hint: 'Voting has stopped. The totals are still hidden; they are shown when the discussion starts.', label: 'Reveal votes and discuss the top topic', run: nextTopic };
   return { hint: `Up next: ${top.title}`, label: state.lastPhase === 'voting' ? 'Discuss the top topic' : 'Discuss next topic', run: nextTopic };
 }
 async function endMeeting(){

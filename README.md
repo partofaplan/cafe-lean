@@ -90,6 +90,7 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 - `DATA_DIR`: where `state.json` is written (default `./data`)
 - `SESSION_SECRET`: secret used to sign the identity cookie (at least 32 characters). If unset, one is generated and kept in `DATA_DIR/secret.key`
 - `TRUST_PROXY`: number of reverse proxies in front of the app (default `0`, or `1` on Cloud Run). Set it when running behind an ingress or load balancer so limits apply per visitor; Cloud Run behind an external load balancer needs `2`
+- `MIN_PHASE_SECONDS`: shortest timer the server will run (default `60`); only useful for automated tests
 - `MEETING_TTL_HOURS`: meetings untouched for this long are deleted (default `720`, 30 days)
 - `UNUSED_MEETING_TTL_HOURS`: meetings in which nothing ever happened are deleted after this long (default `24`)
 - `MAX_MEETINGS`, `MAX_TOPICS`, `MAX_TOPICS_PER_PARTICIPANT`: caps (defaults `5000`, `200`, `10`). At the meeting cap, the oldest never-used meeting is replaced

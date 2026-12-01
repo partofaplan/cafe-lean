@@ -39,7 +39,7 @@
       .item-status { margin-top: 4px; }
       button:disabled { opacity: 0.45; cursor: not-allowed; }
       .continue { border-color: #92400e; background: #1f1a0e; }
-      .continue h3 { margin: 0 0 10px; }
+      .continue h3 { margin: 0 0 10px; overflow-wrap: anywhere; }
       .choices { display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
       .choice { padding: 14px 6px; }
       .choice[aria-pressed="true"] { background:#1d4ed8; border-color:#93c5fd; font-weight: 600; }
@@ -74,7 +74,7 @@
           <button type="button" class="choice" data-choice="neutral">🤷 Not sure</button>
           <button type="button" class="choice" data-choice="down">👎 Move on</button>
         </div>
-        <div id="continueNote" class="muted" aria-live="polite">Your answer helps the facilitator decide.</div>
+        <div id="continueNote" class="muted">Your answer helps the facilitator decide.</div>
       </div>
       <div id="createCard" class="card">
         <div class="row">

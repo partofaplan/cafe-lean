@@ -324,6 +324,17 @@ document.body.insertAdjacentHTML('beforeend', `
       </div>
     </div>
   </div>
+  <div id="qrOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
+    <div class="dialog">
+      <h3 id="qrTitle">Join this meeting</h3>
+      <div class="muted">People can scan this with their phone camera, or type the address.</div>
+      <div id="joinQr" class="qr"></div>
+      <div id="joinUrlBig" class="join-url"></div>
+      <div class="row" style="justify-content:flex-end; margin-top:12px;">
+        <button id="qrClose" class="btn primary" type="button">Close</button>
+      </div>
+    </div>
+  </div>
   <div id="helpOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
     <div class="dialog">
       <h3 id="helpTitle">Running a Lean Coffee</h3>
@@ -361,6 +372,14 @@ $('mSave').onclick = async () => {
   if (Number.isFinite(votesVal) && votesVal >= 1 && votesVal !== voteLimit) await send('set_vote_limit', { maxVotes: votesVal });
   toast('Settings saved', 'success');
 };
+
+const qrDialog = CafeLean.dialog($('qrOverlay'));
+$('showQr').onclick = () => {
+  CafeLean.showQr($('joinQr'), joinUrl, 'QR code to join this meeting');
+  $('joinUrlBig').textContent = CafeLean.shortUrl(joinUrl);
+  qrDialog.open($('qrClose'));
+};
+$('qrClose').onclick = () => qrDialog.close();
 
 $('helpBtn').onclick = () => helpDialog.open($('hClose'));
 $('hClose').onclick = () => helpDialog.close();

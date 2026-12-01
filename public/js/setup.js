@@ -9,9 +9,18 @@ shareLink.href = joinUrl;
 document.getElementById('boardLink').href = `/board/${meetingId}`;
 const copy = CafeLean.copyText;
 document.getElementById('copyJoin').onclick = () => copy(joinUrl, 'Join link copied. Send it to the people taking part.');
+const adminLink = () => `${location.origin}/admin/${meetingId}#k=${adminToken}`;
 document.getElementById('copyAdminLink').onclick = () => {
   if (!adminToken) return toast('This device does not hold the facilitator key.', 'error');
-  copy(`${location.origin}/admin/${meetingId}#k=${adminToken}`, 'Facilitator link copied.', { secret: true });
+  copy(adminLink(), 'Facilitator link copied.', { secret: true });
+};
+// The code is drawn in this browser, so the key in the link never leaves the device.
+document.getElementById('showAdminQr').onclick = (e) => {
+  if (!adminToken) return toast('This device does not hold the facilitator key.', 'error');
+  const box = document.getElementById('adminQr');
+  box.hidden = !box.hidden;
+  if (!box.hidden) CafeLean.showQr(box, adminLink(), 'QR code to run this meeting from another device');
+  e.currentTarget.textContent = box.hidden ? 'Show a code to scan with my phone' : 'Hide the code';
 };
 
 const durCreate = document.getElementById('durCreate');
@@ -37,6 +46,7 @@ const socket = CafeLean.connect({
     startBtn.disabled = !isFacilitator;
     document.getElementById('copyAdminLink').disabled = !isFacilitator;
     openAdminBtn.disabled = false;
+    document.getElementById('showAdminQr').disabled = !isFacilitator;
   },
 });
 

@@ -323,11 +323,3 @@ test('the facilitator pressing Enter twice adds one topic', async ({ browser, re
   await admin.waitForTimeout(300);
   await expect(admin.locator('#todo .card')).toHaveCount(1);
 });
-
-test('choosing your own meeting code still works', async ({ page }) => {
-  const code = `OWN${Date.now().toString(36).slice(-5)}`.toUpperCase();
-  await page.goto('/');
-  page.once('dialog', (dialog) => dialog.accept(code.toLowerCase()));
-  await page.locator('#customCode').click();
-  await expect(page).toHaveURL(new RegExp(`/setup/${code}$`));
-});

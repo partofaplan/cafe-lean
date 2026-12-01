@@ -5,18 +5,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Cafe Lean</title>
     <style>
-      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; padding: 24px; background: #0b1020; color: #f2f5ff; }
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; padding: 24px 16px; background: #0b1020; color: #f2f5ff; }
       .container { max-width: 900px; margin: 0 auto; }
       h1 { margin-top: 0; }
+      h2 { margin: 0 0 6px; }
       .card { background: #131a33; border: 1px solid #253160; border-radius: 12px; padding: 16px; margin: 16px 0; }
-      input[type="text"], button { font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #33407a; background: #0f1630; color: #fff; }
-      button { cursor: pointer; background: #3b82f6; border-color: #3b82f6; }
-      button.secondary { background: #0f1630; }
-      .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-      .muted { color: #a3b0d4; font-size: 14px; }
-      .links a, .links-a { color: #93c5fd; }
-      .links a:hover { text-decoration: underline; }
-      code { background: #0f1630; padding: 4px 6px; border-radius: 6px; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      .grid .card { margin: 0; }
+      @media (max-width: 700px){ .grid { grid-template-columns: 1fr; } }
+      input[type="text"], button { font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #33407a; background: #0f1630; color: #fff; font-family: inherit; }
+      input[type="text"] { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: 0.08em; }
+      input[type="text"]::placeholder { text-transform: none; letter-spacing: normal; }
+      button { cursor: pointer; background: #3b82f6; border-color: #3b82f6; font-weight: 600; }
+      button.secondary { background: #0f1630; font-weight: 400; }
+      button:disabled { opacity: 0.5; cursor: progress; }
+      label { display: block; margin: 12px 0 6px; font-weight: 600; }
+      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      .muted { color: #a3b0d4; font-size: 14px; line-height: 1.5; }
+      .error { color: #fca5a5; font-size: 14px; margin-top: 8px; min-height: 1.2em; }
+      details { margin-top: 14px; }
+      summary { cursor: pointer; color: #93c5fd; }
       .banner { margin: 0 auto 16px; display: block; width: 100%; max-width: 900px; border-radius: 16px; border: 1px solid #253160; }
       .notice { border-color: #b45309; background: #2a1c0a; color: #fde68a; line-height: 1.5; }
       .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 1, 1); white-space: nowrap; border: 0; }
@@ -28,18 +36,41 @@
       <img class="banner" src="/assets/cafe-lean-banner.svg" alt="Cafe Lean — fun, collaborative lean coffee" />
       <h1 class="sr-only">Cafe Lean</h1>
       <div id="notice" class="card notice" role="alert" style="display:none;"></div>
-      <div class="card">
-        <h2>Welcome</h2>
-        <p class="muted">Start a Lean Coffee or join one that’s already running.</p>
-        <div class="row" style="margin-top:8px;">
-          <button id="startBtn">Start Meeting</button>
-          <button id="joinBtn" class="secondary">Join Meeting</button>
+      <div class="grid">
+        <div class="card">
+          <h2>Join a meeting</h2>
+          <p class="muted">Someone invited you? Enter the code they gave you. It is also the last part of the link.</p>
+          <form id="joinForm" novalidate>
+            <label for="joinCode">Meeting code</label>
+            <div class="row">
+              <input id="joinCode" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="For example K7M2QX" aria-describedby="joinError" />
+              <button id="joinBtn" type="submit">Join</button>
+            </div>
+            <div id="joinError" class="error" role="alert"></div>
+          </form>
         </div>
-        <p class="muted" style="margin-bottom:0;">Starting creates a meeting with its own code. <a id="customCode" href="#" class="links-a">Choose my own code instead</a></p>
+        <div class="card">
+          <h2>Start a meeting</h2>
+          <p class="muted">Run a Lean Coffee: everyone suggests topics, votes, and you discuss the top ones against a timer. No sign-up needed.</p>
+          <div class="row" style="margin-top:12px;">
+            <button id="startBtn" type="button">Start a new meeting</button>
+          </div>
+          <details id="customDetails">
+            <summary>Choose my own meeting code</summary>
+            <form id="customForm" novalidate>
+              <label for="customCode">Your code (4 to 12 letters or numbers)</label>
+              <div class="row">
+                <input id="customCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="For example TEAMSYNC" aria-describedby="startError" />
+                <button id="customBtn" type="submit" class="secondary">Start with this code</button>
+              </div>
+            </form>
+          </details>
+          <div id="startError" class="error" role="alert"></div>
+        </div>
       </div>
       <p class="muted">Tip: put the board on a shared screen, and run the meeting from your laptop or phone.</p>
     </div>
 
     <script src="/js/index.js"></script>
   </body>
-  </html>
+</html>

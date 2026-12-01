@@ -69,4 +69,13 @@ async function more(admin, selector) {
   await admin.locator(selector).click();
 }
 
-module.exports = { test, watch, dismissHelp, openMeeting, addTopic, step, more };
+// Reads a QR code off the screen the way a phone camera would, and returns its text.
+async function scanQr(locator) {
+  const jsQR = require('jsqr');
+  const { PNG } = require('pngjs');
+  const png = PNG.sync.read(await locator.screenshot());
+  const result = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
+  return result ? result.data : null;
+}
+
+module.exports = { test, watch, dismissHelp, openMeeting, addTopic, step, more, scanQr };

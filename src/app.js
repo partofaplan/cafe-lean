@@ -540,7 +540,7 @@ function createApp(options = {}) {
 
   // Restore persisted state at boot. Anything upgraded from an older format (plaintext admin
   // tokens) is written back immediately so the old form does not linger on disk.
-  if (restore(scheduleTimer)) persist();
+  if (restore(scheduleTimer)) flush();
   sweepExpired();
   const sweeper = setInterval(sweepExpired, 60 * 60 * 1000);
   sweeper.unref();

@@ -117,6 +117,8 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
       raw = JSON.parse(text);
     } catch (e) {
       console.error('Restore failed:', e);
+      // Keep the unreadable file for inspection: the next save would otherwise overwrite it.
+      try { fs.copyFileSync(stateFile, `${stateFile}.corrupt-${Date.now()}`); } catch { /* best effort */ }
       return false;
     }
     if (!raw || typeof raw !== 'object') return false;

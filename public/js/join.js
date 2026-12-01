@@ -9,6 +9,7 @@ const socket = CafeLean.connect({
   onJoined: (res) => {
     if (!res.ok) return;
     canTakePart = res.role === 'participant';
+    render();
     if (canTakePart) { try { sessionStorage.removeItem('rejoinTried'); } catch {} return; }
     let tried = false;
     try { tried = sessionStorage.getItem('rejoinTried') === '1'; sessionStorage.setItem('rejoinTried', '1'); } catch { tried = true; }
@@ -27,12 +28,14 @@ let state = null;
 let maxVotes = 3;
 let voted = new Map(); // topicId -> how many of my votes are on it
 
+let submitting = false;
 async function submitTopic(){
+  if (submitting) return; // Enter pressed twice must not add the topic twice
   const title = topicInput.value.trim(); if(!title) return;
   if (!state || state.phase !== 'create') { toast('Topics can only be added while topics are being collected.', 'info'); return; }
-  submitBtn.disabled = true;
+  submitting = true; submitBtn.disabled = true;
   const res = await CafeLean.send(socket, 'submit_topic', { title });
-  submitBtn.disabled = false;
+  submitting = false; submitBtn.disabled = false;
   if (res.ok) { topicInput.value = ''; toast('Topic added', 'success', 1800); }
   topicInput.focus();
 }
@@ -70,27 +73,37 @@ function bannerText(view){
 }
 
 function updatePhaseUI(){
-  if (!state) return;
+  if (!state) return null;
   const view = timerView(state);
   document.getElementById('phaseLabel').textContent = view.label;
   document.getElementById('phaseTime').textContent = view.clock;
   progressBar.style.width = `${view.percent}%`;
-  createCard.style.display = view.phase === 'create' ? '' : 'none';
+  // The form is offered only while topics can really be added
+  createCard.style.display = (view.phase === 'create' && !view.expired && canTakePart) ? '' : 'none';
   phaseBanner.style.display = '';
-  phaseBanner.textContent = bannerText(view);
+  const text = bannerText(view);
+  if (phaseBanner.textContent !== text) phaseBanner.textContent = text; // only changes are announced
   phaseBanner.className = `phase-banner ${view.phase ? `phase-${view.phase}` : 'phase-waiting'}`;
+  return view;
 }
-setInterval(updatePhaseUI, 500);
+let lastExpired = false;
+setInterval(() => {
+  const view = updatePhaseUI();
+  if (view && view.expired !== lastExpired) { lastExpired = view.expired; render(); }
+}, 500);
 
 function render(){
   if (!state) return;
   const configuredMax = state.config && state.config.maxVotesPerParticipant;
   if (typeof configuredMax === 'number' && configuredMax >= 1) maxVotes = configuredMax;
-  updatePhaseUI();
-  const voting = state.phase === 'voting';
+  const view = updatePhaseUI();
+  lastExpired = view.expired;
+  // Voting is open while the voting timer has time left (a paused clock still counts)
+  const voting = state.phase === 'voting' && !view.expired && canTakePart;
+  const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.voteKey : null;
   const list = document.getElementById('list'); list.innerHTML = '';
   // While people are voting the list keeps its order, so a topic never jumps away under a finger.
-  const items = sortTopics(state.topics, { byVotes: !voting && state.phase !== 'create' });
+  const items = sortTopics(state.topics, { byVotes: state.phase !== 'voting' && state.phase !== 'create' });
   if (items.length === 0){
     const empty = document.createElement('div');
     empty.className = 'muted hint';
@@ -116,6 +129,7 @@ function render(){
     const open = voting && col === 'todo';
     const upBtn = document.createElement('button'); upBtn.type = 'button'; upBtn.className = 'vote-arrow up'; upBtn.textContent = '▲';
     upBtn.setAttribute('aria-label', `Add a vote to: ${t.title}`);
+    upBtn.dataset.voteKey = `up:${t.id}`;
     if (yourCount > 0) upBtn.classList.add('selected');
     const canAdd = open && votesUsed() < maxVotes;
     upBtn.disabled = !canAdd;
@@ -128,6 +142,7 @@ function render(){
     const votes = document.createElement('span'); votes.className = 'vote-total'; votes.textContent = t.votes || 0;
     const downBtn = document.createElement('button'); downBtn.type = 'button'; downBtn.className = 'vote-arrow down'; downBtn.textContent = '▼';
     downBtn.setAttribute('aria-label', `Take back a vote from: ${t.title}`);
+    downBtn.dataset.voteKey = `down:${t.id}`;
     // Votes can only be taken back while voting is open; afterwards they are final.
     const canRemove = voting && yourCount > 0;
     downBtn.disabled = !canRemove;
@@ -151,6 +166,11 @@ function render(){
     list.appendChild(div);
   }
   refreshRemaining();
+  // Re-drawing the list must not throw keyboard users back to the top of the page
+  if (focused) {
+    const again = Array.from(list.querySelectorAll('[data-vote-key]')).find((b) => b.dataset.voteKey === focused);
+    if (again && !again.disabled) again.focus();
+  }
 }
 
 socket.on('state', (next) => { state = next; render(); });

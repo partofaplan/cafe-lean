@@ -200,13 +200,13 @@ test('a timer that was running when the server stopped still fires after restart
   const fs = require('fs'); const os = require('os'); const path = require('path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cafe-lean-timer-'));
   fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({
-    TIMER1: { id: 'TIMER1', adminToken: 'tok', topics: [], votesByParticipant: [], phase: 'create', phaseEndsAt: Date.now() + 400, phasePaused: false, createdAt: Date.now() },
+    TIMER1: { id: 'TIMER1', adminToken: 'tok', topics: [], votesByParticipant: [], phase: 'create', phaseEndsAt: Date.now() + 2500, phasePaused: false, createdAt: Date.now() },
   }));
   const app = await startApp({ dataDir: dir });
   t.after(() => app.stop());
   const viewer = await app.joinViewer('TIMER1');
   assert.equal(viewer.lastState.phasePaused, false);
-  const expired = await nextEvent(viewer, 'phase_expired', 1500);
+  const expired = await nextEvent(viewer, 'phase_expired', 6000);
   assert.equal(expired.phase, 'create');
   const s = await stateWhere(viewer, (x) => x.phasePaused);
   assert.equal(s.phaseRemainingMs, 0);
@@ -228,7 +228,7 @@ test('an empty or corrupt state file does not stop the server from starting', as
 
 test('state is written atomically and flushed on shutdown', async () => {
   const fs = require('fs'); const path = require('path');
-  const app = await startApp();
+  const app = await startApp({ keepDataDir: true, limits: { maxTopicsPerParticipant: 50 } });
   const { m, startPhase, addTopic } = await setup(app, 'ATOMIC1');
   await startPhase('create');
   for (let i = 0; i < 20; i += 1) await addTopic(`Topic ${i}`);

@@ -110,7 +110,8 @@ function showPrompt(text, { advanceLabel = 'Advance', onAdvance, allowExtend = t
   phasePrompt.style.display = 'block';
 }
 promptDismiss.onclick = hidePrompt;
-promptAddMinResume.onclick = async () => { hidePrompt(); const res = await send('add_minute'); if (res.ok) send('resume_phase'); };
+// Adding a minute to a timer that ran out restarts the clock on the server.
+promptAddMinResume.onclick = () => { hidePrompt(); send('add_minute'); };
 function showStartDiscussPrompt(topicId){
   showPrompt('Start the discussion timer now?', { advanceLabel: 'Start Timer', allowExtend: false, onAdvance: () => startDiscuss(topicId) });
 }
@@ -262,7 +263,7 @@ try {
 // Keyboard shortcuts
 document.addEventListener('keydown', async (e) => {
   const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
-  if (tag === 'input' || tag === 'textarea' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (tag === 'input' || tag === 'textarea' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   if (!state || modalOpen() || helpOverlay.style.display === 'flex') return;
   if (e.key === 'p' || e.key === 'P'){
     send(state.phasePaused ? 'resume_phase' : 'pause_phase');

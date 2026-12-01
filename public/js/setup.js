@@ -37,13 +37,47 @@ for (const input of [durCreate, durVote, durDiscuss, voteLimitInput]) {
 }
 voteLimitInput.addEventListener('input', () => renderVoteLimit(voteLimitInput.value));
 
+const FIELDS = [
+  [durCreate, 'the time for collecting topics', 60],
+  [durVote, 'the voting time', 60],
+  [durDiscuss, 'the discussion time', 60],
+  [voteLimitInput, 'votes per participant', 10],
+];
+// Catches empty or out-of-range numbers before anything is sent.
+function invalidField(){
+  for (const [input, name, max] of FIELDS) {
+    const n = Number(input.value);
+    if (input.value.trim() === '' || !Number.isInteger(n) || n < 1 || n > max) {
+      toast(`Enter a whole number from 1 to ${max} for ${name}.`, 'error', 5000);
+      input.focus();
+      return true;
+    }
+  }
+  return false;
+}
+
+let lastState = null;
+function showState(state){
+  if (state.durations){
+    durCreate.value = state.durations.create;
+    durVote.value = state.durations.voting;
+    durDiscuss.value = state.durations.discuss;
+  }
+  if (state.config && typeof state.config.maxVotesPerParticipant === 'number') {
+    voteLimitInput.value = state.config.maxVotesPerParticipant;
+    renderVoteLimit(state.config.maxVotesPerParticipant);
+  }
+}
+
 // Saves every setting on the page. Resolves true when the server accepted them all.
 async function saveSettings(){
+  if (invalidField()) return false;
   const durations = await CafeLean.send(socket, 'set_durations', { create: durCreate.value, voting: durVote.value, discuss: durDiscuss.value });
   if (!durations.ok) return false;
   const votes = await CafeLean.send(socket, 'set_vote_limit', { maxVotes: voteLimitInput.value });
   if (!votes.ok) return false;
   edited = false;
+  if (lastState) showState(lastState); // show what the server actually stored
   return true;
 }
 
@@ -59,14 +93,6 @@ startBtn.onclick = async () => {
 };
 
 socket.on('state', (state) => {
-  if (edited) return;
-  if (state.durations){
-    durCreate.value = state.durations.create;
-    durVote.value = state.durations.voting;
-    durDiscuss.value = state.durations.discuss;
-  }
-  if (state.config && typeof state.config.maxVotesPerParticipant === 'number') {
-    voteLimitInput.value = state.config.maxVotesPerParticipant;
-    renderVoteLimit(state.config.maxVotesPerParticipant);
-  }
+  lastState = state;
+  if (!edited) showState(state);
 });

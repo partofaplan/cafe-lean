@@ -71,6 +71,14 @@ function findTopic(meeting, topicId) {
   return meeting.topics.find((t) => t.id === topicId) || null;
 }
 
+// Whether `phase` is the current phase and its time has not run out. A paused timer with time
+// left still counts as open (the clock is stopped, the activity is not); an expired one does not.
+function phaseOpen(meeting, phase) {
+  if (meeting.phase !== phase) return false;
+  if (meeting.phasePaused) return (meeting.phaseRemainingMs || 0) > 0;
+  return !meeting.phaseEndsAt || meeting.phaseEndsAt > Date.now();
+}
+
 // Trims, removes control and invisible characters and caps the length. Returns null if nothing
 // visible is left. Direction overrides and zero-width characters are dropped so a title cannot
 // be blank-looking or visually reordered; the cap counts whole characters, never half an emoji.
@@ -84,6 +92,7 @@ function cleanTitle(raw) {
 
 function addTopic(meeting, participantId, rawTitle, { limits, makeId }) {
   if (meeting.phase !== 'create') return fail('not_create_phase');
+  if (!phaseOpen(meeting, 'create')) return fail('time_up');
   const title = cleanTitle(rawTitle);
   if (!title) return fail('invalid_title');
   if (meeting.topics.length >= limits.maxTopics) return fail('meeting_full');
@@ -96,6 +105,7 @@ function addTopic(meeting, participantId, rawTitle, { limits, makeId }) {
 
 function castVote(meeting, participantId, topicId) {
   if (meeting.phase !== 'voting') return fail('voting_closed');
+  if (!phaseOpen(meeting, 'voting')) return fail('time_up');
   const topic = findTopic(meeting, topicId);
   if (!topic) return fail('unknown_topic');
   if (topic.column !== 'todo') return fail('topic_closed');
@@ -110,6 +120,7 @@ function castVote(meeting, participantId, topicId) {
 function removeVote(meeting, participantId, topicId) {
   // Votes are final once voting closes; otherwise they could be pulled mid-discussion and never re-cast.
   if (meeting.phase !== 'voting') return fail('voting_closed');
+  if (!phaseOpen(meeting, 'voting')) return fail('time_up');
   const topic = findTopic(meeting, topicId);
   if (!topic) return fail('unknown_topic');
   const record = meeting.votesByParticipant.get(participantId);
@@ -196,12 +207,20 @@ const MAX_PHASE_MS = 6 * 60 * 60_000;
 
 function addMinute(meeting) {
   if (!meeting.phase) return fail('no_phase');
-  if (meeting.phasePaused) {
-    meeting.phaseRemainingMs = Math.min(MAX_PHASE_MS, Math.max(0, meeting.phaseRemainingMs || 0) + 60_000);
-  } else if (meeting.phaseEndsAt) {
-    meeting.phaseEndsAt = Math.min(Date.now() + MAX_PHASE_MS, meeting.phaseEndsAt + 60_000);
+  const now = Date.now();
+  if (meeting.phasePaused && (meeting.phaseRemainingMs || 0) <= 0) {
+    // Time had run out: one more minute means the clock starts again, not a paused minute.
+    meeting.phaseEndsAt = now + 60_000;
+    meeting.phasePaused = false;
+    meeting.phaseRemainingMs = null;
+  } else if (meeting.phasePaused) {
+    meeting.phaseRemainingMs = Math.min(MAX_PHASE_MS, meeting.phaseRemainingMs + 60_000);
+  } else {
+    meeting.phaseEndsAt = Math.min(now + MAX_PHASE_MS, Math.max(now, meeting.phaseEndsAt || now) + 60_000);
   }
-  meeting.phaseTotalMs = Math.min(MAX_PHASE_MS, (meeting.phaseTotalMs || 0) + 60_000);
+  // State saved by older versions has no total; start from the configured length.
+  const baseTotal = meeting.phaseTotalMs || (meeting.durations[meeting.phase] || 0) * 60_000;
+  meeting.phaseTotalMs = Math.min(MAX_PHASE_MS, baseTotal + 60_000);
   return ok();
 }
 
@@ -225,6 +244,7 @@ function pausePhase(meeting) {
 
 function resumePhase(meeting) {
   if (!meeting.phase || !meeting.phasePaused) return fail('not_paused');
+  if ((meeting.phaseRemainingMs || 0) <= 0) return fail('time_up'); // nothing left to resume; add a minute instead
   meeting.phaseEndsAt = Date.now() + Math.max(0, meeting.phaseRemainingMs || 0);
   meeting.phaseRemainingMs = null;
   meeting.phasePaused = false;
@@ -277,6 +297,7 @@ module.exports = {
   votesUsed,
   participantVotes,
   cleanTitle,
+  phaseOpen,
   addTopic,
   castVote,
   removeVote,

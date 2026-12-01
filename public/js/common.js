@@ -1,15 +1,21 @@
 // Shared client logic for every meeting page: connecting (and re-connecting) to the
 // meeting, a clock synced to the server, and one way of reading the phase timer.
 window.CafeLean = (function(){
-  const meetingId = (location.pathname.split('/').pop() || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  // The code is the last part of the address; a trailing slash must not hide it.
+  const meetingId = (location.pathname.split('/').filter(Boolean).pop() || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
   // ----- Server clock -----
   // Countdown maths uses the server's clock, so a device with a wrong clock still shows the right time.
-  let clockOffset = 0;
+  // Each message arrives a little late, which makes the server look further behind than it is.
+  // The least-delayed message seen so far gives the best estimate, so the offset only moves
+  // up; otherwise a slow message would make the countdown step backwards.
+  let clockOffset = null;
   function syncClock(state){
-    if (state && typeof state.now === 'number') clockOffset = state.now - Date.now();
+    if (!state || typeof state.now !== 'number') return;
+    const sample = state.now - Date.now();
+    if (clockOffset === null || sample > clockOffset || clockOffset - sample > 5000) clockOffset = sample;
   }
-  const now = () => Date.now() + clockOffset;
+  const now = () => Date.now() + (clockOffset || 0);
 
   // ----- Phase timer -----
   const PHASE_NAMES = { create: 'Collecting topics', voting: 'Voting', discuss: 'Discussing' };

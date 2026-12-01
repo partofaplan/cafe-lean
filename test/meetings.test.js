@@ -145,3 +145,62 @@ test('client state never includes the admin token hash, participant ids or autho
   assert.deepEqual(state.totals, { participants: 4, votesCast: 1, voters: 1 });
   assert.deepEqual(Object.keys(state.topics[0]).sort(), ['column', 'createdAt', 'id', 'title', 'votes']);
 });
+
+// ---- Expired and paused timers ----
+
+test('when time runs out the activity is closed until the facilitator adds time', () => {
+  const m = meeting('create');
+  const a = add(m, 'p1', 'A').topicId;
+  rules.startPhase(m, { phase: 'voting', minutes: 1 });
+  assert.equal(rules.castVote(m, 'p1', a).ok, true);
+
+  rules.expirePhase(m);
+  assert.equal(rules.phaseOpen(m, 'voting'), false);
+  assert.deepEqual(rules.castVote(m, 'p1', a), { ok: false, error: 'time_up' });
+  assert.deepEqual(rules.removeVote(m, 'p1', a), { ok: false, error: 'time_up' });
+  assert.deepEqual(rules.resumePhase(m), { ok: false, error: 'time_up' });
+
+  // One more minute restarts the clock rather than adding a paused minute
+  assert.equal(rules.addMinute(m).ok, true);
+  assert.equal(m.phasePaused, false);
+  assert.ok(m.phaseEndsAt - Date.now() > 59_000 && m.phaseEndsAt - Date.now() <= 60_000);
+  assert.equal(m.phaseTotalMs, 120_000);
+  assert.equal(rules.castVote(m, 'p1', a).ok, true);
+
+  // The same holds for adding topics
+  rules.startPhase(m, { phase: 'create', minutes: 1 });
+  rules.expirePhase(m);
+  assert.deepEqual(add(m, 'p2', 'Late'), { ok: false, error: 'time_up' });
+});
+
+test('a timer whose end has passed counts as expired even before the server notices', () => {
+  const m = meeting('create');
+  const a = add(m, 'p1', 'A').topicId;
+  rules.startPhase(m, { phase: 'voting', minutes: 1 });
+  m.phaseEndsAt = Date.now() - 5;
+  assert.deepEqual(rules.castVote(m, 'p1', a), { ok: false, error: 'time_up' });
+  // Adding a minute counts from now, not from the missed end time
+  rules.addMinute(m);
+  assert.ok(m.phaseEndsAt - Date.now() > 59_000);
+});
+
+test('a manual pause stops the clock but not the activity', () => {
+  const m = meeting('create');
+  const a = add(m, 'p1', 'A').topicId;
+  rules.startPhase(m, { phase: 'voting', minutes: 2 });
+  rules.pausePhase(m);
+  assert.equal(rules.phaseOpen(m, 'voting'), true);
+  assert.equal(rules.castVote(m, 'p1', a).ok, true);
+  const before = m.phaseRemainingMs;
+  rules.addMinute(m);
+  assert.equal(m.phasePaused, true);
+  assert.equal(m.phaseRemainingMs, before + 60_000);
+});
+
+test('adding a minute to state saved without a total starts from the configured length', () => {
+  const m = meeting(null);
+  rules.startPhase(m, { phase: 'create', minutes: 5 });
+  m.phaseTotalMs = null; // as written by an older version
+  rules.addMinute(m);
+  assert.equal(m.phaseTotalMs, 6 * 60_000);
+});

@@ -9,7 +9,8 @@ async function startApp(options = {}) {
   // A data dir the test passed in is the test's to keep (restart tests reuse it); ours is removed on stop.
   const ownsDataDir = !options.dataDir && !options.keepDataDir;
   const dataDir = options.dataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'cafe-lean-test-'));
-  const instance = createApp({ ...options, dataDir });
+  // Tests see every state change at once; coalescing is tested on its own.
+  const instance = createApp({ ...options, dataDir, limits: { broadcastMs: 0, ...(options.limits || {}) } });
   await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
   const { port } = instance.server.address();
   const url = `http://127.0.0.1:${port}`;

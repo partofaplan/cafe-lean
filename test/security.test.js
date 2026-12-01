@@ -12,26 +12,37 @@ const EVENTS = [
 ];
 
 test('security helpers', async (t) => {
-  await t.test('parseCookie never throws on malformed input', () => {
-    const parsed = security.parseCookie('a=1; b=%E0%A4%A; c=3; =x; novalue; __proto__=evil; a=2');
-    assert.deepEqual(Object.keys(parsed).sort(), ['__proto__', 'a', 'c']);
-    assert.equal(parsed.a, '1');
-    assert.equal(Object.getPrototypeOf(parsed), null);
-    for (const junk of [undefined, null, 42, {}, '', ';;;', '%']) assert.deepEqual({ ...security.parseCookie(junk) }, {});
-    assert.equal(security.parseCookie('__proto__=evil').polluted, undefined);
+  await t.test('cookieValues never throws on malformed input and returns every duplicate', () => {
+    const header = 'a=1; clid=%E0%A4%A; clid=first; =x; novalue; __proto__=evil; clid=second';
+    assert.deepEqual(security.cookieValues(header, 'clid'), ['first', 'second']);
+    assert.deepEqual(security.cookieValues(header, 'missing'), []);
+    assert.deepEqual(security.cookieValues(header, '__proto__'), ['evil']);
+    for (const junk of [undefined, null, 42, {}, '', ';;;', '%']) assert.deepEqual(security.cookieValues(junk, 'clid'), []);
     assert.equal({}.polluted, undefined);
   });
 
-  await t.test('participant cookies only verify for the meeting and secret that signed them', () => {
-    const value = security.signParticipant('secret-a', 'MEET1', 'abcdef123456');
-    assert.equal(security.verifyParticipant('secret-a', 'MEET1', value), 'abcdef123456');
-    assert.equal(security.verifyParticipant('secret-a', 'MEET2', value), null);
-    assert.equal(security.verifyParticipant('secret-b', 'MEET1', value), null);
-    assert.equal(security.verifyParticipant('secret-a', 'MEET1', 'abcdef123456'), null);
-    assert.equal(security.verifyParticipant('secret-a', 'MEET1', `zzzzzz999999.${value.split('.')[1]}`), null);
+  await t.test('the browser cookie only verifies with the secret that signed it', () => {
+    const value = security.signBrowser('secret-a', 'abcdefghijkl');
+    assert.equal(security.verifyBrowser('secret-a', value), 'abcdefghijkl');
+    assert.equal(security.verifyBrowser('secret-b', value), null);
+    assert.equal(security.verifyBrowser('secret-a', 'abcdefghijkl'), null);
+    assert.equal(security.verifyBrowser('secret-a', `zzzzzzzzzzzz.${value.split('.')[1]}`), null);
     for (const junk of [undefined, null, 7, {}, '', '.', 'a.b', 'x'.repeat(500)]) {
-      assert.equal(security.verifyParticipant('secret-a', 'MEET1', junk), null);
+      assert.equal(security.verifyBrowser('secret-a', junk), null);
     }
+    assert.notEqual(security.newBrowserId(), security.newBrowserId());
+  });
+
+  await t.test('participant ids are derived per meeting instance and cannot be linked or replayed', () => {
+    const id = (meeting, browser = 'browser-one-id', secret = 'secret-a') => security.participantIdFor(secret, meeting, browser);
+    const first = { id: 'MEET1', createdAt: 1000 };
+    assert.equal(id(first), id({ id: 'MEET1', createdAt: 1000 }));
+    assert.notEqual(id(first), id({ id: 'MEET2', createdAt: 1000 }));
+    // A new meeting that reuses the code is a different meeting
+    assert.notEqual(id(first), id({ id: 'MEET1', createdAt: 2000 }));
+    assert.notEqual(id(first), id(first, 'browser-two-id'));
+    assert.notEqual(id(first), id(first, 'browser-one-id', 'secret-b'));
+    assert.ok(!id(first).includes('browser-one-id'));
   });
 
   await t.test('admin tokens are long, random and compared by hash', () => {
@@ -51,7 +62,10 @@ test('security helpers', async (t) => {
     const first = security.loadSecret(dir);
     assert.ok(first.length >= 32);
     assert.equal(security.loadSecret(dir), first);
-    assert.equal(security.loadSecret(dir, 'from-env'), 'from-env');
+    const fromEnv = 'a-long-enough-secret-from-the-environment';
+    assert.equal(security.loadSecret(dir, fromEnv), fromEnv);
+    // A short secret is refused outright instead of quietly weakening every signature
+    assert.throws(() => security.loadSecret(dir, 'too-short'), /at least 32 characters/);
   });
 });
 
@@ -91,10 +105,10 @@ test('malformed cookies cannot crash the server', async (t) => {
   const app = await startApp();
   t.after(() => app.stop());
   const m = await app.createMeeting('COOKIE9');
-  const bad = 'clid_COOKIE9=%E0%A4%A; other=%';
+  const bad = 'clid=%E0%A4%A; other=%';
   const res = await fetch(`${app.url}/join/COOKIE9`, { headers: { cookie: bad } });
   assert.equal(res.status, 200);
-  assert.match(res.headers.get('set-cookie'), /^clid_COOKIE9=/);
+  assert.match(res.headers.get('set-cookie'), /^clid=/);
 
   const socket = app.connect({ extraHeaders: { cookie: bad } });
   assert.deepEqual(await call(socket, 'join', { meetingId: m.meetingId, role: 'participant' }), { ok: true, role: 'viewer' });
@@ -143,21 +157,36 @@ test('participant identity cannot be chosen or multiplied by the client', async 
     }
   });
 
-  await t.test('forged, unsigned, tampered and other-meeting cookies are rejected', async () => {
-    const otherCookie = await app.participantCookie(other.meetingId);
+  await t.test('forged, unsigned and tampered cookies are rejected', async () => {
     const goodValue = decodeURIComponent((await app.participantCookie(m.meetingId)).split('=')[1]);
-    const [pid, sig] = goodValue.split('.');
+    const [browserId, sig] = goodValue.split('.');
     const forged = [
-      'clid_STUFF1=abcdefghij', // the old unsigned format
-      `clid_STUFF1=${encodeURIComponent(`attacker00000000.${sig}`)}`,
-      `clid_STUFF1=${encodeURIComponent(`${pid}.${sig.slice(0, -2)}AA`)}`,
-      otherCookie.replace('clid_STUFF2', 'clid_STUFF1'),
+      'clid_STUFF1=abcdefghij', // the old per-meeting, unsigned format
+      'clid=abcdefghijkl',
+      `clid=${encodeURIComponent(`attacker0000.${sig}`)}`,
+      `clid=${encodeURIComponent(`${browserId}.${sig.slice(0, -2)}AA`)}`,
     ];
     for (const cookie of forged) {
       const socket = app.connect({ extraHeaders: { cookie } });
       assert.deepEqual(await call(socket, 'join', { meetingId: m.meetingId, role: 'participant' }), { ok: true, role: 'viewer' }, cookie);
       await attempt(socket, cookie);
     }
+  });
+
+  await t.test('a planted duplicate cookie cannot lock a real participant out', async () => {
+    const real = await app.participantCookie(m.meetingId);
+    const socket = app.connect({ extraHeaders: { cookie: `clid=planted.value; ${real}` } });
+    assert.deepEqual(await call(socket, 'join', { meetingId: m.meetingId, role: 'participant' }), { ok: true, role: 'participant' });
+  });
+
+  await t.test('the same browser is a different, unlinkable participant in another meeting', async () => {
+    const cookie = await app.participantCookie(m.meetingId);
+    const here = await app.joinWithCookie(m.meetingId, cookie);
+    assert.deepEqual(await call(here, 'vote', { topicId }), { ok: true });
+    assert.deepEqual(await call(here, 'unvote', { topicId }), { ok: true });
+    const there = await app.joinWithCookie(other.meetingId, cookie);
+    assert.equal(there.joinResult.role, 'participant');
+    assert.deepEqual(there.lastVotes.topicCounts, {});
   });
 
   await t.test('one browser has one ballot no matter how many tabs it opens', async () => {
@@ -172,6 +201,8 @@ test('participant identity cannot be chosen or multiplied by the client', async 
     const state = await stateWhere(admin, (s) => s.totals.votesCast === 3);
     assert.equal(state.topics.length, 1);
     assert.equal(state.topics[0].votes, 3);
+    // The facilitator can see how many different people those votes came from
+    assert.equal(state.totals.voters, 1);
   });
 
   await t.test('a joined socket acts only on its own meeting', async () => {
@@ -226,6 +257,37 @@ test('admin token handling', async (t) => {
     assert.ok(!seen.includes(security.hashToken(m.adminToken)));
   });
 
+  await t.test('facilitator rights are dropped when the same connection re-joins without the token', async () => {
+    const m = await app.createMeeting('REJOIN1');
+    const socket = await app.joinAdmin(m);
+    assert.deepEqual(await call(socket, 'start_phase', { phase: 'create' }), { ok: true });
+    assert.deepEqual(await call(socket, 'join', { meetingId: m.meetingId, role: 'admin', adminToken: 'wrong' }), { ok: true, role: 'viewer' });
+    assert.deepEqual(await call(socket, 'end_phase', {}), { ok: false, error: 'not_authorized' });
+    // ...and they do not carry over to another meeting
+    const other = await app.createMeeting('REJOIN2');
+    const again = await app.joinAdmin(m);
+    assert.deepEqual(await call(again, 'join', { meetingId: other.meetingId, role: 'viewer' }), { ok: true, role: 'viewer' });
+    assert.deepEqual(await call(again, 'start_phase', { phase: 'create' }), { ok: false, error: 'not_authorized' });
+  });
+
+  await t.test('a connection to a meeting that expired has no power over a new meeting with the same code', async () => {
+    const old = await app.createMeeting('REUSED1');
+    const admin = await app.joinAdmin(old);
+    const cookie = await app.participantCookie('REUSED1');
+    const participant = await app.joinWithCookie('REUSED1', cookie);
+    app.meetings.get('REUSED1').lastActivityAt = Date.now() - app.limits.meetingTtlMs - 1000;
+    app.meetings.get('REUSED1').createdAt = Date.now() - app.limits.meetingTtlMs - 2000;
+    assert.equal(app.sweepExpired(), 1);
+    const fresh = await app.createMeeting('REUSED1');
+    assert.notEqual(fresh.adminToken, old.adminToken);
+    assert.deepEqual(await call(admin, 'start_phase', { phase: 'create' }), { ok: false, error: 'not_joined' });
+    assert.deepEqual(await call(participant, 'submit_topic', { title: 'ghost' }), { ok: false, error: 'not_joined' });
+    assert.equal(app.meetings.get('REUSED1').phase, null);
+    // The old token does not open the new meeting
+    const retry = app.connect();
+    assert.deepEqual(await call(retry, 'join', { meetingId: 'REUSED1', role: 'admin', adminToken: old.adminToken }), { ok: true, role: 'viewer' });
+  });
+
   await t.test('a meeting saved by an older version keeps working with its original token', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cafe-lean-legacy-'));
     fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({
@@ -242,6 +304,8 @@ test('admin token handling', async (t) => {
     const legacy = await startApp({ dataDir: dir });
     t.after(() => legacy.stop());
     assert.deepEqual(Array.from(legacy.meetings.keys()), ['LEGACY1']);
+    // The plaintext token is gone from disk as soon as the server has started
+    assert.ok(!fs.readFileSync(path.join(dir, 'state.json'), 'utf8').includes('ABC123DEF456'));
     const admin = await legacy.joinAdmin({ meetingId: 'LEGACY1', adminToken: 'ABC123DEF456' });
     assert.equal(admin.lastState.topics[0].votes, 2);
     assert.equal(admin.lastState.config.maxVotesPerParticipant, 4);
@@ -260,12 +324,30 @@ test('limits', async (t) => {
     assert.equal((await app.api('POST', '/api/create-with-id', { meetingId: 'LIMIT99' })).status, 429);
   });
 
-  await t.test('the server refuses new meetings beyond its cap', async () => {
+  await t.test('at the meeting cap, never-used meetings give way; used ones are protected', async () => {
     const app = await startApp({ limits: { maxMeetings: 2 } });
     t.after(() => app.stop());
-    await app.createMeeting(); await app.createMeeting();
+    const used = await app.createMeeting('USED1');
+    const admin = await app.joinAdmin(used);
+    await call(admin, 'start_phase', { phase: 'create' });
+    admin.close();
+    await sleep(30);
+    await app.createMeeting('EMPTY1');
+    // A third meeting replaces the empty one rather than being refused
+    assert.equal((await app.api('POST', '/api/create-with-id', { meetingId: 'THIRD1' })).status, 200);
+    assert.deepEqual(Array.from(app.meetings.keys()).sort(), ['THIRD1', 'USED1']);
+    // A meeting someone is looking at is never evicted
+    await app.joinViewer('THIRD1');
     assert.equal((await app.api('POST', '/api/create')).status, 503);
-    assert.equal((await app.api('POST', '/api/create-with-id', { meetingId: 'ONEMORE' })).status, 503);
+    assert.deepEqual(Array.from(app.meetings.keys()).sort(), ['THIRD1', 'USED1']);
+  });
+
+  await t.test('flooding the server with empty meetings does not lock others out', async () => {
+    const app = await startApp({ limits: { maxMeetings: 5, createPerWindow: 1000 } });
+    t.after(() => app.stop());
+    for (let i = 0; i < 20; i += 1) assert.equal((await app.api('POST', '/api/create')).status, 200);
+    assert.equal(app.meetings.size, 5);
+    assert.equal((await app.api('POST', '/api/create-with-id', { meetingId: 'LEGIT1' })).status, 200);
   });
 
   await t.test('new identities are rate limited, returning browsers are not', async () => {
@@ -329,6 +411,99 @@ test('limits', async (t) => {
     assert.equal((await post(JSON.stringify({ meetingId: { a: 1 } }))).status, 400);
     assert.equal((await post('null')).status, 400);
     assert.equal((await post('[1]')).status, 400);
+  });
+
+  await t.test('meetings nobody ever used expire after a day, used ones after the full period', async () => {
+    const hour = 60 * 60 * 1000;
+    const app = await startApp({ limits: { meetingTtlMs: 720 * hour, unusedMeetingTtlMs: 24 * hour } });
+    t.after(() => app.stop());
+    const used = await app.createMeeting('KEPT1');
+    const admin = await app.joinAdmin(used);
+    await call(admin, 'start_phase', { phase: 'create' });
+    admin.close();
+    await sleep(30);
+    await app.createMeeting('UNUSED1');
+    const now = Date.now();
+    assert.equal(app.sweepExpired(now + 23 * hour), 0);
+    assert.equal(app.sweepExpired(now + 25 * hour), 1);
+    assert.deepEqual(Array.from(app.meetings.keys()), ['KEPT1']);
+    assert.equal(app.sweepExpired(now + 721 * hour), 1);
+  });
+
+  await t.test('connections are capped per address', async () => {
+    const app = await startApp({ limits: { maxConnectionsPerIp: 3 } });
+    t.after(() => app.stop());
+    const m = await app.createMeeting('PERIP1');
+    const open = [];
+    for (let i = 0; i < 3; i += 1) open.push(await app.joinViewer(m.meetingId));
+    const extra = app.connect();
+    const refused = await new Promise((resolve) => { extra.once('connect_error', (e) => resolve(e.message)); extra.once('connect', () => resolve('connected')); });
+    assert.equal(refused, 'too_many_connections');
+    // Closing one frees a slot
+    open[0].close();
+    await sleep(50);
+    assert.equal((await app.joinViewer(m.meetingId)).connected, true);
+  });
+
+  await t.test('connections are capped per meeting', async () => {
+    const app = await startApp({ limits: { maxRoomConnections: 2 } });
+    t.after(() => app.stop());
+    const m = await app.createMeeting('ROOMCAP');
+    await app.joinViewer(m.meetingId); await app.joinViewer(m.meetingId);
+    const third = app.connect();
+    assert.deepEqual(await call(third, 'join', { meetingId: m.meetingId, role: 'viewer' }), { ok: false, error: 'meeting_busy' });
+  });
+
+  await t.test('events are throttled per address, not only per connection', async () => {
+    const app = await startApp({ limits: { ipBurst: 30, ipPerSecond: 1, socketBurst: 20 } });
+    t.after(() => app.stop());
+    const m = await app.createMeeting('IPRATE1');
+    const sockets = [];
+    for (let i = 0; i < 5; i += 1) sockets.push(await app.joinViewer(m.meetingId)); // 5 joins used
+    const results = await Promise.all(sockets.flatMap((s) => Array.from({ length: 10 }, () => call(s, 'vote', { topicId: 'x' }))));
+    const limited = results.filter((r) => r.error === 'rate_limited').length;
+    // Each socket stayed inside its own allowance of 20, yet the address ran out at 30
+    assert.ok(limited >= 20 && limited <= 30, `rate limited: ${limited}`);
+  });
+
+  await t.test('behind a trusted proxy the forwarded address is the one that counts', async () => {
+    const app = await startApp({ trustProxy: 1, limits: { maxConnectionsPerIp: 1 } });
+    t.after(() => app.stop());
+    await app.createMeeting('PROXY1');
+    const connectAs = (forwarded) => new Promise((resolve) => {
+      const s = app.connect({ extraHeaders: { 'x-forwarded-for': forwarded } });
+      s.once('connect', () => resolve('connected')); s.once('connect_error', (e) => resolve(e.message));
+    });
+    assert.equal(await connectAs('203.0.113.7'), 'connected');
+    assert.equal(await connectAs('198.51.100.9'), 'connected');
+    assert.equal(await connectAs('203.0.113.7'), 'too_many_connections');
+    // A client cannot dodge the cap by prepending made-up addresses: the proxy's entry is last
+    assert.equal(await connectAs('1.2.3.4, 203.0.113.7'), 'too_many_connections');
+  });
+
+  await t.test('state broadcasts are merged under load and the final state is exact', async () => {
+    const app = await startApp({ limits: { broadcastMs: 80, socketBurst: 1000, ipBurst: 1000 } });
+    t.after(() => app.stop());
+    const m = await app.createMeeting('MERGE1');
+    const admin = await app.joinAdmin(m);
+    const p = await app.joinParticipant(m.meetingId);
+    await call(admin, 'set_vote_limit', { maxVotes: 10 });
+    await call(admin, 'start_phase', { phase: 'create' });
+    const { topicId } = await call(p, 'submit_topic', { title: 'Busy topic' });
+    await call(admin, 'start_phase', { phase: 'voting' });
+    await sleep(200);
+    const viewer = await app.joinViewer(m.meetingId);
+    let received = 0;
+    viewer.on('state', () => { received += 1; });
+    // 60 changes in a burst: 5 votes, then 55 alternating take-backs and votes
+    const calls = [];
+    for (let i = 0; i < 5; i += 1) calls.push(call(p, 'vote', { topicId }));
+    for (let i = 0; i < 55; i += 1) calls.push(call(p, i % 2 ? 'vote' : 'unvote', { topicId }));
+    await Promise.all(calls);
+    await sleep(250);
+    assert.ok(received >= 1 && received <= 6, `state messages received: ${received}`);
+    assert.equal(viewer.lastState.topics[0].votes, 4);
+    assert.equal(viewer.lastState.totals.votesCast, 4);
   });
 
   await t.test('idle meetings expire and active ones stay', async () => {

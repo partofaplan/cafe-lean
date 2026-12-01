@@ -44,11 +44,15 @@ test('http api', async (t) => {
     }
   });
 
-  await t.test('join page issues a per-meeting participant cookie once', async () => {
+  await t.test('join page issues one identity cookie per browser, once', async () => {
     const m = await app.createMeeting('COOKIE1');
+    await app.createMeeting('COOKIE2');
     const cookie = await app.participantCookie(m.meetingId);
-    assert.match(cookie, /^clid_COOKIE1=/);
-    const again = await fetch(`${app.url}/join/COOKIE1`, { headers: { cookie } });
-    assert.equal(again.headers.get('set-cookie'), null);
+    assert.match(cookie, /^clid=/);
+    // The same browser keeps its one cookie, in this meeting and in any other
+    for (const id of ['COOKIE1', 'COOKIE2']) {
+      const again = await fetch(`${app.url}/join/${id}`, { headers: { cookie } });
+      assert.equal(again.headers.get('set-cookie'), null);
+    }
   });
 });

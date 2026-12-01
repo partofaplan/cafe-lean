@@ -70,6 +70,7 @@ function createPersistence({ dataDir, meetings, config }) {
       id,
       // Older state files stored the token itself; keep only its hash from now on.
       adminTokenHash: typeof m.adminTokenHash === 'string' ? m.adminTokenHash : hashToken(m.adminToken || ''),
+      legacyToken: typeof m.adminTokenHash !== 'string',
       topics,
       votesByParticipant,
       durations: {
@@ -89,20 +90,24 @@ function createPersistence({ dataDir, meetings, config }) {
   }
 
   // scheduleTimer(meetingId, ms) is called for meetings whose phase timer is still running.
+  // Returns true if anything was upgraded from an older format and should be saved again.
   function restore(scheduleTimer) {
+    let migrated = false;
     let raw;
     try {
-      if (!fs.existsSync(stateFile)) return;
+      if (!fs.existsSync(stateFile)) return false;
       raw = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
     } catch (e) {
       console.error('Restore failed:', e);
-      return;
+      return false;
     }
-    if (!raw || typeof raw !== 'object') return;
+    if (!raw || typeof raw !== 'object') return false;
     for (const id of Object.keys(raw)) {
       try {
         if (!/^[A-Z0-9]{4,12}$/.test(id) || !raw[id] || typeof raw[id] !== 'object') continue;
         const meeting = reviveMeeting(id, raw[id]);
+        if (meeting.legacyToken) migrated = true;
+        delete meeting.legacyToken;
         // If a phase was active, reconcile timer
         if (meeting.phase) {
           const now = Date.now();
@@ -121,6 +126,7 @@ function createPersistence({ dataDir, meetings, config }) {
         console.error(`Skipping unreadable meeting ${id}:`, e.message);
       }
     }
+    return migrated;
   }
 
   return { serialize, persist, restore, stateFile };

@@ -13,9 +13,11 @@ const {
   hashToken,
   tokenMatches,
   loadSecret,
-  signParticipant,
-  verifyParticipant,
-  parseCookie,
+  newBrowserId,
+  signBrowser,
+  verifyBrowser,
+  participantIdFor,
+  cookieValues,
   createBucket,
 } = require('./security');
 
@@ -23,7 +25,6 @@ const ROOT = path.join(__dirname, '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const ID = customAlphabet('123456789ABCDEFGHJKLMNPQRSTUVWXYZ', 6);
 const TOPIC_ID = customAlphabet('0123456789abcdefghijklmnopqrstuvwxyz', 10);
-const PARTICIPANT_ID = customAlphabet('0123456789abcdefghijklmnopqrstuvwxyz', 16);
 const MEETING_ID_RE = /^[A-Z0-9]{4,12}$/;
 
 const fail = (error) => ({ ok: false, error });
@@ -47,17 +48,27 @@ function limitsFromEnv(env = process.env) {
   return {
     maxMeetings: intFromEnv(env.MAX_MEETINGS, 5000),
     meetingTtlMs: intFromEnv(env.MEETING_TTL_HOURS, 24 * 30) * 60 * 60 * 1000,
+    // A meeting nobody ever did anything in is cleared much sooner
+    unusedMeetingTtlMs: intFromEnv(env.UNUSED_MEETING_TTL_HOURS, 24) * 60 * 60 * 1000,
     maxTopics: intFromEnv(env.MAX_TOPICS, 200),
-    maxTopicsPerParticipant: intFromEnv(env.MAX_TOPICS_PER_PARTICIPANT, 25),
-    // HTTP: meetings created, and new participant identities issued, per IP per window
+    maxTopicsPerParticipant: intFromEnv(env.MAX_TOPICS_PER_PARTICIPANT, 10),
+    // HTTP: meetings created, and new browser identities issued, per IP per window
     createPerWindow: intFromEnv(env.RATE_CREATE, 20),
-    identitiesPerWindow: intFromEnv(env.RATE_IDENTITIES, 300),
+    identitiesPerWindow: intFromEnv(env.RATE_IDENTITIES, 120),
     windowMs: 10 * 60 * 1000,
-    // Sockets: burst size and sustained events per second, per connection
+    // Sockets: open connections in total, per IP and per meeting
+    maxConnections: intFromEnv(env.MAX_CONNECTIONS, 5000),
+    maxConnectionsPerIp: intFromEnv(env.MAX_CONNECTIONS_PER_IP, 200),
+    maxRoomConnections: intFromEnv(env.MAX_ROOM_CONNECTIONS, 500),
+    // Events: burst size and sustained events per second, per connection and per IP
     socketBurst: 40,
     socketPerSecond: 10,
     socketStrikes: 200,
+    ipBurst: 600,
+    ipPerSecond: 100,
     maxPayloadBytes: 16 * 1024,
+    // State is sent to a meeting at most this often; changes in between are merged
+    broadcastMs: 100,
   };
 }
 
@@ -98,7 +109,23 @@ function createApp(options = {}) {
 
   const participantCount = (meetingId) => (live.get(meetingId) ? live.get(meetingId).size : 0);
   const stateFor = (meeting) => rules.meetingStateForClient(meeting, { participants: participantCount(meeting.id) });
-  const broadcast = (meeting) => io.to(meeting.id).emit('state', stateFor(meeting));
+
+  // Sends the meeting's state to everyone in it. The first change goes out at once; further
+  // changes inside the window are merged into one message at its end. A room full of people
+  // voting therefore costs a few broadcasts a second, however many events arrive.
+  const broadcasts = new Map(); // meetingId -> { timer, dirty }
+  function broadcast(meeting) {
+    const pending = broadcasts.get(meeting.id);
+    if (pending) { pending.dirty = true; return; }
+    io.to(meeting.id).emit('state', stateFor(meeting));
+    if (!limits.broadcastMs) return;
+    const entry = { dirty: false, timer: null };
+    entry.timer = setTimeout(() => {
+      broadcasts.delete(meeting.id);
+      if (entry.dirty && meetings.get(meeting.id) === meeting) broadcast(meeting);
+    }, limits.broadcastMs);
+    broadcasts.set(meeting.id, entry);
+  }
 
   // ---------------- HTTP ----------------
   app.set('trust proxy', trustProxy);
@@ -160,8 +187,17 @@ function createApp(options = {}) {
     };
   }
 
+  const neverUsed = (meeting) => meeting.lastActivityAt === meeting.createdAt && !io.sockets.adapter.rooms.has(meeting.id);
+
+  // At the cap, the oldest meeting that nobody ever used gives way, so abandoned or
+  // mass-created empty meetings cannot lock everyone else out until they expire.
   const hasRoom = (res) => {
     if (meetings.size < limits.maxMeetings) return true;
+    let oldest = null;
+    for (const meeting of meetings.values()) {
+      if (neverUsed(meeting) && (!oldest || meeting.createdAt < oldest.createdAt)) oldest = meeting;
+    }
+    if (oldest) { removeMeeting(oldest.id); return true; }
     res.status(503).json({ error: 'The server is hosting too many meetings right now. Try again later.' });
     return false;
   };
@@ -207,23 +243,32 @@ function createApp(options = {}) {
     res.sendFile(path.join(PUBLIC_DIR, 'setup.html'));
   });
 
-  const cookieName = (meetingId) => `clid_${meetingId}`;
-  const participantFromCookies = (cookies, meetingId) => verifyParticipant(secret, meetingId, cookies[cookieName(meetingId)]);
-  const hasIdentity = (req) => !!participantFromCookies(parseCookie(req.headers.cookie), req.meetingId);
+  // One signed cookie identifies the browser. Who that browser is inside a given meeting is
+  // derived from it on the server (see participantIdFor), so there is one small cookie no
+  // matter how many meetings someone attends.
+  const BROWSER_COOKIE = 'clid';
+  function browserFromCookies(header) {
+    for (const value of cookieValues(header, BROWSER_COOKIE)) {
+      const browserId = verifyBrowser(secret, value);
+      if (browserId) return browserId;
+    }
+    return null;
+  }
+  const hasIdentity = (req) => !!browserFromCookies(req.headers.cookie);
   // Only requests that would mint a new identity count towards the limit.
   const identityLimiter = limiter(limits.identitiesPerWindow, {
     skip: hasIdentity,
     message: 'Too many people joined from this network in a short time. Please wait a few minutes and reload.',
   });
 
-  // The participant page issues a signed, per-meeting identity cookie. It is the only
-  // source of participant identity: scripts cannot read it and clients cannot choose it.
+  // The participant page issues the identity cookie. It is the only source of participant
+  // identity: scripts cannot read it and clients cannot choose it.
   app.get('/join/:id', identityLimiter, (req, res) => {
     if (!hasIdentity(req)) {
-      const value = signParticipant(secret, req.meetingId, PARTICIPANT_ID());
+      const value = signBrowser(secret, newBrowserId());
       const attrs = ['Path=/', 'Max-Age=31536000', 'HttpOnly', 'SameSite=Lax'];
       if (req.secure) attrs.push('Secure');
-      res.setHeader('Set-Cookie', `${cookieName(req.meetingId)}=${encodeURIComponent(value)}; ${attrs.join('; ')}`);
+      res.setHeader('Set-Cookie', `${BROWSER_COOKIE}=${encodeURIComponent(value)}; ${attrs.join('; ')}`);
     }
     res.setHeader('Cache-Control', 'no-store');
     res.sendFile(path.join(PUBLIC_DIR, 'join.html'));
@@ -255,11 +300,42 @@ function createApp(options = {}) {
     return room.size !== before;
   }
 
+  // The address a connection really comes from, honouring the configured number of proxies.
+  function clientIp(handshake) {
+    const direct = handshake.address || 'unknown';
+    const hops = typeof trustProxy === 'number' ? trustProxy : 0;
+    if (hops <= 0) return direct;
+    const forwarded = String(handshake.headers['x-forwarded-for'] || '').split(',').map((part) => part.trim()).filter(Boolean);
+    return forwarded.length ? forwarded[Math.max(0, forwarded.length - hops)] : direct;
+  }
+
+  // Per-socket limits alone can be multiplied by opening more sockets, so connections and
+  // events are also counted per address.
+  const byIp = new Map(); // ip -> { connections, bucket }
+  io.use((socket, next) => {
+    const ip = clientIp(socket.handshake);
+    const entry = byIp.get(ip);
+    if (io.engine.clientsCount > limits.maxConnections) return next(new Error('server_busy'));
+    if (entry && entry.connections >= limits.maxConnectionsPerIp) return next(new Error('too_many_connections'));
+    socket.data.ip = ip;
+    next();
+  });
+
   io.on('connection', (socket) => {
+    const ip = socket.data.ip;
+    let address = byIp.get(ip);
+    if (!address) { address = { connections: 0, bucket: createBucket(limits.ipBurst, limits.ipPerSecond) }; byIp.set(ip, address); }
+    address.connections += 1;
+    socket.on('disconnect', () => {
+      address.connections -= 1;
+      if (address.connections <= 0 && byIp.get(ip) === address) byIp.delete(ip);
+    });
+
     const bucket = createBucket(limits.socketBurst, limits.socketPerSecond);
-    const cookies = parseCookie(socket.handshake.headers.cookie);
-    // What this connection is allowed to do. Set only by a successful `join`.
-    const session = { meetingId: null, participantId: null, isAdmin: false };
+    const browserId = browserFromCookies(socket.handshake.headers.cookie);
+    // What this connection is allowed to do. Set only by a successful `join`. It holds the
+    // meeting object itself: if that meeting is removed and its code reused, the session is void.
+    const session = { meeting: null, participantId: null, isAdmin: false };
     let strikes = 0;
 
     // Registers a handler that can never throw into the server: payloads are checked,
@@ -270,7 +346,7 @@ function createApp(options = {}) {
         const ack = typeof last === 'function' ? last : null;
         const reply = (result) => { if (ack) { try { ack(result); } catch { /* client went away */ } } };
         try {
-          if (!bucket.take()) {
+          if (!bucket.take() || !address.bucket.take()) {
             strikes += 1;
             if (strikes > limits.socketStrikes) socket.disconnect(true);
             return reply(fail('rate_limited'));
@@ -279,7 +355,7 @@ function createApp(options = {}) {
           if (!isPlainObject(payload)) return reply(fail('bad_request'));
           let meeting = null;
           if (joined) {
-            meeting = session.meetingId ? meetings.get(session.meetingId) : null;
+            meeting = session.meeting && meetings.get(session.meeting.id) === session.meeting ? session.meeting : null;
             if (!meeting) return reply(fail('not_joined'));
             if (admin && !session.isAdmin) return reply(fail('not_authorized'));
             if (participant && !session.participantId) return reply(fail('not_participant'));
@@ -295,7 +371,7 @@ function createApp(options = {}) {
     // Applies a rule result: on success, record activity, tell the room and save.
     function commit(meeting, result, { timer = false } = {}) {
       if (!result.ok) return result;
-      meeting.lastActivityAt = Date.now();
+      meeting.lastActivityAt = Math.max(Date.now(), meeting.createdAt + 1);
       broadcast(meeting);
       if (timer) syncTimer(meeting);
       persist();
@@ -305,13 +381,14 @@ function createApp(options = {}) {
     const sendYourVotes = (meeting) => socket.emit('your_votes', rules.participantVotes(meeting, session.participantId));
 
     function leave() {
-      if (!session.meetingId) return;
-      const previous = meetings.get(session.meetingId);
-      socket.leave(session.meetingId);
-      if (session.participantId && trackParticipant(session.meetingId, session.participantId, -1) && previous) {
+      const previous = session.meeting;
+      if (!previous) return;
+      socket.leave(previous.id);
+      const stillThere = meetings.get(previous.id) === previous;
+      if (session.participantId && stillThere && trackParticipant(previous.id, session.participantId, -1)) {
         broadcast(previous);
       }
-      session.meetingId = null; session.participantId = null; session.isAdmin = false;
+      session.meeting = null; session.participantId = null; session.isAdmin = false;
     }
 
     // Client joins a meeting room. Roles are granted here and nowhere else:
@@ -326,18 +403,22 @@ function createApp(options = {}) {
         return fail('not_found');
       }
       leave();
-      session.meetingId = meetingId;
+      const room = io.sockets.adapter.rooms.get(meetingId);
+      if (room && room.size >= limits.maxRoomConnections) return fail('meeting_busy');
+      session.meeting = meeting;
       let role = 'viewer';
       if (payload.role === 'admin') {
         if (tokenMatches(payload.adminToken, meeting.adminTokenHash)) { session.isAdmin = true; role = 'admin'; }
-      } else if (payload.role === 'participant') {
-        const participantId = participantFromCookies(cookies, meetingId);
-        if (participantId) { session.participantId = participantId; role = 'participant'; }
+      } else if (payload.role === 'participant' && browserId) {
+        session.participantId = participantIdFor(secret, meeting, browserId);
+        role = 'participant';
       }
       socket.join(meetingId);
-      const countChanged = session.participantId ? trackParticipant(meetingId, session.participantId, 1) : false;
-      if (countChanged) broadcast(meeting); else socket.emit('state', stateFor(meeting));
-      if (session.participantId) sendYourVotes(meeting);
+      socket.emit('state', stateFor(meeting));
+      if (session.participantId) {
+        sendYourVotes(meeting);
+        if (trackParticipant(meetingId, session.participantId, 1)) broadcast(meeting);
+      }
       return { ok: true, role };
     });
 
@@ -433,23 +514,32 @@ function createApp(options = {}) {
 
   // ---------------- Housekeeping ----------------
   // Meetings nobody has touched for the TTL are removed so memory and disk cannot grow forever.
+  function removeMeeting(id) {
+    clearTimer(id);
+    const pending = broadcasts.get(id);
+    if (pending) { clearTimeout(pending.timer); broadcasts.delete(id); }
+    meetings.delete(id);
+    live.delete(id);
+    io.to(id).emit('error_msg', 'This meeting has expired');
+    io.in(id).socketsLeave(id);
+    persist();
+  }
+
   function sweepExpired(now = Date.now()) {
     let removed = 0;
     for (const [id, meeting] of meetings) {
-      if (now - (meeting.lastActivityAt || meeting.createdAt || 0) <= limits.meetingTtlMs) continue;
-      clearTimer(id);
-      meetings.delete(id);
-      live.delete(id);
-      io.to(id).emit('error_msg', 'This meeting has expired');
-      io.in(id).socketsLeave(id);
+      const idle = now - (meeting.lastActivityAt || meeting.createdAt || 0);
+      const ttl = neverUsed(meeting) ? Math.min(limits.unusedMeetingTtlMs, limits.meetingTtlMs) : limits.meetingTtlMs;
+      if (idle <= ttl) continue;
+      removeMeeting(id);
       removed += 1;
     }
-    if (removed > 0) persist();
     return removed;
   }
 
-  // Restore persisted state at boot
-  restore(scheduleTimer);
+  // Restore persisted state at boot. Anything upgraded from an older format (plaintext admin
+  // tokens) is written back immediately so the old form does not linger on disk.
+  if (restore(scheduleTimer)) persist();
   sweepExpired();
   const sweeper = setInterval(sweepExpired, 60 * 60 * 1000);
   sweeper.unref();
@@ -457,6 +547,8 @@ function createApp(options = {}) {
   function close() {
     clearInterval(sweeper);
     for (const id of Array.from(timers.keys())) clearTimer(id);
+    for (const pending of broadcasts.values()) clearTimeout(pending.timer);
+    broadcasts.clear();
     return new Promise((resolve) => {
       io.close(() => resolve());
     });

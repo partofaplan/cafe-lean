@@ -70,11 +70,14 @@ function findTopic(meeting, topicId) {
   return meeting.topics.find((t) => t.id === topicId) || null;
 }
 
-// Trims, removes control characters and caps the length. Returns null if nothing is left.
+// Trims, removes control and invisible characters and caps the length. Returns null if nothing
+// visible is left. Direction overrides and zero-width characters are dropped so a title cannot
+// be blank-looking or visually reordered; the cap counts whole characters, never half an emoji.
 function cleanTitle(raw) {
   if (typeof raw !== 'string') return null;
   // eslint-disable-next-line no-control-regex
-  const title = raw.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX).trim();
+  const visible = raw.slice(0, 4000).replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
+  const title = Array.from(visible.replace(/\s+/g, ' ').trim()).slice(0, TITLE_MAX).join('').trim();
   return title || null;
 }
 
@@ -235,7 +238,9 @@ function meetingStateForClient(meeting, { participants = 0 } = {}) {
       column: t.column,
       createdAt: t.createdAt,
     })),
-    totals: { participants, votesCast },
+    // `voters` is how many different people the votes came from, so a facilitator can spot
+    // a tally that does not match the room.
+    totals: { participants, votesCast, voters: meeting.votesByParticipant.size },
     config: { maxVotesPerParticipant: meeting.maxVotesPerParticipant },
     phase: meeting.phase,
     phaseEndsAt: meeting.phaseEndsAt,

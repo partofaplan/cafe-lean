@@ -128,6 +128,6 @@ test('client state never includes the admin token hash, participant ids or autho
   const json = JSON.stringify(state);
   assert.ok(!json.includes('hash-of-token'));
   assert.ok(!json.includes('participant-one'));
-  assert.deepEqual(state.totals, { participants: 4, votesCast: 1 });
+  assert.deepEqual(state.totals, { participants: 4, votesCast: 1, voters: 1 });
   assert.deepEqual(Object.keys(state.topics[0]).sort(), ['column', 'createdAt', 'id', 'title', 'votes']);
 });

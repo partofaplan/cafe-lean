@@ -46,6 +46,7 @@
     too_many_topics: 'You have added the maximum number of topics.',
     meeting_full: 'This meeting has reached its topic limit.',
     no_topic: 'Pick a topic to discuss first.',
+    meeting_busy: 'This meeting has reached the number of devices it can hold.',
   };
   window.errorText = function(code){ return ERRORS[code] || 'That did not work. Please try again.'; };
 })();

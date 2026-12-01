@@ -12,7 +12,9 @@ env:
   SERVICE: ${{ secrets.GCP_SERVICE }}
   PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
   REGION: ${{ secrets.GCP_REGION }}
-  IMAGE: docker.io/${{ secrets.DOCKER_USERNAME }}/${{ github.event.repository.name }}:1.0.0-latest
+  # Pulled through the Artifact Registry remote repo "dockerhub" (Docker Hub proxy);
+  # Cloud Run rewrites docker.io to mirror.gcr.io, which does not carry this image.
+  IMAGE: ${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/dockerhub/${{ secrets.DOCKER_USERNAME }}/${{ github.event.repository.name }}:1.0.0-latest
 
 jobs:
   deploy:

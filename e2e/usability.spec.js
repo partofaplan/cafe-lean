@@ -17,6 +17,8 @@ test('losing the connection is shown at once, and nothing can be tapped until it
   await expect(alice.locator('#offlineBar')).toContainText('No connection');
   await expect(up).toBeDisabled();
   // The bar pushes the page down instead of covering the header
+  // (measured at the top of the page: adding a topic scrolls it into view)
+  await alice.evaluate(() => window.scrollTo(0, 0));
   const bar = await alice.locator('#offlineBar').boundingBox();
   const header = await alice.locator('.topbar').boundingBox();
   expect(header.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);

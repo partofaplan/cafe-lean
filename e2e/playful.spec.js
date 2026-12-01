@@ -259,9 +259,12 @@ test('adding a topic shows it, and a later arrival never moves the page under so
   await alice.evaluate(() => window.scrollTo(0, 0));
   await alice.locator('#topicInput').fill('Half typed');
   await alice.waitForTimeout(1700);
+  // (focusing the field may itself nudge the page; what matters is that it stays where she left it)
+  const before = await alice.evaluate(() => window.scrollY);
   await addTopic(bob, 'Arrives while Alice types');
   await expect(alice.locator('#list .item')).toHaveCount(9);
   await alice.waitForTimeout(600);
-  expect(await alice.evaluate(() => window.scrollY)).toBeLessThan(40);
+  expect(Math.abs((await alice.evaluate(() => window.scrollY)) - before)).toBeLessThanOrEqual(2);
+  await expect(alice.locator('#topicInput')).toBeInViewport();
   await expect(alice.locator('#topicInput')).toHaveValue('Half typed');
 });

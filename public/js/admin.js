@@ -128,7 +128,9 @@ function button(text, className, onclick, topic, iconName){
 }
 const move = (topicId, column) => send('move_topic', { topicId, column });
 const startDiscuss = (topicId) => send('start_phase', { phase:'discuss', topicId });
-function del(topic){ if (confirm(`Delete "${topic.title}"?`)) send('delete_topic', { topicId: topic.id }); }
+async function del(topic){
+  if (await CafeLean.confirm(`Delete "${topic.title}"?`, { okLabel: 'Delete', danger: true })) send('delete_topic', { topicId: topic.id });
+}
 
 // Enable drag-and-drop between columns
 for (const [colName, listEl] of Object.entries(cols)){
@@ -154,7 +156,16 @@ $('addTopicForm').addEventListener('submit', async (e) => {
   const res = await send('submit_topic', { title });
   addingTopic = false;
   if (res.ok) input.value = '';
+  // No answer (the connection stalled): if the topic turns up in the list it was added after all
+  else if (res.error === 'unknown') unconfirmedTitle = title.replace(/\s+/g, ' ');
 });
+let unconfirmedTitle = null;
+function settleUnconfirmedTopic(){
+  if (!unconfirmedTitle || !state.topics.some((t) => t.title === unconfirmedTitle)) return;
+  const input = $('addTopicInput');
+  if (input.value.trim().replace(/\s+/g, ' ') === unconfirmedTitle) input.value = '';
+  unconfirmedTitle = null;
+}
 
 // ----- The guided next step -----
 // Tells the server which topic this screen believed was current, so that two facilitator
@@ -210,7 +221,7 @@ function nextStep(view){
 async function endMeeting(){
   const left = inColumn('todo').length;
   const question = left ? `End the meeting? ${plural(left, 'topic')} will be left undiscussed.` : 'End the meeting for everyone?';
-  if (confirm(question)) send('end_meeting');
+  if (await CafeLean.confirm(question, { okLabel: 'End meeting', cancelLabel: 'Keep going', danger: true })) return send('end_meeting');
 }
 
 let currentStep = null;
@@ -366,6 +377,7 @@ socket.on('state', (next) => {
   if (state.config && typeof state.config.maxVotesPerParticipant === 'number') voteLimit = state.config.maxVotesPerParticipant;
   preloadTimersModal();
   checkTopicDialog();
+  settleUnconfirmedTopic();
   render();
 });
 

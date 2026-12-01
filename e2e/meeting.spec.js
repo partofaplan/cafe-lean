@@ -66,8 +66,8 @@ test('a facilitator runs a whole meeting with the next-step button', async ({ br
   await expect(facilitator.locator('#stepper li.done')).toHaveCount(3);
 
   // 4. End
-  facilitator.once('dialog', (dialog) => dialog.accept());
   await step(facilitator, 'End meeting');
+  await facilitator.locator('#confirmOk').click();
   await expect(participant.locator('#phaseBanner')).toHaveText('The meeting has ended. Thank you for taking part!');
   await expect(board.locator('#phaseLabel')).toHaveText('Meeting ended');
   // Once it is over the next step is the summary, which leads back here
@@ -215,8 +215,8 @@ test('reopening an ended meeting starts no timer', async ({ browser, request }) 
   const { admin, participants: [person] } = await openMeeting(browser, request);
   await step(admin, 'Start collecting topics');
   await addTopic(person, 'Only');
-  admin.once('dialog', (dialog) => dialog.accept());
   await more(admin, '#endMeeting');
+  await admin.locator('#confirmOk').click();
   await expect(person.locator('#phaseBanner')).toContainText('The meeting has ended');
   await expect(admin.locator('#endMeeting')).toBeHidden(); // nothing left to end
   await more(admin, '#reopenMeeting');

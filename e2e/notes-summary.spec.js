@@ -31,8 +31,8 @@ test('participants can reword and withdraw their own topics while collecting', a
   await expect(bob.locator('#list .item .item-title').first()).toHaveText('Standup time');
   const before = await bob.locator('#list .item').count();
 
-  alice.once('dialog', (dialog) => dialog.accept());
   await alice.locator('#list .item', { hasText: 'Standup time' }).getByRole('button', { name: /^Delete your topic/ }).tap();
+  await alice.locator('#confirmOk').click();
   await expect(bob.locator('#list .item')).toHaveCount(before - 1);
 
   // Once voting starts, wording is fixed for participants
@@ -87,8 +87,8 @@ test('facilitator notes, time spent and the summary with Markdown export', async
   await expect.poll(async () => live.textContent(), { timeout: 6000 }).not.toBe(first);
 
   await step(admin, 'Finish topic');
-  admin.once('dialog', (dialog) => dialog.accept());
   await step(admin, 'End meeting');
+  await admin.locator('#confirmOk').click();
   await expect(summary.locator('#live')).toBeHidden();
   await expect(summary.locator('h2')).toHaveText(['Discussed']);
   await expect(summary.locator('#totals')).toHaveText('2 topics, 2 discussed, 1 vote from 1 person.');
@@ -118,7 +118,7 @@ test('facilitator notes, time spent and the summary with Markdown export', async
   const downloadPromise = summary.waitForEvent('download');
   await summary.locator('#downloadMd').click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe(`lean-coffee-${meetingId}.md`);
+  expect(download.suggestedFilename()).toBe(`meeting-summary-${meetingId}.md`);
   expect(fs.readFileSync(await download.path(), 'utf8')).toBe(copied);
 });
 
@@ -171,8 +171,8 @@ test('the topic dialog does not lose typed notes by accident, and closes if the 
   await expect(admin.locator('#tNotes')).toHaveValue('Half a thought');
 
   // The topic is deleted on another facilitator device meanwhile
-  second.once('dialog', (dialog) => dialog.accept());
   await second.locator('#todo .card').getByRole('button', { name: /^Delete: / }).click();
+  await second.locator('#confirmOk').click();
   await expect(admin.locator('#topicOverlay')).toBeHidden();
   await expect(admin.locator('.toast.error')).toContainText('That topic was deleted');
 
@@ -196,8 +196,8 @@ test('a topic that has been voted on can no longer be changed by its author in a
   await admin.locator('#startCreate').click();
   await expect(alice.locator('#createCard')).toBeVisible();
   const mine = alice.locator('#list .item', { hasText: 'Alices topic' });
-  alice.once('dialog', (dialog) => dialog.accept());
   await mine.getByRole('button', { name: /^Delete your topic/ }).tap();
+  await alice.locator('#confirmOk').click();
   await expect(alice.locator('.toast.error')).toContainText('already been voted on');
   await expect(bob.locator('#list .item')).toHaveCount(1);
 });

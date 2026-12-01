@@ -26,13 +26,15 @@ window.CafeLean = (function(){
   }
 
   const anythingLeft = (state) => (state.topics || []).some((t) => t.column !== 'done');
+  // What to say when no timer is running. Topics can be moved by hand at any time, so this
+  // looks at where the topics are first and at the last step only after that.
   function idleLabel(state){
+    const topics = state.topics || [];
     if (state.ended) return 'Meeting ended';
-    if (!state.lastPhase) return 'Not started yet';
-    if (state.lastPhase === 'discuss') {
-      if (!anythingLeft(state)) return 'All topics discussed';
-      return (state.topics || []).some((t) => t.column === 'doing') ? 'Discussing without a timer' : 'Between topics';
-    }
+    if (topics.some((t) => t.column === 'doing')) return 'Discussing without a timer';
+    if (topics.length > 0 && !anythingLeft(state)) return 'All topics discussed';
+    if (!state.lastPhase || topics.length === 0) return 'Not started yet';
+    if (state.lastPhase === 'discuss') return 'Between topics';
     return state.lastPhase === 'voting' ? 'Voting has stopped' : 'Collecting topics has stopped';
   }
 
@@ -89,11 +91,15 @@ window.CafeLean = (function(){
       socket.emit('join', payload, (result) => { if (onJoined) onJoined(result || { ok: false }); });
     }
     socket.on('connect', () => { setOffline(false); join(); });
-    socket.on('disconnect', () => setOffline(true));
+    socket.on('disconnect', () => {
+      setOffline(true);
+      // Anything still waiting to go out was meant for the old connection. Sent after the
+      // reconnect it would arrive before this page has re-joined the meeting, and be refused.
+      socket.sendBuffer = [];
+    });
     socket.on('connect_error', () => setOffline(true));
-    // The device usually knows it lost its network long before the connection times out
-    window.addEventListener('offline', () => setOffline(true));
-    window.addEventListener('online', () => { if (socket.connected) setOffline(false); });
+    // (The device's own offline/online signals need no handling here: the connection library
+    // closes and reopens the socket on them, which arrives as disconnect and connect.)
     socket.on('state', syncClock);
     socket.on('error_msg', (message) => {
       // The meeting was removed (expired) or never existed: send people somewhere useful.
@@ -104,18 +110,33 @@ window.CafeLean = (function(){
   }
 
   // Sends an event and resolves with the server's answer; never rejects.
+  //   { ok: false, error: 'offline' }  nothing was sent: there is no connection
+  //   { ok: false, error: 'unknown' }  it was sent but no answer came back (the connection
+  //     dropped or stalled), so the server may or may not have done it. The state the page
+  //     receives when it re-joins says which; callers must not assume it failed.
   function request(socket, event, payload){
     // Without a connection the message would only be queued and then dropped: say so now
-    if (offline || !socket.connected) { setOffline(true); return Promise.resolve({ ok: false, error: 'offline' }); }
+    if (!socket.connected) { setOffline(true); return Promise.resolve({ ok: false, error: 'offline' }); }
     return new Promise((resolve) => {
+      const engine = socket.io && socket.io.engine; // the connection this request travels on
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        socket.off('disconnect', dropped);
+        resolve(result);
+      };
+      const dropped = () => finish({ ok: false, error: 'unknown' });
       const timer = setTimeout(() => {
-        // No answer: the connection is dead even if the browser has not noticed yet.
-        // Show it and force a reconnect rather than letting further taps vanish.
-        setOffline(true);
-        if (socket.io && socket.io.engine) socket.io.engine.close();
-        resolve({ ok: false, error: 'offline' });
+        // No answer in four seconds: this connection is dead or badly stalled even if the browser
+        // has not noticed. Show it and reconnect, but only if it is still the same connection
+        // (it may already have been replaced by a healthy one).
+        if (socket.connected && socket.io && socket.io.engine === engine) { setOffline(true); engine.close(); }
+        finish({ ok: false, error: 'unknown' });
       }, 4000);
-      socket.emit(event, { meetingId, ...(payload || {}) }, (result) => { clearTimeout(timer); resolve(result || { ok: false }); });
+      socket.on('disconnect', dropped);
+      socket.emit(event, { meetingId, ...(payload || {}) }, (result) => finish(result || { ok: false }));
     });
   }
 
@@ -124,7 +145,8 @@ window.CafeLean = (function(){
     const result = await request(socket, event, payload);
     // 'stale' means another device already did it; there is nothing to tell the person
     // and 'offline' is already on screen as the connection bar
-    if (!result.ok && result.error !== 'stale' && result.error !== 'offline') toast(errorText(result.error), 'error');
+    // and 'unknown' is settled by the state that arrives after the reconnect
+    if (!result.ok && !['stale', 'offline', 'unknown'].includes(result.error)) toast(errorText(result.error), 'error');
     return result;
   }
 
@@ -140,6 +162,7 @@ window.CafeLean = (function(){
     let copied = false;
     try { await navigator.clipboard.writeText(text); copied = true; } catch { /* try the fallback */ }
     if (!copied) {
+      const focused = document.activeElement; // selecting the text must not leave focus nowhere
       const area = document.createElement('textarea');
       area.value = text;
       area.setAttribute('readonly', '');
@@ -148,6 +171,7 @@ window.CafeLean = (function(){
       area.select();
       try { copied = document.execCommand('copy'); } catch { copied = false; }
       area.remove();
+      if (focused && document.contains(focused) && typeof focused.focus === 'function') focused.focus();
     }
     if (copied) toast(message, 'success', 4000);
     // Showing the text is a last resort, and only for short text that is safe on a shared screen
@@ -202,6 +226,31 @@ window.CafeLean = (function(){
   }, true);
   const anyDialogOpen = () => openDialogs.length > 0;
 
+  // Asks a yes/no question in the page and resolves true or false. Used instead of the browser's
+  // own confirm box, which freezes the page: while it is open the page cannot answer the
+  // server's heartbeat, so a slow reader would come back to a dropped connection.
+  function confirmDialog(message, { okLabel = 'OK', cancelLabel = 'Cancel', danger = false } = {}){
+    return new Promise((resolve) => {
+      const overlay = el('div', 'overlay');
+      overlay.setAttribute('role', 'alertdialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-labelledby', 'confirmText');
+      const box = el('div', 'dialog dialog-confirm');
+      const text = el('p', 'confirm-text', message);
+      text.id = 'confirmText';
+      const actions = el('div', 'dialog-actions');
+      const cancel = el('button', 'btn', cancelLabel); cancel.type = 'button'; cancel.id = 'confirmCancel';
+      const accept = el('button', `btn ${danger ? 'btn-danger' : 'btn-primary'}`, okLabel); accept.type = 'button'; accept.id = 'confirmOk';
+      actions.append(cancel, accept); box.append(text, actions); overlay.appendChild(box);
+      document.body.appendChild(overlay);
+      let answer = false;
+      const api = dialog(overlay, { onClose: () => { overlay.remove(); resolve(answer); } });
+      accept.onclick = () => { answer = true; api.close(true); };
+      cancel.onclick = () => api.close();
+      api.open(accept);
+    });
+  }
+
   // Draws a QR code for `text` as an SVG element (dark modules on a white card, so it scans
   // in any theme). Needs /vendor/qrcode.js on the page.
   function qrSvg(text, label){
@@ -243,6 +292,9 @@ window.CafeLean = (function(){
     }
   }
 
+  // The summary's "Back to the meeting" returns to the screen this tab came from
+  const screen = location.pathname.split('/').filter(Boolean)[0];
+  if (['join', 'admin', 'board'].includes(screen)) { try { sessionStorage.setItem(`screen:${meetingId}`, screen); } catch { /* not remembered */ } }
   const joinUrl = `${location.origin}/join/${meetingId}`;
   // Opened as "localhost": the links shown here would not open on anyone else's device
   const localOnly = /^(localhost|127\.|\[::1\])/.test(location.hostname);
@@ -335,6 +387,7 @@ window.CafeLean = (function(){
       // No timer running. The step that last ran is finished, except that between two
       // topics the meeting is still discussing; once nothing is left, all three are done.
       if (state.ended) reached = STEPS.length;
+      else if (!(state.topics || []).length) reached = 0; // nothing has been collected (or everything was deleted)
       else if (state.lastPhase === 'discuss') {
         if (anythingLeft(state)) { current = 2; reached = 2; } else reached = STEPS.length;
       }
@@ -355,5 +408,5 @@ window.CafeLean = (function(){
 
   function plural(n, word){ return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
-  return { meetingId, joinUrl, localOnly, shortUrl, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, isOffline, idleLabel, CONTINUE_LABELS, PHASE_NAMES };
+  return { meetingId, joinUrl, localOnly, shortUrl, confirm: confirmDialog, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, isOffline, idleLabel, CONTINUE_LABELS, PHASE_NAMES };
 })();

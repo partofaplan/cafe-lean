@@ -4,7 +4,10 @@ document.getElementById('codeChip').textContent = meetingId;
 // Back goes to the screen this device was using: the facilitator's if it holds the key
 let holdsKey = false;
 try { holdsKey = !!localStorage.getItem(`adminToken:${meetingId}`); } catch {}
-document.getElementById('back').href = `/${holdsKey ? 'admin' : 'join'}/${meetingId}`;
+let cameFrom = null;
+try { cameFrom = sessionStorage.getItem(`screen:${meetingId}`); } catch {}
+if (!['join', 'admin', 'board'].includes(cameFrom)) cameFrom = holdsKey ? 'admin' : 'join'; // opened in a new tab or from a pasted link
+document.getElementById('back').href = `/${cameFrom}/${meetingId}`;
 const socket = CafeLean.connect({ role: 'viewer' });
 let state = null;
 
@@ -112,7 +115,7 @@ document.getElementById('downloadMd').onclick = () => {
   if (!state) return;
   const url = URL.createObjectURL(new Blob([toMarkdown()], { type: 'text/markdown;charset=utf-8' }));
   const link = document.createElement('a');
-  link.href = url; link.download = `lean-coffee-${meetingId}.md`;
+  link.href = url; link.download = `meeting-summary-${meetingId}.md`;
   document.body.appendChild(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };

@@ -47,7 +47,18 @@ async function submitTopic(){
   const res = await CafeLean.send(socket, 'submit_topic', { title });
   submitting = false; submitBtn.disabled = false;
   if (res.ok) { topicInput.value = ''; toast('Topic added', 'success', 1800); }
+  // No answer came back (the connection stalled): the topic may or may not have been added.
+  // Keep the text for now; the list that arrives after reconnecting settles it.
+  else if (res.error === 'unknown') unconfirmedTitle = title.replace(/\s+/g, ' ');
   topicInput.focus();
+}
+let unconfirmedTitle = null;
+function settleUnconfirmedTopic(){
+  if (!unconfirmedTitle || !state) return;
+  if (!state.topics.some((t) => myTopics.has(t.id) && t.title === unconfirmedTitle)) return;
+  if (topicInput.value.trim().replace(/\s+/g, ' ') === unconfirmedTitle) topicInput.value = '';
+  unconfirmedTitle = null;
+  toast('Topic added', 'success', 1800);
 }
 $('createForm').addEventListener('submit', (e) => { e.preventDefault(); submitTopic(); });
 
@@ -168,7 +179,7 @@ function render(){
       edit.onclick = () => { editingId = t.id; editDraft = t.title; render(); const input = $('editInput'); if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); } }; // cursor at the end: fixing a typo should not mean retyping
       const remove = el('button', 'link-btn', 'Delete'); remove.type = 'button';
       remove.setAttribute('aria-label', `Delete your topic: ${t.title}`);
-      remove.onclick = async () => { if (confirm(`Delete your topic "${t.title}"?`)) await CafeLean.send(socket, 'delete_topic', { topicId: t.id }); };
+      remove.onclick = async () => { if (await CafeLean.confirm(`Delete your topic "${t.title}"?`, { okLabel: 'Delete', danger: true })) await CafeLean.send(socket, 'delete_topic', { topicId: t.id }); };
       meta.appendChild(edit); meta.appendChild(remove);
     }
     if (t.notes) left.appendChild(el('div', 'item-notes topic-notes', t.notes));
@@ -303,6 +314,7 @@ socket.on('your_votes', ({ topicCounts, max, continueChoice: choice, myTopicIds 
     }
   }
   if (typeof max === 'number' && Number.isFinite(max)) maxVotes = max;
+  settleUnconfirmedTopic();
   if (state) render(); else refreshRemaining();
 });
 

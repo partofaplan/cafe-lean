@@ -7,7 +7,7 @@ Run a [Lean Coffee](https://leancoffee.org/) in a browser: everyone suggests top
 - **Participants** open a link (or scan the code on the board) and follow along: add topics, vote, and say whether to keep going when time runs out.
 - **The facilitator** has one button that always offers the next step, plus pause, add a minute, notes and settings.
 - **The board** goes on a shared screen: how to join, the timer, what is being discussed and what is next.
-- **The summary** at the end lists what was discussed with votes, time spent and notes, ready to paste as Markdown.
+- **The summary** at the end lists what was discussed with votes, time spent and notes, ready to paste into a chat or email (or download as Markdown).
 
 ## Screenshots
 
@@ -143,7 +143,7 @@ Rules worth knowing:
 - The facilitator can reword any topic and add **notes and action items** to it at any time (the Notes button on each card). Notes are visible to everyone in the meeting.
 - Time spent discussing each topic is recorded while its timer runs (pauses and time waiting after the timer ran out are not counted).
 - Who can read what: like the board, the summary is open to anyone who has the meeting's link or code, for as long as the meeting exists (30 days after its last activity by default). There are no accounts. Keep that in mind when writing notes, and prefer the generated codes over short custom ones for meetings whose notes matter.
-- **Meeting summary** (`/summary/:MEETING_ID`, linked from the facilitator's More menu, the board, and the participants' screen once the meeting ends) lists what was discussed, votes, time spent and notes. It updates live, prints cleanly, and can be copied or downloaded as Markdown.
+- **Meeting summary** (`/summary/:MEETING_ID`, linked from the facilitator's More menu, the board, and the participants' screen once the meeting ends) lists what was discussed, votes, time spent and notes. It updates live, prints cleanly, copies as plain text and downloads as Markdown.
 
 ### Getting people in
 
@@ -154,7 +154,7 @@ Rules worth knowing:
 
 ### Running the meeting from another device
 
-The device that creates a meeting is signed in as its facilitator. To continue on another device (for example your phone), press **Copy facilitator link** and open that link there, or use **Show a code to scan with my phone** on the setup page. QR codes are drawn in the browser, so the key is never sent to the server. The link carries the meeting's key after the `#`, which browsers never send to the server; the page takes the key and removes it from the address bar. Anyone with the link can run the meeting, so treat it like a password: send it only to yourself or a co-facilitator, and note that the browser that opens it may keep the link in its history. The key cannot be changed once a meeting exists. A device without the key sees the facilitator screen as view only, and a wrong or outdated link never replaces a key the device already holds.
+The device that creates a meeting is signed in as its facilitator. To continue on another device (for example your phone), choose **Continue on another device** under More on the facilitator screen (or the third step on the setup page): scan the private code it shows, or copy the private link and open it there. QR codes are drawn in the browser, so the key is never sent to the server. The link carries the meeting's key after the `#`, which browsers never send to the server; the page takes the key and removes it from the address bar. Anyone with the link can run the meeting, so treat it like a password: send it only to yourself or a co-facilitator, and note that the browser that opens it may keep the link in its history. The key cannot be changed once a meeting exists. A device without the key sees the facilitator screen as view only, and a wrong or outdated link never replaces a key the device already holds.
 
 Keyboard shortcuts on the facilitator screen: `N` next step, `P` pause/resume, `+` add a minute.
 

@@ -107,8 +107,8 @@ function createApp(options = {}) {
   const io = new Server(server, {
     maxHttpBufferSize: limits.maxPayloadBytes,
     // A phone that walks out of signal should find out in seconds, not most of a minute
-    pingInterval: 8000,
-    pingTimeout: 6000,
+    pingInterval: 10000,
+    pingTimeout: 10000,
   });
 
   const meetings = new Map(); // meetingId -> meeting (see src/meetings.js)

@@ -158,8 +158,8 @@ test('a participant reaches the summary and gets back to the meeting', async ({ 
   const { meetingId, admin, participants: [alice] } = await openMeeting(browser, request);
   await step(admin, 'Start collecting topics');
   await addTopic(alice, 'Only topic');
-  admin.once('dialog', (dialog) => dialog.accept());
   await more(admin, '#endMeeting');
+  await admin.locator('#confirmOk').click();
   await alice.locator('#summaryLink').tap();
   await expect(alice).toHaveURL(new RegExp(`/summary/${meetingId}$`));
   await expect(alice.locator('#copySummary')).toBeVisible();
@@ -213,8 +213,8 @@ test('after the meeting has ended only notes can still be changed, until it is r
   const { admin, participants: [alice] } = await openMeeting(browser, request);
   await step(admin, 'Start collecting topics');
   await addTopic(alice, 'Left over');
-  admin.once('dialog', (dialog) => dialog.accept());
   await more(admin, '#endMeeting');
+  await admin.locator('#confirmOk').click();
   const card = admin.locator('#todo .card');
   await expect(card.getByRole('button', { name: /^Notes: / })).toBeVisible();
   await expect(card.getByRole('button', { name: /^Discuss: / })).toHaveCount(0);
@@ -244,4 +244,90 @@ test('small things that tripped people up on the participant screen', async ({ b
   await alice.waitForTimeout(300); // colour transition
   const [fill, page] = await up.evaluate((node) => [getComputedStyle(node).backgroundColor, getComputedStyle(document.querySelector('.topic')).backgroundColor]);
   expect(fill).toBe(page);
+});
+
+// ----- From the independent review of this branch -----
+
+test('an action whose answer never arrives is reported as unknown, not refused, and adding again is safe', async ({ browser, request }) => {
+  const { admin, participants: [alice] } = await openMeeting(browser, request);
+  await step(admin, 'Start collecting topics');
+  // The connection stalls after the topic has reached the server: the answer is lost
+  await alice.evaluate(() => {
+    const emit = socket.emit.bind(socket);
+    socket.emit = (event, payload, ack) => (event === 'submit_topic' ? emit(event, payload, () => {}) : emit(event, payload, ack));
+  });
+  await alice.locator('#topicInput').fill('Roadmap for Q3');
+  await alice.locator('#submitBtn').tap();
+  await expect(admin.locator('#todo .card')).toHaveCount(1); // the server did add it
+  // After four seconds the page shows the connection bar and reconnects; the list that comes
+  // back settles the question: the topic is there, so the box is cleared and it is confirmed
+  await expect(alice.locator('#offlineBar')).toBeVisible({ timeout: 8000 });
+  await expect(alice.locator('#offlineBar')).toBeHidden({ timeout: 15_000 });
+  await expect(alice.locator('#list .item')).toHaveCount(1);
+  await expect(alice.locator('#topicInput')).toHaveValue('');
+  await expect(alice.locator('.toast.success').last()).toHaveText('Topic added');
+  // Typing it again anyway does not create a second copy
+  await alice.evaluate(() => { delete socket.emit; });
+  await alice.locator('#topicInput').fill('Roadmap for Q3');
+  await alice.locator('#submitBtn').tap();
+  await expect(alice.locator('#topicInput')).toHaveValue('');
+  await expect(admin.locator('#todo .card')).toHaveCount(1);
+});
+
+test('a request cut short by a dropped connection resolves at once and never closes the new connection', async ({ browser, request }) => {
+  const { admin } = await openMeeting(browser, request);
+  const result = await admin.evaluate(async () => {
+    const emit = socket.emit.bind(socket);
+    socket.emit = (event, payload, ack) => (event === 'set_durations' ? emit(event, payload, () => {}) : emit(event, payload, ack));
+    const started = Date.now();
+    const pending = CafeLean.request(socket, 'set_durations', { create: 5, voting: 3, discuss: 5 });
+    setTimeout(() => socket.io.engine.close(), 300); // the connection drops while the request is out
+    const answer = await pending;
+    delete socket.emit;
+    return { answer, afterMs: Date.now() - started };
+  });
+  expect(result.answer).toEqual({ ok: false, error: 'unknown' });
+  expect(result.afterMs).toBeLessThan(2000); // not left hanging until the four-second timeout
+  await expect(admin.locator('#offlineBar')).toBeHidden({ timeout: 15_000 });
+  const idBefore = await admin.evaluate(() => socket.id);
+  await admin.waitForTimeout(4500); // the old request's timeout has passed: the healthy connection is untouched
+  expect(await admin.evaluate(() => socket.id)).toBe(idBefore);
+  await expect(admin.locator('#offlineBar')).toBeHidden();
+  await expect(admin.locator('body')).toHaveAttribute('data-role', 'facilitator');
+});
+
+test('questions are asked in the page, so a slow answer never costs the connection', async ({ browser, request }) => {
+  const { admin, participants: [alice] } = await openMeeting(browser, request);
+  admin.on('dialog', () => { throw new Error('the facilitator screen must not use browser confirm boxes for actions'); });
+  await step(admin, 'Start collecting topics');
+  await addTopic(alice, 'Keep me');
+  await more(admin, '#endMeeting');
+  await expect(admin.locator('#confirmText')).toHaveText('End the meeting? 1 topic will be left undiscussed.');
+  await expect(admin.locator('#confirmOk')).toBeFocused();
+  // Escape or Cancel means no
+  await admin.keyboard.press('Escape');
+  await expect(admin.locator('#confirmText')).toHaveCount(0);
+  await expect(alice.locator('#phaseBanner')).not.toContainText('ended');
+  // The page stays live while the question is open: a topic added meanwhile shows up behind it
+  await more(admin, '#endMeeting');
+  await addTopic(alice, 'Added while the host was deciding');
+  await expect(admin.locator('#todo .card')).toHaveCount(2);
+  await admin.locator('#confirmOk').click();
+  await expect(alice.locator('#phaseBanner')).toContainText('The meeting has ended');
+});
+
+test('idle labels follow where the topics are, not only the last step', async ({ page }) => {
+  await page.goto('/');
+  await page.addScriptTag({ url: '/socket.io/socket.io.js' });
+  await page.addScriptTag({ url: '/js/common.js' });
+  const label = (state) => page.evaluate((s) => CafeLean.idleLabel(s), state);
+  const topic = (column) => ({ id: column, column });
+  expect(await label({ topics: [], lastPhase: null })).toBe('Not started yet');
+  expect(await label({ topics: [topic('doing')], lastPhase: null })).toBe('Discussing without a timer'); // moved by hand
+  expect(await label({ topics: [topic('done')], lastPhase: null })).toBe('All topics discussed'); // all finished by hand
+  expect(await label({ topics: [], lastPhase: 'discuss' })).toBe('Not started yet'); // everything deleted
+  expect(await label({ topics: [topic('todo')], lastPhase: 'create' })).toBe('Collecting topics has stopped');
+  expect(await label({ topics: [topic('todo')], lastPhase: 'voting' })).toBe('Voting has stopped');
+  expect(await label({ topics: [topic('todo'), topic('done')], lastPhase: 'discuss' })).toBe('Between topics');
+  expect(await label({ topics: [topic('todo')], lastPhase: 'discuss', ended: true })).toBe('Meeting ended');
 });

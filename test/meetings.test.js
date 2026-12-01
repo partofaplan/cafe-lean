@@ -664,3 +664,18 @@ test('going back to voting or collecting returns the topic under discussion to t
     if (phase === 'voting') assert.equal(rules.castVote(m, 'p9', ids[0]).ok, true, 'it can be voted on again');
   }
 });
+
+test('adding the same waiting topic again returns the existing one instead of a duplicate', () => {
+  const m = meeting('create');
+  const first = add(m, 'p1', 'Roadmap for Q3');
+  // A retry after a lost answer, with stray spaces
+  const again = add(m, 'p1', '  Roadmap for Q3 ');
+  assert.equal(again.ok, true);
+  assert.equal(again.topicId, first.topicId);
+  assert.equal(m.topics.length, 1);
+  // Someone else may raise the same thing, and so may the same person once it is no longer waiting
+  assert.equal(add(m, 'p2', 'Roadmap for Q3').ok, true);
+  m.topics[0].column = 'done';
+  assert.equal(add(m, 'p1', 'Roadmap for Q3').ok, true);
+  assert.equal(m.topics.length, 3);
+});

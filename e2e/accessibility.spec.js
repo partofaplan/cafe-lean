@@ -116,9 +116,9 @@ for (const colorScheme of ['light', 'dark']) {
       await check(phone, 'participant, help dialog');
       await phone.locator('#hClose').tap();
 
-      admin.once('dialog', (dialog) => dialog.accept());
       await admin.locator('#moreMenu summary').click();
       await admin.locator('#endMeeting').click();
+      await admin.locator('#confirmOk').click();
       await expect(phone.locator('#summaryLink')).toBeVisible();
       await check(phone, 'participant, ended');
       await check(board, 'board, ended');

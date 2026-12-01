@@ -184,6 +184,11 @@ function addTopic(meeting, authorId, rawTitle, { limits, makeId, byFacilitator =
   if (!byFacilitator && !phaseOpen(meeting, 'create')) return fail('time_up');
   const title = cleanTitle(rawTitle);
   if (!title) return fail('invalid_title');
+  // The same person adding the same waiting topic again gets the one that is already there.
+  // This makes a retry safe when the first answer was lost on a bad connection.
+  const author = byFacilitator ? FACILITATOR : authorId;
+  const same = meeting.topics.find((t) => t.authorId === author && t.column === 'todo' && t.title === title);
+  if (same) return ok({ topicId: same.id, duplicate: true });
   if (meeting.topics.length >= limits.maxTopics) return fail('meeting_full');
   if (!byFacilitator) {
     const mine = meeting.topics.filter((t) => t.authorId === authorId).length;

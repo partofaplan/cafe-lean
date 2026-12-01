@@ -1,5 +1,26 @@
 # Changelog
 
+## 3.0.0 (2026-12-01)
+
+A redesign for fun. The 2.0 look was clear but bland; this release keeps the same meeting flow and gives it a personality.
+
+### Added
+- A coffee-cup mascot that says what to do at each step and changes mood with the meeting.
+- The timer is a cup that empties as time runs out, with an optional chime when it is empty (the bell on the board and facilitator screens; off until someone turns it on).
+- A friendly nickname and coloured face for everyone in the room, shown on every screen. Names are never linked to topics or votes.
+- Reactions: while a topic is discussed, participants can send one of six emoji that float across every screen.
+- Confetti when the meeting ends and when the board reveals the winning topic; highlights at the top of the summary (most wanted, longest chat, how much was covered).
+
+### Changed
+- New visual design in both themes: bright "sticker" style, coloured paper notes for topics, the Fredoka display font (self-hosted).
+- Votes are shown as coffee beans: the beans you have left in the header and the beans you gave on each topic.
+- Font sizes follow the browser's default-font-size setting.
+- New server events and fields: `react` (in), `reactions` (out), `people` in the meeting state, `you` in a participant's private state.
+
+### Known limitations
+- Unchanged from 2.0.0, except that font sizes now scale with the browser setting.
+- Whether it is fun is a matter of taste: it was judged by simulated first-time users, not yet by real ones (see `docs/hallway-test.md`).
+
 ## 2.0.0 (2026-12-01)
 
 A hardening, feature and design release. Meetings created by 1.x keep working after the upgrade (facilitator tokens are migrated); participants of a meeting that is in flight during the upgrade get a fresh identity.

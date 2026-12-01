@@ -1,6 +1,6 @@
 # Five-minute hallway test
 
-Release 2.0.0 was usability-tested with simulated users only (software agents playing a first-time participant and a first-time facilitator in a real browser). That finds confusing wording and layout problems; it does not replace watching people. This script is the part that still needs doing. Ask two or three colleagues who have not seen the app.
+Releases 2.0.0 and 3.0.0 were usability-tested with simulated users only (software agents playing a first-time participant and a first-time facilitator in a real browser). That finds confusing wording and layout problems; it does not replace watching people. This script is the part that still needs doing. Ask two or three colleagues who have not seen the app.
 
 **Setup (you):** open the deployed site, press *Start a new meeting*, put the board on a second screen, keep the facilitator screen to yourself. In *Settings*, set "Discussing each topic" to 1 minute.
 
@@ -13,6 +13,8 @@ Release 2.0.0 was usability-tested with simulated users only (software agents pl
 6. End the meeting. "What would you do if you wanted a record of this?" Do they find the summary and copy it?
 
 **Then swap:** hand someone the facilitator screen with no explanation and ask them to run a second round, then to carry on from their phone (*More*, then *Continue on another device*). Watch whether they hesitate before pressing the large button, whether the five icons at the top of the phone screen make sense to them, and whether they find *Notes* when you say "write down what we decided".
+
+**Ask at the end:** "Was that fun, or was any of it annoying?" Watch for people ignoring or enjoying the reactions, and whether anyone asks what the cup or the beans mean.
 
 **Things the simulated tests could not tell us:**
 - Whether the join code scans from the back of a real room, on a real projector.

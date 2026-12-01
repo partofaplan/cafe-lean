@@ -1,12 +1,12 @@
-<img src="public/assets/cafe-lean-banner.svg" alt="Cafe Lean: meetings where the room sets the agenda" width="720" />
+<img src="public/assets/cafe-lean-banner.svg" alt="Cafe Lean: meetings people actually like" width="720" />
 
 # Cafe Lean
 
 Run a [Lean Coffee](https://leancoffee.org/) in a browser: everyone suggests topics from their phone, votes on what matters, and the group talks through the top ones against a timer. No accounts and nothing to install for participants.
 
-- **Participants** open a link (or scan the code on the board) and follow along: add topics, vote, and say whether to keep going when time runs out.
+- **Participants** open a link (or scan the code on the board) and follow along: add topics, drop their votes (coffee beans) on the ones they care about, send reactions while a topic is discussed, and say whether to keep going when time runs out. Everyone gets a friendly nickname for the meeting; topics and votes stay anonymous.
 - **The facilitator** has one button that always offers the next step, plus pause, add a minute, notes and settings.
-- **The board** goes on a shared screen: how to join, the timer, what is being discussed and what is next.
+- **The board** goes on a shared screen: how to join, a coffee-cup timer that empties, what is being discussed, who is here, and the reactions floating by.
 - **The summary** at the end lists what was discussed with votes, time spent and notes, ready to paste into a chat or email (or download as Markdown).
 
 ## Screenshots
@@ -102,12 +102,14 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 
 ## Design and accessibility
 
-- One stylesheet (`public/css/app.css`) defines the design system: warm neutral tokens with a single accent, light by default, dark when the device asks for it, and a switch on every page that remembers the choice.
-- Each step of a meeting keeps one colour everywhere (topics green, voting blue, discussing amber), always paired with text or a number.
+- One stylesheet (`public/css/app.css`) defines the design system: a bright "sticker" look (thick outlines, hard shadows, rounded shapes), the Fredoka display font (self-hosted, SIL Open Font License), light by default, dark when the device asks for it, and a switch on every page that remembers the choice.
+- Each step of a meeting keeps one colour everywhere (topics yellow, voting blue, discussing pink, done mint), always paired with text or a number. Topics are coloured paper notes.
+- The playful layer lives in `public/js/fun.js`: the mascot that says what to do and changes mood with the meeting, confetti, floating reactions, the optional chime when time is up (the bell on the board and facilitator screens), and the faces of who is here. None of it is needed to run a meeting, and all motion is skipped when the device asks for reduced motion.
+- Nicknames ("Zippy Latte") are derived on the server from the participant's meeting-specific id with a one-way hash. They are shown as who is in the room and are never attached to topics, votes or answers.
 - Pages have no inline scripts or styles, so the Content-Security-Policy allows same-origin resources only.
 - Text contrast meets WCAG AA in both themes. Every screen is checked with axe in the browser test suite, in light and dark (both the device-driven dark theme and the one chosen with the switch); the participant and facilitator screens are also checked at phone size. Dialogs trap and return focus, controls have visible focus and text labels, touch targets are at least 44px on touch screens, and motion is reduced when the device asks. Printing is always dark on white.
 - These are automated checks. The app has not yet been tried with a real screen reader by someone who relies on one.
-- Usability was tested with simulated users (agents driving a real browser as a first-time participant and facilitator). [docs/hallway-test.md](docs/hallway-test.md) is a five-minute script for trying it with real colleagues; [CHANGELOG.md](CHANGELOG.md) lists what changed in 2.0.0 and what is still limited.
+- Usability was tested with simulated users (agents driving a real browser as a first-time participant and facilitator). [docs/hallway-test.md](docs/hallway-test.md) is a five-minute script for trying it with real colleagues; [CHANGELOG.md](CHANGELOG.md) lists what changed in each release and what is still limited.
 
 ## Security model
 

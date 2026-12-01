@@ -330,7 +330,7 @@ html:has(.statusbar) { scroll-padding-top: 190px; }
 /* The list still to discuss is the long one: it gets half the width and flows into as many columns as fit */
 @media (min-width: 901px) {
   .page-board .columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
-  .page-board #todo { column-width: 300px; column-gap: 8px; }
+  .page-board #todo { column-width: 260px; column-gap: 8px; }
   .page-board #todo > * { break-inside: avoid; }
 }
 .page-board:not(.invite) .qr { width: 104px; padding: 4px; }
@@ -430,7 +430,7 @@ details.more-options > summary { cursor: pointer; color: var(--link); font-weigh
   .page-admin .topbar .btn { width: var(--tap); min-width: var(--tap); padding: 0; }
   /* The summary's actions get a row of their own */
   .page-summary .topbar-actions { width: 100%; margin-left: 0; flex-wrap: nowrap; }
-  .page-summary .topbar-actions .btn-sm { flex: 1; }
+  .page-summary .topbar-actions .btn-sm { flex: 1 1 auto; white-space: nowrap; padding-inline: 8px; }
   /* Meeting screens keep the mark and drop the wordmark to fit one row */
   body:not(.page-landing) .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
   .topbar { padding: 8px 12px; gap: 8px; }

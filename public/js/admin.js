@@ -19,7 +19,7 @@ function readKeyFromLink(){
   history.replaceState(null, '', location.pathname);
   return !!match;
 }
-const cameByLink = readKeyFromLink();
+readKeyFromLink();
 let activeKey = storedToken(); // the key this device already holds, if any
 
 // The key is checked once, when joining. After that the server remembers this connection is
@@ -204,8 +204,8 @@ function nextStep(view){
     const asked = view.expired && state.continueVote ? `The room says: ${CafeLean.tallyText(state.continueVote)}. ` : '';
     const prefix = view.expired ? `Time is up. ${asked}` : '';
     return top
-      ? { hint: `${prefix}Up next: ${top.title}`, urgent: view.expired, label: 'Next topic', run: nextTopic }
-      : { hint: `${prefix}This is the last topic.`, urgent: view.expired, label: 'Finish topic', run: nextTopic };
+      ? { hint: `${prefix}${prefix ? '\n' : ''}Up next: ${top.title}`, urgent: view.expired, label: 'Next topic', run: nextTopic }
+      : { hint: `${prefix}${prefix ? '\n' : ''}This is the last topic.`, urgent: view.expired, label: 'Finish topic', run: nextTopic };
   }
   // No timer is running
   if (state.topics.length === 0) return { hint: 'Share the join link, then start.', label: 'Start collecting topics', run: () => send('start_phase', { phase: 'create' }) };
@@ -325,6 +325,7 @@ function render(){
   $('pauseResume').textContent = state.phasePaused && !view.expired ? 'Resume' : 'Pause';
   $('pauseResume').disabled = !timerActive || view.expired;
   $('addMin').disabled = !timerActive;
+  $('addMin').classList.toggle('nudge', !!view.expired); // time is up: this is how to keep going
   $('endPhase').disabled = !timerActive;
   $('voteLimit').textContent = voteLimit;
   $('participants').textContent = (state.totals && state.totals.participants) || 0;

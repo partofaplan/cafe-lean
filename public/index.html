@@ -48,9 +48,10 @@
             <form id="customForm" novalidate>
               <label for="customCode" class="sr-only">Your code, 4 to 12 letters or numbers</label>
               <div class="inline-form">
-                <input id="customCode" class="code-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="4 to 12 letters or numbers" aria-describedby="startError" />
+                <input id="customCode" class="code-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="Your code" aria-describedby="customHint startError" />
                 <button id="customBtn" class="btn" type="submit">Start</button>
               </div>
+              <p id="customHint" class="hint">4 to 12 letters or numbers.</p>
             </form>
           </details>
           <div id="startError" class="error-text" role="alert"></div>

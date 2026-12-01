@@ -79,13 +79,19 @@ socket.on('state', (next) => {
   // What is being talked about right now, large enough to read from the back of the room
   const current = state.phase === 'discuss' ? state.topics.find((t) => t.id === state.currentTopicId) : null;
   // The banner: what is being discussed, or, once it is over, a proper goodbye
-  document.getElementById('nowDiscussing').hidden = !current && !state.ended;
+  // While topics are collected or votes are cast, it tells the room what to do on their phones
+  const askRoom = !state.ended && !current && (state.phase === 'create' || state.phase === 'voting') ? state.phase : null;
+  document.body.dataset.ask = askRoom || '';
+  document.getElementById('nowDiscussing').hidden = !current && !state.ended && !askRoom;
   document.body.classList.toggle('wrapped', !!state.ended);
   document.getElementById('heroSummary').hidden = !state.ended;
   if (state.ended) {
     const done = state.topics.filter((t) => t.column === 'done').length;
     document.getElementById('heroLabel').textContent = "That's a wrap!";
     document.getElementById('currentTopic').textContent = done ? `Thanks, everyone. ${done} ${done === 1 ? 'topic' : 'topics'} discussed.` : 'Thanks, everyone.';
+  } else if (askRoom) {
+    document.getElementById('heroLabel').textContent = askRoom === 'create' ? 'Step 1' : 'Step 2';
+    document.getElementById('currentTopic').textContent = askRoom === 'create' ? 'Add your topics on your phone' : 'Vote on your phone';
   } else {
     document.getElementById('heroLabel').textContent = 'Now discussing';
     if (current) document.getElementById('currentTopic').textContent = current.title;

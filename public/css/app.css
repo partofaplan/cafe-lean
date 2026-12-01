@@ -406,7 +406,10 @@ html:has(.statusbar) { scroll-padding-top: 130px; }
 .deck-label { font: 700 1.1875rem/1.3 var(--font-display); overflow-wrap: anywhere; }
 .deck-next { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; min-width: 0; }
 .next-hint { font-size: 1rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.next-hint { white-space: pre-line; }
 .next-hint.urgent { color: var(--danger); font-weight: 700; }
+.btn.nudge { background: var(--sun); color: var(--on-color); box-shadow: 0 0 0 4px var(--accent), var(--shadow-1); }
+[data-timer="idle"] .deck .progress { visibility: hidden; } /* nothing is running: no bar to show */
 .deck-actions { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
 .deck-tools { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
 [data-phase="ended"] #addTopicForm { display: none; }
@@ -485,6 +488,8 @@ html:has(.statusbar) { scroll-padding-top: 130px; }
 [data-timer="idle"] .board-timer .timer-clock, [data-timer="idle"] .board-timer .progress { visibility: hidden; }
 .hero { margin: 16px 16px 0; padding: 18px 26px; border-radius: var(--radius); background: var(--discuss); color: var(--on-color); border: var(--bw) solid var(--outline); box-shadow: var(--shadow-2); }
 .hero.reveal { animation: pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.page-board[data-ask="create"] .hero { background: var(--create); }
+.page-board[data-ask="voting"] .hero { background: var(--voting); }
 .wrapped .hero { background: var(--done); display: flex; align-items: center; gap: 8px 28px; flex-wrap: wrap; }
 .wrapped .hero .hero-label { flex-basis: 100%; }
 .wrapped .hero .hero-title { flex: 1; min-width: 0; }
@@ -516,7 +521,7 @@ html:has(.statusbar) { scroll-padding-top: 130px; }
 body.dialog-open { overflow: hidden; } /* the page behind a dialog does not scroll */
 .dialog { width: 100%; max-width: 540px; max-height: 90vh; max-height: 90dvh; overflow: auto; padding: 22px; background: var(--surface-raised); border: var(--bw) solid var(--outline); border-radius: 22px; box-shadow: 8px 8px 0 var(--shadow-c); }
 .dialog h2 { margin-bottom: 10px; }
-.dialog .hint { margin: 0 0 14px; }
+.dialog .hint { margin: 10px 0 14px; }
 .dialog-confirm { max-width: 420px; }
 .confirm-text { font: 600 1.1875rem/1.35 var(--font-display); margin: 0; overflow-wrap: anywhere; }
 .dialog ol, .dialog ul { padding-left: 24px; margin: 8px 0 12px; }

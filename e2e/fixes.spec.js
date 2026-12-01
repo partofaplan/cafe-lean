@@ -135,7 +135,7 @@ test('setup refuses empty or out-of-range numbers and shows what was saved', asy
   await setup.locator('#saveDur').click();
   await expect(setup.locator('.toast.success')).toHaveText('Saved settings');
   await expect(setup.locator('#durCreate')).toHaveValue('8');
-  await expect(setup.locator('#voteLimitLabel')).toHaveText('4 votes');
+  await expect(setup.locator('#settingsDetails summary')).toContainText('4 votes each');
 });
 
 test('topics hold still while people vote, and votes are final afterwards', async ({ browser, request }) => {

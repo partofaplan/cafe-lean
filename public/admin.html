@@ -31,9 +31,9 @@
       </div>
     </header>
     <div id="viewOnly" class="notice notice-bar" role="status" hidden>
-      <strong>View only.</strong> To run the meeting here, open your host link on this device.
+      <strong>View only.</strong> To run the meeting here, open your private link on this device (on the host's screen: More, then Continue on another device).
       <details>
-        <summary>Or paste the facilitator key</summary>
+        <summary>Or paste the key</summary>
         <div class="inline-form">
           <input id="token" type="password" placeholder="Facilitator key" aria-label="Facilitator key" autocomplete="off" />
           <button id="saveToken" class="btn" type="button">Sign in</button>
@@ -107,7 +107,7 @@
         <h2 id="timersTitle">Settings</h2>
         <div class="field"><label class="field-text" for="mDurCreate">Collecting topics</label><div class="field-control"><input id="mDurCreate" type="number" inputmode="numeric" min="1" max="60" /><span class="muted">min</span></div></div>
         <div class="field"><label class="field-text" for="mDurVote">Voting</label><div class="field-control"><input id="mDurVote" type="number" inputmode="numeric" min="1" max="60" /><span class="muted">min</span></div></div>
-        <div class="field"><label class="field-text" for="mDurDiscuss">Each topic</label><div class="field-control"><input id="mDurDiscuss" type="number" inputmode="numeric" min="1" max="60" /><span class="muted">min</span></div></div>
+        <div class="field"><label class="field-text" for="mDurDiscuss">Discussing each topic</label><div class="field-control"><input id="mDurDiscuss" type="number" inputmode="numeric" min="1" max="60" /><span class="muted">min</span></div></div>
         <div class="field"><label class="field-text" for="mVoteLimit">Votes per person</label><div class="field-control"><input id="mVoteLimit" type="number" inputmode="numeric" min="1" max="10" /><span class="muted">votes</span></div></div>
         <label class="check"><input id="mHideVotes" type="checkbox" /> <span>Hide vote totals until voting ends</span></label>
         <div class="dialog-actions">
@@ -119,8 +119,8 @@
 
     <div id="topicOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="topicTitle">
       <form id="topicForm" class="dialog">
-        <h2 id="topicTitle">Topic</h2>
-        <label for="tTitle">Wording</label>
+        <h2 id="topicTitle">Notes</h2>
+        <label for="tTitle">Topic</label>
         <input id="tTitle" type="text" maxlength="200" autocomplete="off" />
         <label for="tNotes">Decisions, notes and action items</label>
         <textarea id="tNotes" maxlength="2000" placeholder="What was decided? Who does what next?"></textarea>
@@ -145,7 +145,7 @@
       <div class="dialog">
         <h2 id="handoffTitle">Continue on another device</h2>
         <p>Scan the code with your other device, or copy the link.</p>
-        <p class="hint"><strong>Keep it private:</strong> anyone who has it can run the meeting.</p>
+        <p class="hint"><strong>Keep it private:</strong> anyone who has it can run the meeting, and that cannot be undone. Do not show it on a shared screen.</p>
         <div class="row">
           <button id="handoffShow" class="btn" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#qr"></use></svg><span id="handoffShowText">Show my private code</span></button>
           <button id="handoffCopy" class="btn" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg>Copy the private link</button>

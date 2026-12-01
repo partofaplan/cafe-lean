@@ -55,13 +55,13 @@
       </div>
       <a id="summaryLink" class="btn btn-block" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#note"></use></svg>See the meeting summary</a>
       <section id="continueCard" class="card callout" hidden>
-        <h2 id="continueTitle">Time is up. Keep discussing this topic?</h2>
+        <h2 id="continueTitle">Keep discussing this topic?</h2>
         <div class="choices" role="group" aria-labelledby="continueTitle">
           <button type="button" class="btn choice" data-choice="up"><span class="emoji" aria-hidden="true">👍</span>Keep going</button>
           <button type="button" class="btn choice" data-choice="neutral"><span class="emoji" aria-hidden="true">🤷</span>Not sure</button>
           <button type="button" class="btn choice" data-choice="down"><span class="emoji" aria-hidden="true">👎</span>Move on</button>
         </div>
-        <div id="continueNote" class="muted small">Your answer helps the host decide.</div>
+        <div id="continueNote" class="muted small">The host decides.</div>
       </section>
       <section id="createCard" class="card" hidden>
         <label for="topicInput" class="sr-only">Add a topic</label>
@@ -89,7 +89,7 @@
         <h2 id="nameTitle">What should we call you?</h2>
         <label for="nameInput" class="sr-only">Your name</label>
         <input id="nameInput" type="text" maxlength="24" autocomplete="given-name" placeholder="Your name" />
-        <p class="hint">Topics and votes stay anonymous.</p>
+        <p class="hint">Shown in the list of who is here. Topics and votes stay anonymous.</p>
         <div class="dialog-actions">
           <button id="nameReset" class="btn" type="button">Use a fun nickname</button>
           <button class="btn btn-primary" type="submit">Save</button>

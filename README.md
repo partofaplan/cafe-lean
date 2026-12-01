@@ -72,10 +72,22 @@ services:
 - Start: `npm run dev`
 - Open: `http://localhost:3000`
 
+### Tests
+
+- Unit and integration tests (Node's built-in runner): `npm test`
+- Browser end-to-end tests (Playwright): `npx playwright install chromium` once, then `npm run test:e2e`
+
+Both run in GitHub Actions on every pull request (`.github/workflows/ci.yml`). The Docker image is only published from `main`.
+
+### Branching
+
+This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off `develop`; releases are cut from `develop` into `main`, and pushes to `main` build and deploy.
+
 ## Environment
 
 - `PORT`: server port (default `3000`)
 - `MAX_VOTES`: votes per participant (default `3`)
+- `DATA_DIR`: where `state.json` is written (default `./data`)
 
 Data is in-memory for this MVP; a restart clears meetings. For production, add a backing store (Redis/Postgres) and persist sessions.
 

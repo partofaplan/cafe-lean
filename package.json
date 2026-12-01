@@ -2,11 +2,12 @@
   "name": "cafe-lean",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "NODE_ENV=development node server.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test --test-timeout=20000 \"test/**/*.test.js\"",
+    "test:e2e": "playwright test"
   },
   "repository": {
     "type": "git",
@@ -24,5 +25,13 @@
     "express": "^5.1.0",
     "nanoid": "^5.1.5",
     "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
+    "socket.io-client": "^4.8.4"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

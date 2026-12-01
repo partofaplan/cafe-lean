@@ -17,3 +17,13 @@ build
 .vscode
 .idea
 
+test
+e2e
+test-results
+playwright-report
+playwright.config.js
+data
+demo
+helm
+scripts
+.github

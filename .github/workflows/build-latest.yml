@@ -1,13 +1,29 @@
 name: Build Docker Image (latest)
 
+# Publishes the deployable image. Runs only for main: pull requests are built
+# (without pushing) by the CI workflow, so unreviewed code never replaces the tag.
 on:
   push:
     branches: [ main ]
-  pull_request:
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

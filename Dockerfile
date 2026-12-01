@@ -15,6 +15,7 @@ RUN npm ci --omit=dev
 
 # Copy app sources
 COPY public ./public
+COPY src ./src
 COPY server.js ./server.js
 
 # Ensure non-root user can write to data dir

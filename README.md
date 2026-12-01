@@ -126,6 +126,13 @@ Rules worth knowing:
 - **Hide vote totals until voting ends** (in Settings or on the setup page) keeps per-topic totals secret while people vote, so early votes do not sway later ones. The totals are withheld by the server, not just hidden on screen; everyone still sees their own votes and how many votes have been cast overall.
 - Countdowns use the server's clock, and pages reconnect and catch up automatically after losing signal.
 
+### Topics, notes and the summary
+
+- While topics are being collected, participants can reword or delete the topics they added themselves (marked **Yours** on their screen). Who wrote a topic is kept on the server and never shown to anyone else.
+- The facilitator can reword any topic and add **notes and action items** to it at any time (the Notes button on each card). Notes are visible to everyone in the meeting.
+- Time spent discussing each topic is recorded while its timer runs (pauses and time waiting after the timer ran out are not counted).
+- **Meeting summary** (`/summary/:MEETING_ID`, linked from the facilitator's More menu, the board, and the participants' screen once the meeting ends) lists what was discussed, votes, time spent and notes. It updates live, prints cleanly, and can be copied or downloaded as Markdown.
+
 ### Getting people in
 
 - The board shows a QR code and the join address, large until voting starts and as a strip afterwards for latecomers.

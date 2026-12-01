@@ -47,6 +47,8 @@
     meeting_full: 'This meeting has reached its topic limit.',
     no_topic: 'There is no topic to discuss yet.',
     unknown_topic: 'That topic no longer exists.',
+    not_yours: 'You can only change topics you added yourself.',
+    invalid_notes: 'Those notes could not be saved.',
     no_continue_vote: 'That question is closed.',
     invalid_choice: 'That answer was not understood.',
     invalid_option: 'That setting could not be changed.',

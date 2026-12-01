@@ -8,6 +8,7 @@ document.getElementById('joinUrl').textContent = CafeLean.shortUrl(CafeLean.join
 document.getElementById('joinCode').textContent = meetingId;
 // A board opened as "localhost" would show people an address their phones cannot reach
 document.getElementById('joinLocal').hidden = !/^(localhost|127\.|\[::1\])/.test(location.hostname);
+document.getElementById('summaryLink').href = `/summary/${meetingId}`;
 
 function el({ tag='div', text, className }){ const e = document.createElement(tag); if(text) e.textContent=text; if(className) e.className=className; return e; }
 
@@ -44,7 +45,9 @@ socket.on('state', (next) => {
     for (const t of sortTopics(byCol[col])){
       const c = el({ className: 'card' });
       c.appendChild(el({ text: t.title }));
-      c.appendChild(el({ className: 'votes', text: CafeLean.votesText(t) }));
+      const spent = CafeLean.timeSpent(state, t);
+      c.appendChild(el({ className: 'votes', text: `${CafeLean.votesText(t)}${spent >= 1000 && col !== 'todo' ? ` · ${CafeLean.formatDuration(spent)}` : ''}` }));
+      if (t.notes) c.appendChild(el({ className: 'notes', text: t.notes }));
       cols[col].appendChild(c);
     }
   }

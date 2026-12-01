@@ -15,6 +15,7 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
         adminTokenHash: m.adminTokenHash,
         topics: m.topics.map((t) => ({
           id: t.id, title: t.title, authorId: t.authorId, votes: t.votes, column: t.column, createdAt: t.createdAt,
+          notes: t.notes || '', discussedMs: t.discussedMs || 0,
         })),
         votesByParticipant: Array.from(m.votesByParticipant.entries()).map(([pid, record]) => (
           [pid, { topics: Array.from(record.entries()) }]
@@ -30,6 +31,7 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
         lastPhase: m.lastPhase,
         hideVotes: !!m.hideVotes,
         votesRevealed: m.votesRevealed !== false,
+        discussingSince: m.discussingSince,
         createdAt: m.createdAt,
         lastActivityAt: m.lastActivityAt,
         maxVotesPerParticipant: m.maxVotesPerParticipant,
@@ -71,6 +73,8 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
         votes: 0,
         column: COLUMNS.includes(t.column) ? t.column : 'todo',
         createdAt: Number(t.createdAt) || Date.now(),
+        notes: typeof t.notes === 'string' ? t.notes.slice(0, 8000) : '',
+        discussedMs: Math.max(0, Number(t.discussedMs) || 0),
       }));
     const byId = new Map(topics.map((t) => [t.id, t]));
     // Votes are rebuilt from the per-participant records so the two can never disagree.
@@ -107,6 +111,7 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
       lastPhase: PHASES.includes(m.lastPhase) ? m.lastPhase : (PHASES.includes(m.phase) ? m.phase : null),
       hideVotes: m.hideVotes === true,
       votesRevealed: m.votesRevealed !== false,
+      discussingSince: Number(m.discussingSince) || null,
       continueVote: null,
       createdAt: Number(m.createdAt) || Date.now(),
       lastActivityAt: Number(m.lastActivityAt) || Number(m.createdAt) || Date.now(),

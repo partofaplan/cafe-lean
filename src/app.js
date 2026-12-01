@@ -242,7 +242,7 @@ function createApp(options = {}) {
   });
 
   // Basic route guards to ensure meeting exists
-  app.get(['/board/:id', '/admin/:id', '/join/:id', '/setup/:id'], (req, res, next) => {
+  app.get(['/board/:id', '/admin/:id', '/join/:id', '/setup/:id', '/summary/:id'], (req, res, next) => {
     const id = normalizeMeetingId(req.params.id);
     if (!meetings.has(id)) {
       return res.redirect(`/?missing=${encodeURIComponent(id.slice(0, 12))}`);
@@ -259,6 +259,9 @@ function createApp(options = {}) {
   });
   app.get('/setup/:id', (req, res) => {
     res.sendFile(path.join(PUBLIC_DIR, 'setup.html'));
+  });
+  app.get('/summary/:id', (req, res) => {
+    res.sendFile(path.join(PUBLIC_DIR, 'summary.html'));
   });
 
   // One signed cookie identifies the browser. Who that browser is inside a given meeting is
@@ -449,9 +452,11 @@ function createApp(options = {}) {
     // Participants propose topics; the facilitator may add one at any time.
     handle('submit_topic', {}, (payload, meeting) => {
       if (!session.participantId && !session.isAdmin) return fail('not_participant');
-      return commit(meeting, rules.addTopic(meeting, session.participantId, payload.title, {
+      const result = commit(meeting, rules.addTopic(meeting, session.participantId, payload.title, {
         limits, makeId: TOPIC_ID, byFacilitator: session.isAdmin,
       }));
+      if (result.ok && session.participantId) sendYourVotes(meeting);
+      return result;
     });
 
     handle('vote', { participant: true }, (payload, meeting) => {
@@ -482,12 +487,29 @@ function createApp(options = {}) {
       commit(meeting, rules.moveTopic(meeting, payload.topicId, payload.column), { timer: true })
     ));
 
-    handle('delete_topic', { admin: true }, (payload, meeting) => {
-      const { voters, ...result } = commit(meeting, rules.deleteTopic(meeting, payload.topicId), { timer: true });
+    // The facilitator may delete any topic; participants may take back their own while collecting.
+    handle('delete_topic', {}, (payload, meeting) => {
+      if (!session.isAdmin && !session.participantId) return fail('not_authorized');
+      const outcome = session.isAdmin
+        ? rules.deleteTopic(meeting, payload.topicId)
+        : rules.withdrawTopic(meeting, payload.topicId, session.participantId);
+      const { voters, ...result } = commit(meeting, outcome, { timer: true });
       // People who had voted for it get those votes back: tell them, or their count stays wrong
       for (const participantId of voters || []) sendVotesTo(meeting, participantId);
+      if (result.ok && session.participantId) sendYourVotes(meeting);
       return result;
     });
+
+    handle('edit_topic', {}, (payload, meeting) => {
+      if (!session.isAdmin && !session.participantId) return fail('not_authorized');
+      return commit(meeting, rules.editTopic(meeting, payload.topicId, payload.title, {
+        participantId: session.participantId, byFacilitator: session.isAdmin,
+      }));
+    });
+
+    handle('set_notes', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.setNotes(meeting, payload.topicId, payload.notes))
+    ));
 
     // Admin: finish the current topic and start discussing the top remaining one
     handle('next_topic', { admin: true }, (payload, meeting) => {

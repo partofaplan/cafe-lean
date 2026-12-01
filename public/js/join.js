@@ -1,5 +1,6 @@
 const { meetingId, timerView, sortTopics, plural } = CafeLean;
 document.getElementById('code').textContent = meetingId;
+document.getElementById('summaryLink').href = `/summary/${meetingId}`;
 
 // Who you are comes from a cookie the server set when this page loaded. If the server
 // cannot see it (cookies were cleared mid-meeting), reload once to get a new one.
@@ -27,6 +28,8 @@ const progressBar = document.getElementById('phaseProgressBar');
 let state = null;
 let maxVotes = 3;
 let voted = new Map(); // topicId -> how many of my votes are on it
+let myTopics = new Set(); // ids of topics I added
+let editingId = null; // my topic being reworded, if any
 let continueChoice = null; // my answer to "keep going?" when a discussion's time is up
 
 let submitting = false;
@@ -87,6 +90,7 @@ function updatePhaseUI(){
   const text = bannerText(view);
   if (phaseBanner.textContent !== text) phaseBanner.textContent = text; // only changes are announced
   phaseBanner.className = `phase-banner ${view.phase ? `phase-${view.phase}` : 'phase-waiting'}`;
+  document.getElementById('summaryLink').style.display = state.ended ? '' : 'none';
   if (state.ended) document.getElementById('phaseLabel').textContent = 'Meeting ended';
   return view;
 }
@@ -98,6 +102,10 @@ setInterval(() => {
 
 function render(){
   if (!state) return;
+  // Do not redraw the list under someone typing a new wording; it is redrawn when they finish.
+  const editInput = document.getElementById('editInput');
+  const typing = editInput && document.activeElement === editInput && state.topics.some((t) => t.id === editingId) && state.phase === 'create';
+  if (typing) { updatePhaseUI(); refreshRemaining(); return; }
   const configuredMax = state.config && state.config.maxVotesPerParticipant;
   if (typeof configuredMax === 'number' && configuredMax >= 1) maxVotes = configuredMax;
   const view = updatePhaseUI();
@@ -120,13 +128,31 @@ function render(){
     div.classList.add(`status-${col}`);
     const yourCount = voted.get(t.id) || 0;
     if (yourCount > 0) div.classList.add('has-your-vote');
-    const left = document.createElement('div'); left.className = 'item-main'; left.textContent = t.title; div.appendChild(left);
+    const left = document.createElement('div'); left.className = 'item-main'; div.appendChild(left);
+    const mine = myTopics.has(t.id);
+    const canChange = mine && state.phase === 'create' && !view.expired && canTakePart;
+    if (editingId === t.id && canChange) {
+      left.appendChild(editForm(t));
+    } else {
+      const title = document.createElement('div'); title.className = 'item-title'; title.textContent = t.title; left.appendChild(title);
+    }
     const statusWrap = document.createElement('div'); statusWrap.className = 'item-status';
     const pill = document.createElement('span');
     pill.className = `status-pill ${col}`;
     pill.textContent = col === 'doing' ? 'Discussing' : (col === 'done' ? 'Done' : 'To Discuss');
     statusWrap.appendChild(pill);
+    if (mine) { const tag = document.createElement('span'); tag.className = 'status-pill yours'; tag.textContent = 'Yours'; statusWrap.appendChild(tag); }
+    if (canChange && editingId !== t.id) {
+      const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'link-btn'; edit.textContent = 'Edit';
+      edit.setAttribute('aria-label', `Edit your topic: ${t.title}`);
+      edit.onclick = () => { editingId = t.id; render(); const input = document.getElementById('editInput'); if (input) { input.focus(); input.select(); } };
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'link-btn'; remove.textContent = 'Delete';
+      remove.setAttribute('aria-label', `Delete your topic: ${t.title}`);
+      remove.onclick = async () => { if (confirm(`Delete your topic "${t.title}"?`)) await CafeLean.send(socket, 'delete_topic', { topicId: t.id }); };
+      statusWrap.appendChild(edit); statusWrap.appendChild(remove);
+    }
     left.appendChild(statusWrap);
+    if (t.notes) { const notes = document.createElement('div'); notes.className = 'item-notes'; notes.textContent = t.notes; left.appendChild(notes); }
 
     const right = document.createElement('div'); right.className = 'vote-info';
     const controls = document.createElement('div'); controls.className = 'vote-controls';
@@ -181,6 +207,26 @@ function render(){
   }
 }
 
+// Inline form for rewording one of my own topics
+function editForm(topic){
+  const form = document.createElement('form'); form.className = 'edit-form';
+  const input = document.createElement('input'); input.type = 'text'; input.id = 'editInput'; input.maxLength = 200; input.value = topic.title;
+  input.setAttribute('aria-label', 'Reword your topic');
+  const save = document.createElement('button'); save.type = 'submit'; save.textContent = 'Save';
+  const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+  cancel.onclick = () => { editingId = null; render(); };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const title = input.value.trim();
+    if (!title || title === topic.title) { editingId = null; render(); return; }
+    const res = await CafeLean.send(socket, 'edit_topic', { topicId: topic.id, title });
+    if (res.ok) { editingId = null; render(); }
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Escape') cancel.onclick(); });
+  form.appendChild(input); form.appendChild(save); form.appendChild(cancel);
+  return form;
+}
+
 // The "keep going or move on?" question, shown while a discussion's time is up
 const continueCard = document.getElementById('continueCard');
 let questionOpen = false;
@@ -213,8 +259,9 @@ for (const button of continueCard.querySelectorAll('.choice')) {
 }
 
 socket.on('state', (next) => { state = next; if (!state.continueVote) continueChoice = null; render(); });
-socket.on('your_votes', ({ topicCounts, max, continueChoice: choice }) => {
+socket.on('your_votes', ({ topicCounts, max, continueChoice: choice, myTopicIds }) => {
   continueChoice = choice || null;
+  myTopics = new Set(Array.isArray(myTopicIds) ? myTopicIds : []);
   voted = new Map();
   if (topicCounts && typeof topicCounts === 'object') {
     for (const [topicId, count] of Object.entries(topicCounts)) {

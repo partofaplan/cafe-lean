@@ -75,6 +75,7 @@ const shareLinkEl = $('shareLink');
 shareLinkEl.textContent = joinUrl.replace(/^https?:\/\//, '');
 shareLinkEl.href = joinUrl;
 $('openBoard').href = `/board/${meetingId}`;
+$('summaryLink').href = `/summary/${meetingId}`;
 const copy = CafeLean.copyText;
 $('copyLink').onclick = () => copy(joinUrl, 'Join link copied. Send it to the people taking part.');
 $('copyAdminLink').onclick = () => {
@@ -141,7 +142,7 @@ function nextStep(view){
   const votesCast = (state.totals && state.totals.votesCast) || 0;
   const voters = (state.totals && state.totals.voters) || 0;
   const addMinute = () => send('add_minute');
-  if (state.ended) return { hint: 'The meeting has ended. Participants see a thank-you message.', label: 'Reopen the meeting', run: () => send('reopen_meeting') };
+  if (state.ended) return { hint: 'The meeting has ended. Participants see a thank-you message and a link to the summary (also under More).', label: 'Reopen the meeting', run: () => send('reopen_meeting') };
   if (view.phase === 'create') {
     const count = state.topics.length;
     if (count === 0 && view.expired) return { hint: 'Time is up and nobody has added a topic yet. Give people another minute, or add a topic yourself.', urgent: true, label: 'Add 1 minute', run: addMinute };
@@ -277,7 +278,8 @@ function render(){
       c.addEventListener('dragstart', (e) => { if(e.dataTransfer){ e.dataTransfer.setData('text/plain', t.id); } });
       c.appendChild(el({ className: 'title', text: t.title }));
       const meta = el({ className: 'meta' });
-      meta.appendChild(el({ className:'votes', text: CafeLean.votesText(t) }));
+      const spent = CafeLean.timeSpent(state, t);
+      meta.appendChild(el({ className:'votes', text: `${CafeLean.votesText(t)}${spent >= 1000 && col !== 'todo' ? ` · ${CafeLean.formatDuration(spent)}` : ''}` }));
       // Buttons do everything drag-and-drop does, for phones and keyboards.
       const bar = el({ className:'btnbar' });
       if (col === 'todo') {
@@ -292,8 +294,10 @@ function render(){
         bar.appendChild(button('Reopen', '', () => move(t.id, 'todo'), t));
         bar.appendChild(button('Delete', 'danger', () => del(t), t));
       }
+      bar.appendChild(button(t.notes ? 'Edit notes' : 'Notes', '', () => openTopicDialog(t), t));
       meta.appendChild(bar);
       c.appendChild(meta);
+      if (t.notes) c.appendChild(el({ className: 'notes', text: t.notes }));
       list.appendChild(c);
     }
   }
@@ -327,6 +331,20 @@ document.body.insertAdjacentHTML('beforeend', `
         <button id="mSave" class="btn primary" type="button">Save</button>
       </div>
     </div>
+  </div>
+  <div id="topicOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="topicTitle">
+    <form id="topicForm" class="dialog">
+      <h3 id="topicTitle">Topic</h3>
+      <label class="block" for="tTitle">Wording</label>
+      <input id="tTitle" class="wide" type="text" maxlength="200" />
+      <label class="block" for="tNotes">Notes and action items</label>
+      <textarea id="tNotes" maxlength="2000" placeholder="What was decided? Who does what next?"></textarea>
+      <div class="muted">Everyone in the meeting can see these, and they appear in the summary.</div>
+      <div class="row" style="margin-top:14px;justify-content:flex-end;">
+        <button id="tCancel" class="btn" type="button">Cancel</button>
+        <button class="btn primary" type="submit">Save</button>
+      </div>
+    </form>
   </div>
   <div id="qrOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
     <div class="dialog">
@@ -379,6 +397,28 @@ $('mSave').onclick = async () => {
   if (hide !== !!(state && state.config && state.config.hideVotes)) await send('set_options', { hideVotes: hide });
   toast('Settings saved', 'success');
 };
+
+// Wording and notes for one topic
+let dialogTopic = null;
+const topicDialog = CafeLean.dialog($('topicOverlay'), { onClose: () => { dialogTopic = null; } });
+function openTopicDialog(topic){
+  dialogTopic = topic;
+  $('tTitle').value = topic.title;
+  $('tNotes').value = topic.notes || '';
+  topicDialog.open($('tNotes'));
+}
+const closeTopicDialog = () => topicDialog.close(true);
+$('tCancel').onclick = () => topicDialog.close(true);
+$('topicForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const topic = dialogTopic; if (!topic) return;
+  const title = $('tTitle').value.trim();
+  const notes = $('tNotes').value;
+  if (!title) return toast('A topic needs some wording.', 'error');
+  if (title !== topic.title) { const res = await send('edit_topic', { topicId: topic.id, title }); if (!res.ok) return; }
+  if (notes.trim() !== (topic.notes || '')) { const res = await send('set_notes', { topicId: topic.id, notes }); if (!res.ok) return; }
+  closeTopicDialog();
+});
 
 const qrDialog = CafeLean.dialog($('qrOverlay'));
 $('showQr').onclick = () => {

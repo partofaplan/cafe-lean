@@ -98,12 +98,17 @@ test('meeting flow over sockets', async (t) => {
     const wrongToken = app.connect();
     assert.deepEqual(await call(wrongToken, 'join', { meetingId: m.meetingId, role: 'admin', adminToken: 'WRONG' }), { ok: true, role: 'viewer' });
     await startPhase('create');
-    const topicId = (await addTopic('A')).id;
+    // Written by someone else, so the participant under test has no claim on it
+    const author = await app.joinParticipant(m.meetingId);
+    const { topicId } = await call(author, 'submit_topic', { title: 'A' });
+    await stateWhere(admin, topicCount(1));
+    assert.deepEqual(await call(p, 'delete_topic', { topicId }), { ok: false, error: 'not_yours' });
+    assert.deepEqual(await call(p, 'edit_topic', { topicId, title: 'Hijacked' }), { ok: false, error: 'not_yours' });
 
     for (const socket of [p, viewer, wrongToken]) {
       for (const [event, payload] of [
         ['move_topic', { topicId, column: 'doing' }],
-        ['delete_topic', { topicId }],
+        ['set_notes', { topicId, notes: 'x' }],
         ['set_durations', { create: 9 }],
         ['set_vote_limit', { maxVotes: 9 }],
         ['start_phase', { phase: 'voting' }],
@@ -116,8 +121,14 @@ test('meeting flow over sockets', async (t) => {
         assert.deepEqual(await call(socket, event, { ...payload, adminToken: m.adminToken }), { ok: false, error: 'not_authorized' }, event);
       }
     }
+    for (const socket of [viewer, wrongToken]) {
+      assert.deepEqual(await call(socket, 'delete_topic', { topicId }), { ok: false, error: 'not_authorized' });
+      assert.deepEqual(await call(socket, 'edit_topic', { topicId, title: 'x' }), { ok: false, error: 'not_authorized' });
+    }
     assert.equal(admin.lastState.phase, 'create');
     assert.equal(admin.lastState.topics[0].column, 'todo');
+    assert.equal(admin.lastState.topics[0].title, 'A');
+    assert.equal(admin.lastState.topics[0].notes, '');
 
     assert.deepEqual(await call(admin, 'move_topic', { topicId, column: 'doing' }), { ok: true });
     let s = await stateWhere(admin, (x) => x.topics[0].column === 'doing');
@@ -550,5 +561,69 @@ test('review fixes for the continue vote and hidden totals', async (t) => {
     viewer = await third.joinViewer('RESTORE9');
     assert.deepEqual(viewer.lastState.continueVote, { up: 0, neutral: 0, down: 0 });
     assert.equal(viewer.lastState.votesHidden, false);
+  });
+});
+
+test('own topics, notes and the summary page', async (t) => {
+  const app = await startApp();
+  t.after(() => app.stop());
+
+  await t.test('a participant is told which topics are theirs and can reword or withdraw them', async () => {
+    const { m, p, admin, startPhase } = await setup(app, 'OWN1');
+    const other = await app.joinParticipant(m.meetingId);
+    await startPhase('create');
+    const { topicId } = await call(p, 'submit_topic', { title: 'Mine' });
+    const theirs = (await call(other, 'submit_topic', { title: 'Theirs' })).topicId;
+    await votesWhere(p, (v) => v.myTopicIds.length === 1);
+    assert.deepEqual(p.lastVotes.myTopicIds, [topicId]);
+    assert.deepEqual(other.lastVotes.myTopicIds, [theirs]);
+    // Nobody else learns who wrote what
+    assert.ok(!JSON.stringify(admin.lastState).includes('myTopicIds'));
+    assert.ok(!('authorId' in admin.lastState.topics[0]));
+
+    assert.deepEqual(await call(p, 'edit_topic', { topicId, title: 'Mine, reworded' }), { ok: true });
+    assert.deepEqual(await call(p, 'edit_topic', { topicId: theirs, title: 'Hijack' }), { ok: false, error: 'not_yours' });
+    assert.deepEqual(await call(p, 'delete_topic', { topicId: theirs }), { ok: false, error: 'not_yours' });
+    assert.deepEqual(await call(p, 'delete_topic', { topicId }), { ok: true });
+    const s = await stateWhere(admin, (x) => x.topics.length === 1);
+    assert.equal(s.topics[0].title, 'Theirs');
+    await votesWhere(p, (v) => v.myTopicIds.length === 0);
+
+    await startPhase('voting');
+    assert.deepEqual(await call(other, 'edit_topic', { topicId: theirs, title: 'Late edit' }), { ok: false, error: 'not_create_phase' });
+    assert.deepEqual(await call(other, 'delete_topic', { topicId: theirs }), { ok: false, error: 'not_create_phase' });
+    // The facilitator still can
+    assert.deepEqual(await call(admin, 'edit_topic', { topicId: theirs, title: 'Tidied' }), { ok: true });
+  });
+
+  await t.test('facilitator notes reach everyone and survive a restart', async () => {
+    const first = await startApp({ keepDataDir: true });
+    const { m, p, admin, startPhase, addTopic } = await setup(first, 'NOTES1');
+    await startPhase('create');
+    const topic = await addTopic('Retro format');
+    assert.deepEqual(await call(admin, 'set_notes', { topicId: topic.id, notes: 'Try 4Ls next time\n- Sam owns it' }), { ok: true });
+    const seen = await stateWhere(p, (x) => x.topics[0].notes !== '');
+    assert.equal(seen.topics[0].notes, 'Try 4Ls next time\n- Sam owns it');
+    await call(admin, 'start_phase', { phase: 'discuss', topicId: topic.id });
+    await sleep(120);
+    await call(admin, 'next_topic', {});
+    const spent = (await stateWhere(admin, (x) => x.topics[0].column === 'done')).topics[0].discussedMs;
+    assert.ok(spent >= 100 && spent < 5000, `discussedMs ${spent}`);
+    await first.stop();
+
+    const second = await startApp({ dataDir: first.dataDir });
+    t.after(() => second.stop());
+    const viewer = await second.joinViewer('NOTES1');
+    assert.equal(viewer.lastState.topics[0].notes, 'Try 4Ls next time\n- Sam owns it');
+    assert.equal(viewer.lastState.topics[0].discussedMs, spent);
+    assert.equal(viewer.lastState.createdAt, first.meetings.get('NOTES1').createdAt);
+  });
+
+  await t.test('the summary page exists for real meetings only', async () => {
+    await app.createMeeting('SUMM1');
+    assert.equal((await app.api('GET', '/summary/summ1')).status, 200);
+    const missing = await app.api('GET', '/summary/NOPE99');
+    assert.equal(missing.status, 302);
+    assert.equal(missing.headers.get('location'), '/?missing=NOPE99');
   });
 });

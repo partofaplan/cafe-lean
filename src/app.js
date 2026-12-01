@@ -139,8 +139,7 @@ function createApp(options = {}) {
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
-        // Inline style attributes remain until the stylesheet refactor.
-        styleSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: ["'self'"],
         imgSrc: ["'self'", 'data:'],
         connectSrc: ["'self'"],
         fontSrc: ["'self'"],
@@ -153,6 +152,9 @@ function createApp(options = {}) {
     crossOriginEmbedderPolicy: false,
   }));
   app.use(express.json({ limit: '10kb' }));
+  // Icons and images rarely change and are referenced on every redraw of a list:
+  // let browsers keep them for an hour instead of asking again each time
+  app.use('/assets', express.static(path.join(PUBLIC_DIR, 'assets'), { index: false, maxAge: '1h' }));
   app.use(express.static(PUBLIC_DIR, { index: false }));
 
   const limiter = (max, extra = {}) => rateLimit({

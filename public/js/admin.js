@@ -46,7 +46,7 @@ const socket = CafeLean.connect({
     }
     joined = true;
     isFacilitator = accepted;
-    viewOnly.style.display = isFacilitator ? 'none' : '';
+    viewOnly.hidden = isFacilitator;
     document.body.classList.toggle('view-only', !isFacilitator);
     document.body.dataset.role = isFacilitator ? 'facilitator' : 'viewer';
     if (announceJoin && isFacilitator) toast('Signed in as facilitator on this device.', 'success');
@@ -79,6 +79,7 @@ $('summaryLink').href = `/summary/${meetingId}`;
 const copy = CafeLean.copyText;
 $('copyLink').onclick = () => copy(joinUrl, 'Join link copied. Send it to the people taking part.');
 $('copyAdminLink').onclick = () => {
+  $('moreMenu').open = false;
   if (!activeKey) return toast('This device does not hold the facilitator key.', 'error');
   copy(`${location.origin}/admin/${meetingId}#k=${activeKey}`, 'Facilitator link copied. Anyone who opens it can run this meeting, so only send it to yourself or a co-facilitator.', { secret: true });
 };
@@ -89,11 +90,11 @@ const cols = { todo: $('todo'), doing: $('doing'), done: $('done') };
 const topicById = (id) => (state ? state.topics.find((t) => t.id === id) : null);
 const inColumn = (col) => (state ? state.topics.filter((t) => (t.column || 'todo') === col) : []);
 
-function el({ tag='div', text, className }){ const e = document.createElement(tag); if(text) e.textContent=text; if(className) e.className=className; return e; }
-// A button on a topic card. Its accessible name is the visible text plus the topic, so voice
-// control and screen readers agree with what is on screen. The key lets focus survive redraws.
-function button(text, className, onclick, topic){
-  const b = el({ tag: 'button', text, className: `btn small ${className || ''}`.trim() });
+const { el, icon } = CafeLean;
+function button(text, className, onclick, topic, iconName){
+  const b = el('button', `btn btn-sm ${className || ''}`.trim());
+  if (iconName) b.appendChild(icon(iconName));
+  b.append(text);
   b.type = 'button'; b.onclick = onclick;
   b.setAttribute('aria-label', `${text}: ${topic.title}`);
   b.dataset.key = `${text}:${topic.id}`;
@@ -222,6 +223,7 @@ function updatePhaseUI(){
   $('phaseLabel').textContent = label;
   $('phaseTime').textContent = view.clock;
   $('phaseProgressBar').style.width = `${view.percent}%`;
+  if (state) CafeLean.showPhase(state, view);
   return view;
 }
 // The timer can run out between server messages, so the next step is re-evaluated as time passes.
@@ -231,7 +233,7 @@ setInterval(() => {
   if (view.expired !== lastExpired) render();
 }, 500);
 
-const spentText = (ms) => `discussed ${CafeLean.formatDuration(ms)}`;
+const spentText = (ms) => CafeLean.formatDuration(ms);
 CafeLean.tickTimeSpent(() => state, spentText);
 
 function emptyHint(col){
@@ -271,46 +273,49 @@ function render(){
   const focusedKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
   for (const col of ['todo','doing','done']){
     const list = cols[col];
-    list.innerHTML = '';
+    list.textContent = '';
     const topics = sortTopics(inColumn(col));
-    if (topics.length === 0) list.appendChild(el({ className: 'muted hint', text: emptyHint(col) }));
+    $(`count${col[0].toUpperCase()}${col.slice(1)}`).textContent = topics.length;
+    if (topics.length === 0) list.appendChild(el('div', 'empty', emptyHint(col)));
     for (const t of topics){
       const isCurrent = state.currentTopicId === t.id && col === 'doing';
-      const c = el({ className: `card${isCurrent ? ' current' : ''}` });
+      const c = el('div', `card topic status-${col}${isCurrent ? ' current' : ''}`);
       c.setAttribute('draggable', isFacilitator ? 'true' : 'false');
       c.addEventListener('dragstart', (e) => { if(e.dataTransfer){ e.dataTransfer.setData('text/plain', t.id); } });
-      c.appendChild(el({ className: 'title', text: t.title }));
-      const meta = el({ className: 'meta' });
-      meta.appendChild(el({ className:'votes', text: CafeLean.votesText(t) }));
+      c.appendChild(el('div', 'title topic-title', t.title));
+      const meta = el('div', 'meta topic-meta');
+      meta.appendChild(el('span', 'votes', CafeLean.votesText(t)));
       const spent = CafeLean.timeSpent(state, t);
       if (col !== 'todo' && (spent >= 1000 || isCurrent)) {
-        const time = el({ tag: 'span', className: 'spent', text: spentText(spent) });
-        time.dataset.liveSpent = t.id;
+        const time = el('span', 'spent');
+        time.appendChild(icon('clock'));
+        const text = el('span', null, spentText(spent));
+        text.dataset.liveSpent = t.id;
+        time.appendChild(text);
         meta.appendChild(time);
       }
+      c.appendChild(meta);
+      if (t.notes) c.appendChild(el('div', 'notes topic-notes', t.notes));
       // Buttons do everything drag-and-drop does, for phones and keyboards.
-      const bar = el({ className:'btnbar' });
+      const bar = el('div', 'btnbar topic-actions');
       if (col === 'todo') {
-        bar.appendChild(button('Discuss', 'primary', () => startDiscuss(t.id), t));
-        bar.appendChild(button('Delete', 'danger', () => del(t), t));
+        bar.appendChild(button('Discuss', 'btn-primary', () => startDiscuss(t.id), t, 'play'));
       } else if (col === 'doing') {
         const timerRunning = view.phase === 'discuss' && isCurrent && !view.expired;
-        if (!timerRunning && view.phase !== 'discuss') bar.appendChild(button('Start timer', 'primary', () => startDiscuss(t.id), t));
-        bar.appendChild(button('Done', '', () => move(t.id, 'done'), t));
-        bar.appendChild(button('Back to list', '', () => move(t.id, 'todo'), t));
+        if (!timerRunning && view.phase !== 'discuss') bar.appendChild(button('Start timer', 'btn-primary', () => startDiscuss(t.id), t, 'play'));
+        bar.appendChild(button('Done', '', () => move(t.id, 'done'), t, 'check'));
+        bar.appendChild(button('Back to list', '', () => move(t.id, 'todo'), t, 'arrow-left'));
       } else {
-        bar.appendChild(button('Reopen', '', () => move(t.id, 'todo'), t));
-        bar.appendChild(button('Delete', 'danger', () => del(t), t));
+        bar.appendChild(button('Reopen', '', () => move(t.id, 'todo'), t, 'arrow-left'));
       }
-      bar.appendChild(button(t.notes ? 'Edit notes' : 'Notes', '', () => openTopicDialog(t), t));
-      meta.appendChild(bar);
-      c.appendChild(meta);
-      if (t.notes) c.appendChild(el({ className: 'notes', text: t.notes }));
+      bar.appendChild(button(t.notes ? 'Edit notes' : 'Notes', '', () => openTopicDialog(t), t, 'note'));
+      if (col !== 'doing') bar.appendChild(button('Delete', 'btn-danger', () => del(t), t, 'trash'));
+      c.appendChild(bar);
       list.appendChild(c);
     }
   }
   if (focusedKey) {
-    const again = Array.from(document.querySelectorAll('.cols [data-key]')).find((b) => b.dataset.key === focusedKey);
+    const again = Array.from(document.querySelectorAll('.columns [data-key]')).find((b) => b.dataset.key === focusedKey);
     if (again) again.focus();
   }
 }
@@ -324,63 +329,7 @@ socket.on('state', (next) => {
   render();
 });
 
-// ----- Settings dialog -----
-document.body.insertAdjacentHTML('beforeend', `
-  <div id="timersOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="timersTitle">
-    <div class="dialog">
-      <h3 id="timersTitle">Settings</h3>
-      <div class="muted">Timer lengths are in minutes and apply the next time each timer starts.</div>
-      <div class="field"><label for="mDurCreate">Collecting topics</label><input id="mDurCreate" type="number" min="1" max="60" /></div>
-      <div class="field"><label for="mDurVote">Voting</label><input id="mDurVote" type="number" min="1" max="60" /></div>
-      <div class="field"><label for="mDurDiscuss">Discussing each topic</label><input id="mDurDiscuss" type="number" min="1" max="60" /></div>
-      <div class="field"><label for="mVoteLimit">Votes per person</label><input id="mVoteLimit" type="number" min="1" max="10" /></div>
-      <label class="check"><input id="mHideVotes" type="checkbox" /> <span>Hide vote totals until voting ends <span class="muted">(so early votes do not sway later ones)</span></span></label>
-      <div class="row" style="margin-top:14px;justify-content:flex-end;">
-        <button id="mCancel" class="btn" type="button">Cancel</button>
-        <button id="mSave" class="btn primary" type="button">Save</button>
-      </div>
-    </div>
-  </div>
-  <div id="topicOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="topicTitle">
-    <form id="topicForm" class="dialog">
-      <h3 id="topicTitle">Topic</h3>
-      <label class="block" for="tTitle">Wording</label>
-      <input id="tTitle" class="wide" type="text" maxlength="200" />
-      <label class="block" for="tNotes">Notes and action items</label>
-      <textarea id="tNotes" maxlength="2000" placeholder="What was decided? Who does what next?"></textarea>
-      <div class="muted">Everyone in the meeting can see these, and they appear in the summary.</div>
-      <div class="row" style="margin-top:14px;justify-content:flex-end;">
-        <button id="tCancel" class="btn" type="button">Cancel</button>
-        <button class="btn primary" type="submit">Save</button>
-      </div>
-    </form>
-  </div>
-  <div id="qrOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
-    <div class="dialog">
-      <h3 id="qrTitle">Join this meeting</h3>
-      <div class="muted">People can scan this with their phone camera, or type the address.</div>
-      <div id="joinQr" class="qr"></div>
-      <div id="joinUrlBig" class="join-url"></div>
-      <div class="row" style="justify-content:flex-end; margin-top:12px;">
-        <button id="qrClose" class="btn primary" type="button">Close</button>
-      </div>
-    </div>
-  </div>
-  <div id="helpOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
-    <div class="dialog">
-      <h3 id="helpTitle">Running a Lean Coffee</h3>
-      <ol>
-        <li><strong>Collect topics.</strong> Share the join link. Everyone adds what they want to talk about.</li>
-        <li><strong>Vote.</strong> Each person gets <strong id="adminVoteAllowance">3 votes</strong> to spend on the topics they care about most.</li>
-        <li><strong>Discuss.</strong> Topics are discussed one at a time, most votes first, each with a timer. When time is up, add a minute or move on.</li>
-      </ol>
-      <p class="muted">The large button always shows the usual next step. Put the board on a shared screen with <em>Open board</em>.</p>
-      <p class="muted">Keyboard: <kbd>N</kbd> next step, <kbd>P</kbd> pause or resume, <kbd>+</kbd> add a minute.</p>
-      <div class="row" style="justify-content:flex-end;">
-        <button id="hClose" class="btn primary" type="button">Got it</button>
-      </div>
-    </div>
-  </div>`);
+// ----- Dialogs (markup is in admin.html) -----
 const timersDialog = CafeLean.dialog($('timersOverlay'));
 const helpDialog = CafeLean.dialog($('helpOverlay'));
 function preloadTimersModal(){
@@ -462,7 +411,11 @@ try {
 
 // Keyboard shortcuts. They act only when nothing else has the keyboard's attention.
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { closeMore(); return; }
+  if (e.key === 'Escape') {
+    // Closing the menu must not leave keyboard focus on an item that is no longer shown
+    if ($('moreMenu').open) { closeMore(); $('moreMenu').querySelector('summary').focus(); }
+    return;
+  }
   const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
   if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   if (!state || !isFacilitator || CafeLean.anyDialogOpen() || $('moreMenu').open) return;

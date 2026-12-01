@@ -1,6 +1,7 @@
-const { meetingId, timerView, sortTopics, plural } = CafeLean;
-document.getElementById('code').textContent = meetingId;
-document.getElementById('summaryLink').href = `/summary/${meetingId}`;
+const { meetingId, timerView, sortTopics, plural, el, icon } = CafeLean;
+const $ = (id) => document.getElementById(id);
+$('code').textContent = meetingId;
+$('summaryLink').href = `/summary/${meetingId}`;
 
 // Who you are comes from a cookie the server set when this page loaded. If the server
 // cannot see it (cookies were cleared mid-meeting), reload once to get a new one.
@@ -19,11 +20,11 @@ const socket = CafeLean.connect({
   },
 });
 
-const topicInput = document.getElementById('topicInput');
-const submitBtn = document.getElementById('submitBtn');
-const createCard = document.getElementById('createCard');
-const phaseBanner = document.getElementById('phaseBanner');
-const progressBar = document.getElementById('phaseProgressBar');
+const topicInput = $('topicInput');
+const submitBtn = $('submitBtn');
+const createCard = $('createCard');
+const phaseBanner = $('phaseBanner');
+const progressBar = $('phaseProgressBar');
 
 let state = null;
 let maxVotes = 3;
@@ -33,10 +34,12 @@ let editingId = null; // my topic being reworded, if any
 let editDraft = null; // what has been typed so far, kept across redraws
 let continueChoice = null; // my answer to "keep going?" when a discussion's time is up
 
+// ----- Adding a topic -----
 let submitting = false;
 async function submitTopic(){
   if (submitting) return; // Enter pressed twice must not add the topic twice
-  const title = topicInput.value.trim(); if(!title) return;
+  const title = topicInput.value.trim();
+  if (!title) { topicInput.focus(); return; }
   if (!state || state.phase !== 'create') { toast('Topics can only be added while topics are being collected.', 'info'); return; }
   submitting = true; submitBtn.disabled = true;
   const res = await CafeLean.send(socket, 'submit_topic', { title });
@@ -44,26 +47,28 @@ async function submitTopic(){
   if (res.ok) { topicInput.value = ''; toast('Topic added', 'success', 1800); }
   topicInput.focus();
 }
-submitBtn.onclick = submitTopic;
-topicInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); submitTopic(); }
-});
+$('createForm').addEventListener('submit', (e) => { e.preventDefault(); submitTopic(); });
 
+// ----- Votes -----
 function adjustLocalVotes(topicId, delta){
   const next = Math.max(0, (voted.get(topicId) || 0) + delta);
   if (next === 0) voted.delete(topicId); else voted.set(topicId, next);
 }
 const votesUsed = () => { let total = 0; voted.forEach((n) => { total += n; }); return total; };
-function updateVoteAllowance(){
-  const el = document.getElementById('voteAllowance');
-  if (el) el.textContent = plural(maxVotes, 'vote');
-}
-function refreshRemaining(){
-  document.getElementById('remaining').textContent = Math.max(0, maxVotes - votesUsed());
-  updateVoteAllowance();
+
+// "2 votes left" with one token per vote: filled while it can still be spent
+function refreshRemaining(view){
+  const left = Math.max(0, maxVotes - votesUsed());
+  $('remaining').textContent = left;
+  $('remainingWord').textContent = left === 1 ? 'vote' : 'votes';
+  $('voteAllowance').textContent = plural(maxVotes, 'vote');
+  const tokens = $('voteTokens');
+  tokens.textContent = '';
+  for (let i = 0; i < maxVotes; i += 1) tokens.appendChild(el('span', `token${i < left ? '' : ' used'}`));
+  $('votesLeft').hidden = !(state && state.phase === 'voting' && canTakePart && !(view && view.expired));
 }
 
-// Plain-language line telling the participant what is happening and what they can do.
+// ----- What is happening, in plain words -----
 function bannerText(view){
   if (state.ended) return 'The meeting has ended. Thank you for taking part!';
   if (!view.phase) {
@@ -75,24 +80,22 @@ function bannerText(view){
   if (view.phase === 'voting') return view.expired ? 'Voting time is up. Waiting for the facilitator.' : `Vote for the topics you care about. You have ${plural(maxVotes, 'vote')}.${state.votesHidden ? ' Totals are hidden until voting ends.' : ''}`;
   const current = state.topics.find((t) => t.id === state.currentTopicId);
   const subject = current ? `Discussing: ${current.title}` : 'Discussing';
-  // The question itself is in a card above the topics; say so here, where screen readers listen
-  return view.expired ? `${subject}. Time is up: keep going or move on? Answer at the top of this page.` : subject;
+  // The question itself is in a card just below; say so here, where screen readers listen
+  return view.expired ? `${subject}. Time is up: keep going or move on? Answer below.` : subject;
 }
 
 function updatePhaseUI(){
   if (!state) return null;
   const view = timerView(state);
-  document.getElementById('phaseLabel').textContent = view.label;
-  document.getElementById('phaseTime').textContent = view.clock;
+  $('phaseLabel').textContent = state.ended ? 'Meeting ended' : view.label;
+  $('phaseTime').textContent = view.clock;
   progressBar.style.width = `${view.percent}%`;
+  CafeLean.showPhase(state, view);
   // The form is offered only while topics can really be added
-  createCard.style.display = (view.phase === 'create' && !view.expired && canTakePart) ? '' : 'none';
-  phaseBanner.style.display = '';
+  createCard.hidden = !(view.phase === 'create' && !view.expired && canTakePart);
   const text = bannerText(view);
   if (phaseBanner.textContent !== text) phaseBanner.textContent = text; // only changes are announced
-  phaseBanner.className = `phase-banner ${view.phase ? `phase-${view.phase}` : 'phase-waiting'}`;
-  document.getElementById('summaryLink').style.display = state.ended ? '' : 'none';
-  if (state.ended) document.getElementById('phaseLabel').textContent = 'Meeting ended';
+  $('summaryLink').hidden = !state.ended;
   return view;
 }
 let lastExpired = false;
@@ -101,123 +104,131 @@ setInterval(() => {
   if (view && view.expired !== lastExpired) { lastExpired = view.expired; render(); }
 }, 500);
 
+const STATUS_NAMES = { todo: 'To discuss', doing: 'Discussing now', done: 'Done' };
+
+function voteButton(direction, topic, { enabled, selected, label, title, onPress }){
+  const button = el('button', `vote-arrow ${direction}${selected ? ' selected' : ''}`);
+  button.type = 'button';
+  button.appendChild(icon(direction === 'up' ? 'plus' : 'minus'));
+  button.setAttribute('aria-label', `${label}: ${topic.title}`);
+  button.dataset.voteKey = `${direction}:${topic.id}`;
+  button.disabled = !enabled;
+  button.title = title;
+  button.onclick = onPress;
+  return button;
+}
+
 function render(){
   if (!state) return;
   // Do not redraw the list under someone typing a new wording; it is redrawn when they finish.
-  const editInput = document.getElementById('editInput');
+  const editInput = $('editInput');
   const typing = editInput && document.activeElement === editInput && state.topics.some((t) => t.id === editingId) && state.phase === 'create';
-  if (typing) { updatePhaseUI(); refreshRemaining(); return; }
+  if (typing) { refreshRemaining(updatePhaseUI()); return; }
   const configuredMax = state.config && state.config.maxVotesPerParticipant;
   if (typeof configuredMax === 'number' && configuredMax >= 1) maxVotes = configuredMax;
   const view = updatePhaseUI();
   lastExpired = view.expired;
   // Voting is open while the voting timer has time left (a paused clock still counts)
   const voting = state.phase === 'voting' && !view.expired && canTakePart;
+  // The arrows only make sense once there is, or has been, something to vote on
+  const showVotes = state.phase === 'voting' || state.totals.votesCast > 0 || state.topics.some((t) => t.column !== 'todo');
   const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.voteKey : null;
-  const list = document.getElementById('list'); list.innerHTML = '';
+  const list = $('list'); list.textContent = '';
+  $('topicCount').textContent = state.topics.length;
   // While people are voting the list keeps its order, so a topic never jumps away under a finger.
   const items = sortTopics(state.topics, { byVotes: state.phase !== 'voting' && state.phase !== 'create' });
   if (items.length === 0){
-    const empty = document.createElement('div');
-    empty.className = 'muted hint';
-    empty.textContent = state.phase === 'create' ? 'Be the first to propose a topic!' : 'No topics yet.';
-    list.appendChild(empty);
+    list.appendChild(el('div', 'empty', state.phase === 'create' ? 'No topics yet. Be the first to add one!' : 'No topics yet. They will appear here.'));
   }
   for (const t of items){
-    const div = document.createElement('div'); div.className = 'item';
     const col = t.column || 'todo';
-    div.classList.add(`status-${col}`);
     const yourCount = voted.get(t.id) || 0;
-    if (yourCount > 0) div.classList.add('has-your-vote');
-    const left = document.createElement('div'); left.className = 'item-main'; div.appendChild(left);
+    const div = el('div', `item topic status-${col}${yourCount > 0 ? ' has-your-vote' : ''}`);
+    const left = el('div', 'item-main topic-main'); div.appendChild(left);
     const mine = myTopics.has(t.id);
     const canChange = mine && state.phase === 'create' && !view.expired && canTakePart;
-    if (editingId === t.id && canChange) {
-      left.appendChild(editForm(t));
-    } else {
-      const title = document.createElement('div'); title.className = 'item-title'; title.textContent = t.title; left.appendChild(title);
-    }
-    const statusWrap = document.createElement('div'); statusWrap.className = 'item-status';
-    const pill = document.createElement('span');
-    pill.className = `status-pill ${col}`;
-    pill.textContent = col === 'doing' ? 'Discussing' : (col === 'done' ? 'Done' : 'To Discuss');
-    statusWrap.appendChild(pill);
-    if (mine) { const tag = document.createElement('span'); tag.className = 'status-pill yours'; tag.textContent = 'Yours'; statusWrap.appendChild(tag); }
+    if (editingId === t.id && canChange) left.appendChild(editForm(t));
+    else left.appendChild(el('div', 'item-title topic-title', t.title));
+
+    const meta = el('div', 'item-status topic-meta');
+    // "To discuss" on every card says nothing; the status is shown once it differs
+    if (col !== 'todo') meta.appendChild(el('span', `status-pill pill ${col}`, STATUS_NAMES[col]));
+    if (mine) meta.appendChild(el('span', 'status-pill pill yours', 'Yours'));
     if (canChange && editingId !== t.id) {
-      const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'link-btn'; edit.textContent = 'Edit';
+      const edit = el('button', 'link-btn', 'Edit'); edit.type = 'button';
       edit.setAttribute('aria-label', `Edit your topic: ${t.title}`);
-      edit.onclick = () => { editingId = t.id; editDraft = t.title; render(); const input = document.getElementById('editInput'); if (input) { input.focus(); input.select(); } };
-      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'link-btn'; remove.textContent = 'Delete';
+      edit.onclick = () => { editingId = t.id; editDraft = t.title; render(); const input = $('editInput'); if (input) { input.focus(); input.select(); } };
+      const remove = el('button', 'link-btn', 'Delete'); remove.type = 'button';
       remove.setAttribute('aria-label', `Delete your topic: ${t.title}`);
       remove.onclick = async () => { if (confirm(`Delete your topic "${t.title}"?`)) await CafeLean.send(socket, 'delete_topic', { topicId: t.id }); };
-      statusWrap.appendChild(edit); statusWrap.appendChild(remove);
+      meta.appendChild(edit); meta.appendChild(remove);
     }
-    left.appendChild(statusWrap);
-    if (t.notes) { const notes = document.createElement('div'); notes.className = 'item-notes'; notes.textContent = t.notes; left.appendChild(notes); }
+    if (t.notes) left.appendChild(el('div', 'item-notes topic-notes', t.notes));
+    // One row under the title: labels on the left, the vote control on the right
+    const foot = el('div', 'topic-foot');
+    if (yourCount > 0) meta.appendChild(el('span', 'your-votes pill yours', `Your votes: ${yourCount}`));
+    foot.appendChild(meta);
 
-    const right = document.createElement('div'); right.className = 'vote-info';
-    const controls = document.createElement('div'); controls.className = 'vote-controls';
-    const open = voting && col === 'todo';
-    const upBtn = document.createElement('button'); upBtn.type = 'button'; upBtn.className = 'vote-arrow up'; upBtn.textContent = '▲';
-    upBtn.setAttribute('aria-label', `Add a vote to: ${t.title}`);
-    upBtn.dataset.voteKey = `up:${t.id}`;
-    if (yourCount > 0) upBtn.classList.add('selected');
-    const canAdd = open && votesUsed() < maxVotes;
-    upBtn.disabled = !canAdd;
-    upBtn.title = canAdd ? 'Add a vote to this topic' : (!voting ? 'Voting is not open' : (col !== 'todo' ? 'This topic is no longer open for votes' : 'No votes remaining'));
-    upBtn.onclick = async () => {
-      adjustLocalVotes(t.id, 1); render();
-      const res = await CafeLean.send(socket, 'vote', { topicId: t.id });
-      if (!res.ok) { adjustLocalVotes(t.id, -1); render(); }
-    };
-    const votes = document.createElement('span'); votes.className = 'vote-total';
-    const hidden = t.votes === null || t.votes === undefined;
-    votes.textContent = hidden ? '?' : t.votes;
-    if (hidden) { votes.title = 'Totals are hidden until voting ends'; votes.setAttribute('aria-label', 'Total hidden until voting ends'); }
-    const downBtn = document.createElement('button'); downBtn.type = 'button'; downBtn.className = 'vote-arrow down'; downBtn.textContent = '▼';
-    downBtn.setAttribute('aria-label', `Take back a vote from: ${t.title}`);
-    downBtn.dataset.voteKey = `down:${t.id}`;
-    // Votes can only be taken back while voting is open; afterwards they are final.
-    const canRemove = voting && yourCount > 0;
-    downBtn.disabled = !canRemove;
-    downBtn.title = canRemove ? 'Take back one of your votes from this topic' : (voting ? 'You have no votes on this topic' : 'Voting is not open');
-    downBtn.onclick = async () => {
-      adjustLocalVotes(t.id, -1); render();
-      const res = await CafeLean.send(socket, 'unvote', { topicId: t.id });
-      if (!res.ok) { adjustLocalVotes(t.id, 1); render(); }
-    };
-    controls.appendChild(upBtn);
-    controls.appendChild(votes);
-    controls.appendChild(downBtn);
-    right.appendChild(controls);
-    if (yourCount > 0){
-      const chip = document.createElement('span');
-      chip.className = 'your-votes';
-      chip.textContent = `Your votes: ${yourCount}`;
-      right.appendChild(chip);
+    if (showVotes) {
+      const box = el('div', 'vote-info vote-box');
+      const open = voting && col === 'todo';
+      const canAdd = open && votesUsed() < maxVotes;
+      // Votes can only be taken back while voting is open; afterwards they are final.
+      const canRemove = voting && yourCount > 0;
+      // The buttons exist only during the voting step; before and after, the total stands alone
+      const votingStep = state.phase === 'voting';
+      if (votingStep) box.appendChild(voteButton('down', t, {
+        enabled: canRemove, selected: false, label: 'Take back a vote from',
+        title: canRemove ? 'Take back one of your votes from this topic' : 'You have no votes on this topic',
+        onPress: async () => {
+          adjustLocalVotes(t.id, -1); render();
+          const res = await CafeLean.send(socket, 'unvote', { topicId: t.id });
+          if (!res.ok) { adjustLocalVotes(t.id, 1); render(); }
+        },
+      }));
+      const total = el('span', 'vote-total');
+      const hidden = t.votes === null || t.votes === undefined;
+      total.textContent = hidden ? '?' : t.votes;
+      if (hidden) total.title = 'Totals are hidden until voting ends';
+      box.appendChild(total);
+      // While voting only the number is shown; screen readers get the words too
+      if (votingStep) box.appendChild(el('span', 'sr-only', hidden ? ' votes, hidden until voting ends' : (t.votes === 1 ? ' vote' : ' votes')));
+      if (!votingStep) box.appendChild(el('span', 'muted small', hidden ? 'votes' : (t.votes === 1 ? 'vote' : 'votes')));
+      if (votingStep) box.appendChild(voteButton('up', t, {
+        enabled: canAdd, selected: yourCount > 0, label: 'Add a vote to',
+        title: canAdd ? 'Add a vote to this topic' : (!voting ? 'Voting is not open' : (col !== 'todo' ? 'This topic is no longer open for votes' : 'You have used all your votes')),
+        onPress: async () => {
+          adjustLocalVotes(t.id, 1); render();
+          const res = await CafeLean.send(socket, 'vote', { topicId: t.id });
+          if (!res.ok) { adjustLocalVotes(t.id, -1); render(); }
+        },
+      }));
+      foot.appendChild(box);
     }
-    div.appendChild(right);
+    if (foot.textContent || foot.querySelector('button')) div.appendChild(foot);
     list.appendChild(div);
   }
-  refreshRemaining();
+  refreshRemaining(view);
   renderContinue();
   // Re-drawing the list must not throw keyboard users back to the top of the page
   if (focused) {
     const again = Array.from(list.querySelectorAll('[data-vote-key]')).find((b) => b.dataset.voteKey === focused);
-    if (again && !again.disabled) again.focus();
+    // Spending the last vote disables the + that was pressed: focus moves to its − rather than nowhere
+    const fallback = again && again.disabled ? again.parentElement.querySelector('.vote-arrow:not(:disabled)') : null;
+    if (again && !again.disabled) again.focus(); else if (fallback) fallback.focus();
   }
 }
 
 // Inline form for rewording one of my own topics
 function editForm(topic){
-  const form = document.createElement('form'); form.className = 'edit-form';
-  const input = document.createElement('input'); input.type = 'text'; input.id = 'editInput'; input.maxLength = 200;
+  const form = el('form', 'edit-form inline-form');
+  const input = el('input'); input.type = 'text'; input.id = 'editInput'; input.maxLength = 200;
   // The list is redrawn whenever the meeting changes; what was typed must survive that
   input.value = editDraft === null ? topic.title : editDraft;
   input.addEventListener('input', () => { editDraft = input.value; });
   input.setAttribute('aria-label', 'Reword your topic');
-  const save = document.createElement('button'); save.type = 'submit'; save.textContent = 'Save';
-  const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+  const save = el('button', 'btn btn-sm btn-primary', 'Save'); save.type = 'submit';
+  const cancel = el('button', 'btn btn-sm', 'Cancel'); cancel.type = 'button';
   cancel.onclick = () => { editingId = null; editDraft = null; render(); };
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -232,23 +243,22 @@ function editForm(topic){
 }
 
 // The "keep going or move on?" question, shown while a discussion's time is up
-const continueCard = document.getElementById('continueCard');
+const continueCard = $('continueCard');
+const reducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 let questionOpen = false;
 function renderContinue(){
   const open = !!(state && state.continueVote) && canTakePart;
-  continueCard.style.display = open ? '' : 'none';
-  if (open && !questionOpen) {
-    // A new question: bring it into view for someone scrolled down the list
-    continueCard.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }
+  continueCard.hidden = !open;
+  // A new question: bring it into view for someone scrolled down the list
+  if (open && !questionOpen) continueCard.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
   questionOpen = open;
   if (!open) return;
   const current = state.topics.find((t) => t.id === state.currentTopicId);
-  document.getElementById('continueTitle').textContent = current ? `Time is up. Keep discussing "${current.title}"?` : 'Time is up. Keep discussing this topic?';
+  $('continueTitle').textContent = current ? `Time is up. Keep discussing "${current.title}"?` : 'Time is up. Keep discussing this topic?';
   for (const button of continueCard.querySelectorAll('.choice')) {
     button.setAttribute('aria-pressed', String(button.dataset.choice === continueChoice));
   }
-  document.getElementById('continueNote').textContent = continueChoice
+  $('continueNote').textContent = continueChoice
     ? `Thanks. So far: ${CafeLean.tallyText(state.continueVote)}. You can change your answer.`
     : 'Your answer helps the facilitator decide.';
 }
@@ -277,35 +287,9 @@ socket.on('your_votes', ({ topicCounts, max, continueChoice: choice, myTopicIds 
   if (state) render(); else refreshRemaining();
 });
 
-// ----- Help modal -----
-const helpHtml = `
-  <div id="helpOverlay" style="position:fixed;inset:0;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center;z-index:9999;">
-    <div style="background:#0f1630;border:1px solid #23305f;border-radius:12px;max-width:640px;width:92%;padding:16px;">
-      <h3 style="margin-top:0;margin-bottom:8px;">Lean Coffee — How it works</h3>
-      <ul style="line-height:1.5; margin-left: 18px;">
-        <li>Propose topics during the <strong>Create</strong> phase.</li>
-        <li>You get <strong id="voteAllowance">3 votes</strong> to prioritize topics during <strong>Voting</strong>. Facilitator may adjust this.</li>
-        <li>We discuss topics by vote order with <strong>time‑boxed</strong> discussions.</li>
-        <li>At a timer end, the facilitator may <strong>continue</strong> or move on.</li>
-        <li>Columns: <strong>To Discuss</strong>, <strong>Discussing</strong>, <strong>Done</strong>. Only the facilitator moves topics.</li>
-      </ul>
-      <div class="row" style="justify-content:flex-end; margin-top: 12px;">
-        <button id="hClose" style="font-size:14px; padding:6px 10px;">Got it</button>
-      </div>
-    </div>
-  </div>`;
-document.body.insertAdjacentHTML('beforeend', helpHtml);
-const helpOverlay = document.getElementById('helpOverlay');
-updateVoteAllowance();
-document.getElementById('helpBtn').onclick = () => { helpOverlay.style.display = 'flex'; };
-document.getElementById('hClose').onclick = () => { helpOverlay.style.display = 'none'; };
-helpOverlay.addEventListener('click', (e)=>{ if(e.target===helpOverlay) helpOverlay.style.display='none'; });
-
-// First-time onboarding for participants
-try {
-  const key = 'onboarded_join_v1';
-  if (!localStorage.getItem(key)){
-    helpOverlay.style.display = 'flex';
-    localStorage.setItem(key, '1');
-  }
-} catch {}
+// ----- Help -----
+// Opened from the ? button. It is not shown automatically: people arriving mid-meeting
+// dismissed it unread, and the status line already says what to do at each step.
+const helpDialog = CafeLean.dialog($('helpOverlay')); // keeps Tab inside, closes on Escape, returns focus
+$('helpBtn').onclick = () => helpDialog.open($('hClose'));
+$('hClose').onclick = () => helpDialog.close();

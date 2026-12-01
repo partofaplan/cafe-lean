@@ -1,5 +1,5 @@
 const { meetingId, timerView, sortTopics } = CafeLean;
-document.getElementById('code').textContent = `(${meetingId})`;
+document.getElementById('code').textContent = meetingId;
 const socket = CafeLean.connect({ role: 'viewer' });
 
 // How to join, with a QR code people can scan from their seats
@@ -10,7 +10,7 @@ document.getElementById('joinCode').textContent = meetingId;
 document.getElementById('joinLocal').hidden = !/^(localhost|127\.|\[::1\])/.test(location.hostname);
 document.getElementById('summaryLink').href = `/summary/${meetingId}`;
 
-function el({ tag='div', text, className }){ const e = document.createElement(tag); if(text) e.textContent=text; if(className) e.className=className; return e; }
+const { el } = CafeLean;
 
 let state = null;
 const progressBar = document.getElementById('phaseProgressBar');
@@ -19,10 +19,11 @@ function updatePhase(){
   document.getElementById('phaseLabel').textContent = state && state.ended ? 'Meeting ended' : view.label;
   document.getElementById('phaseTime').textContent = view.clock;
   progressBar.style.width = `${view.percent}%`;
+  if (state) CafeLean.showPhase(state, view);
 }
 setInterval(updatePhase, 500);
 
-const spentText = (ms) => `discussed ${CafeLean.formatDuration(ms)}`;
+const spentText = (ms) => CafeLean.formatDuration(ms);
 CafeLean.tickTimeSpent(() => state, spentText);
 
 function emptyHint(col){
@@ -44,23 +45,36 @@ socket.on('state', (next) => {
   const byCol = { todo: [], doing: [], done: [] };
   for (const t of state.topics) (byCol[t.column] || byCol.todo).push(t);
   for (const col of ['todo','doing','done']){
-    if (byCol[col].length === 0) cols[col].appendChild(el({ className: 'muted hint', text: emptyHint(col) }));
+    document.getElementById(`count${col[0].toUpperCase()}${col.slice(1)}`).textContent = byCol[col].length;
+    if (byCol[col].length === 0) cols[col].appendChild(el('div', 'empty', emptyHint(col)));
     for (const t of sortTopics(byCol[col])){
-      const c = el({ className: 'card' });
-      c.appendChild(el({ text: t.title }));
-      c.appendChild(el({ className: 'votes', text: CafeLean.votesText(t) }));
+      const c = el('div', `card topic status-${col}${state.currentTopicId === t.id && col === 'doing' ? ' current' : ''}`);
+      // Title and its numbers share one line, so more topics fit on a screen nobody can scroll
+      const head = el('div', 'topic-head');
+      head.appendChild(el('div', 'title topic-title', t.title));
+      const meta = el('div', 'topic-meta');
+      meta.appendChild(el('span', 'votes', CafeLean.votesText(t)));
       const spent = CafeLean.timeSpent(state, t);
       if (col !== 'todo' && (spent >= 1000 || (col === 'doing' && state.currentTopicId === t.id))) {
-        const time = el({ className: 'spent muted', text: spentText(spent) });
-        time.dataset.liveSpent = t.id;
-        c.appendChild(time);
+        const time = el('span', 'spent');
+        time.appendChild(CafeLean.icon('clock'));
+        const text = el('span', null, spentText(spent));
+        text.dataset.liveSpent = t.id;
+        time.appendChild(text);
+        meta.appendChild(time);
       }
-      if (t.notes) c.appendChild(el({ className: 'notes', text: t.notes }));
+      head.appendChild(meta);
+      c.appendChild(head);
+      if (t.notes) c.appendChild(el('div', 'notes topic-notes', t.notes));
       cols[col].appendChild(c);
     }
   }
+  // What is being talked about right now, large enough to read from the back of the room
+  const current = state.phase === 'discuss' ? state.topics.find((t) => t.id === state.currentTopicId) : null;
+  document.getElementById('nowDiscussing').hidden = !current;
+  if (current) document.getElementById('currentTopic').textContent = current.title;
   const tally = document.getElementById('continueTally');
-  tally.style.display = state.continueVote ? '' : 'none';
+  tally.hidden = !state.continueVote;
   if (state.continueVote) tally.textContent = `Time is up. The room says: ${CafeLean.tallyText(state.continueVote)}`;
   document.getElementById('participants').textContent = state.totals?.participants ?? 0;
   document.getElementById('votes').textContent = state.totals?.votesCast ?? 0;

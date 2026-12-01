@@ -67,7 +67,7 @@ test('facilitator notes, time spent and the summary with Markdown export', async
   await admin.waitForTimeout(1200);
   await step(admin, 'Next topic');
   await expect(admin.locator('#done .card .votes')).toHaveText('▲ 1');
-  await expect(admin.locator('#done .card .spent')).toHaveText(/^discussed \d+ s$/);
+  await expect(admin.locator('#done .card .spent')).toHaveText(/^\s*\d+ s$/);
 
   // The summary is live while the meeting runs
   const summaryPromise = admin.context().waitForEvent('page');

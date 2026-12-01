@@ -3,162 +3,147 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Facilitator — Cafe Lean</title>
-    <style>
-      :root { --bg: #0b1020; --panel: #0f1630; --line: #23305f; --text: #f2f5ff; --muted:#a3b0d4; --accent: #34d399; --danger:#ef4444; --primary:#60a5fa; }
-      html, body { height: 100%; }
-      body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
-      .wrap { display: flex; flex-direction: column; min-height: 100%; }
-      header { padding: 12px 16px; border-bottom: 1px solid var(--line); display:flex; align-items:center; gap: 12px; justify-content:space-between; flex-wrap: wrap; }
-      header .title { font-weight: 600; }
-      .controls { padding: 12px 16px; border-bottom: 1px solid var(--line); display:grid; grid-template-columns: minmax(200px, 1fr) minmax(240px, 1.4fr) auto; gap: 16px; align-items:center; }
-      .phase-label { font-weight: 600; font-size: 18px; overflow-wrap: anywhere; }
-      .next { display:flex; flex-direction:column; gap: 8px; align-items:flex-start; }
-      .next-hint { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
-      .next-hint.urgent { color: #fde68a; font-weight: 600; }
-      .tools { display:flex; flex-direction:column; gap: 8px; align-items:flex-end; }
-      .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 12px; flex: 1; }
-      .col { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; display:flex; flex-direction:column; min-width: 0; }
-      .col h2 { font-size: 18px; margin: 12px; color: var(--muted); }
-      .add-topic { padding: 0 12px; }
-      .add-topic input { flex: 1; min-width: 0; }
-      .list { padding: 0 12px 12px; overflow-y:auto; min-height: 100px; flex: 1; }
-      .list.drop-target { outline: 2px dashed var(--primary); outline-offset: -6px; }
-      .card[draggable="true"] { cursor: grab; }
-      .card[draggable="true"]:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-      .card { background: #111a3b; border:1px solid #2b3a79; border-radius:10px; padding:10px 12px; margin: 10px 0; display:flex; flex-direction:column; gap: 8px; }
-      .card.current { border-color: #f59e0b; background: #1f1a0e; }
-      .card .title { overflow-wrap: anywhere; }
-      .card .meta { display:flex; justify-content:space-between; align-items:center; gap: 8px; flex-wrap: wrap; }
-      .votes { color: var(--primary); font-weight: 600; }
-      .btn { font-size: 14px; padding: 8px 12px; border-radius: 8px; border:1px solid #3759a3; background:#13204a; color:#fff; cursor:pointer; text-decoration: none; display:inline-block; font-family: inherit; }
-      .btn.primary { background: #2563eb; border-color: #2563eb; }
-      .btn.big { font-size: 16px; padding: 12px 18px; font-weight: 600; }
-      .btn.danger { background: #7f1d1d; border-color: #ef4444; }
-      .btn.small { font-size: 13px; padding: 5px 9px; }
-      .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-      .btnbar { display:flex; gap: 6px; flex-wrap: wrap; }
-      .row { display:flex; gap: 8px; align-items:center; flex-wrap: wrap; }
-      input[type="text"], input[type="password"], input[type="number"] { font-size: 16px; padding: 8px 10px; border-radius: 8px; border: 1px solid #33407a; background: #0f1630; color: #fff; }
-      .muted { color: var(--muted); font-size: 14px; }
-      .hint { margin: 12px 0; }
-      .link { color: #93c5fd; overflow-wrap: anywhere; }
-      .footer { padding: 12px 16px; border-top: 1px solid var(--line); }
-      .notice { padding: 10px 16px; border-bottom: 1px solid #b45309; background: #2a1c0a; color: #fde68a; line-height: 1.5; }
-      .notice summary { cursor: pointer; }
-      .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
-      .view-only .facilitator-only, .view-only .card .btnbar { display: none; }
-      .more { position: relative; }
-      .more summary { list-style: none; }
-      .more summary::-webkit-details-marker { display: none; }
-      .more .menu { position:absolute; right:0; top: calc(100% + 6px); z-index: 20; background: var(--panel); border:1px solid var(--line); border-radius: 10px; padding: 8px; display:flex; flex-direction:column; gap: 6px; min-width: 180px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
-      .more .menu .btn { text-align:left; }
-      .progress { position: relative; width: 100%; max-width: 240px; height: 8px; margin-top: 6px; background: #0f1630; border:1px solid #23305f; border-radius: 999px; overflow: hidden; }
-      .progress .bar { height: 100%; width: 0%; background: linear-gradient(90deg, #2563eb, #60a5fa); transition: width 0.3s ease; }
-      .overlay { position:fixed; inset:0; background:rgba(0,0,0,0.5); display:none; align-items:center; justify-content:center; z-index:9999; padding: 12px; }
-      .overlay.open { display:flex; }
-      .dialog { background:#0f1630; border:1px solid #23305f; border-radius:12px; max-width:560px; width:100%; padding:16px; max-height: 90vh; overflow:auto; }
-      .dialog h3 { margin: 0 0 8px; }
-      .dialog li { margin-bottom: 6px; line-height: 1.5; }
-      .field { display:flex; justify-content:space-between; align-items:center; gap: 12px; margin-top: 10px; }
-      .field input { width: 90px; }
-      .qr { width: min(320px, 70vw); margin: 12px auto; border-radius: 8px; overflow: hidden; background:#fff; line-height: 0; }
-      .qr svg { width: 100%; height: auto; display:block; }
-      .join-url { font-size: 20px; font-weight: 700; color: #bfdbfe; overflow-wrap: anywhere; text-align:center; }
-      .qr.qr-missing { width: auto; max-width: 280px; padding: 10px 12px; background: transparent; border: 1px dashed #5b6aa5; color: #a3b0d4; font-size: 14px; line-height: 1.4; }
-      .check { display:flex; gap: 8px; align-items:flex-start; margin-top: 12px; line-height: 1.4; cursor: pointer; }
-      .check input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
-      .spent { color: var(--muted); font-size: 14px; }
-      .card .notes { color: var(--muted); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
-      .dialog label.block { display:block; margin: 12px 0 6px; font-weight: 600; }
-      .dialog input.wide, .dialog textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 8px 10px; border-radius: 8px; border: 1px solid #33407a; background: #0b1020; color: #fff; }
-      .dialog textarea { min-height: 140px; resize: vertical; }
-      kbd { background:#111a3b; border:1px solid #2b3a79; border-radius:4px; padding:1px 6px; font-size: 13px; }
-      @media (max-width: 900px){
-        .cols { grid-template-columns: 1fr; }
-        .controls { grid-template-columns: 1fr; }
-        .tools { align-items:flex-start; }
-        .more .menu { right:auto; left:0; }
-        .btn.big { width: 100%; }
-        .next { align-items: stretch; }
-      }
-    </style>
+    <title>Facilitator · Cafe Lean</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+    <link rel="stylesheet" href="/css/app.css" />
+    <script src="/js/theme.js"></script>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/vendor/qrcode.js"></script>
     <script src="/ui.js"></script>
     <script src="/js/common.js"></script>
   </head>
-  <body class="view-only">
+  <body class="page-admin view-only">
     <div id="liveStatus" class="sr-only" role="status" aria-live="polite"></div>
-    <div class="wrap">
-      <header>
-        <div class="title">Facilitator — <span id="code"></span></div>
-        <div class="row">
-          <a id="openBoard" class="btn" target="_blank" rel="noopener">Open board ↗</a>
-          <button id="copyLink" class="btn">Copy join link</button>
-          <button id="showQr" class="btn">Show join code</button>
-          <button id="copyAdminLink" class="btn facilitator-only" title="Use this link to run the meeting from another device">Copy facilitator link</button>
-          <button id="helpBtn" class="btn" title="How it works" aria-label="How it works">?</button>
-        </div>
-      </header>
-      <div id="viewOnly" class="notice" role="status" style="display:none;">
-        <div><strong>View only.</strong> This device is not signed in as the facilitator, so the controls below will not work.
-        On the device that created the meeting, press <em>Copy facilitator link</em> and open that link here.</div>
-        <details style="margin-top:6px;">
-          <summary>Or paste the facilitator key</summary>
-          <div class="row" style="margin-top:6px;">
-            <input id="token" type="password" placeholder="Facilitator key" aria-label="Facilitator key" autocomplete="off" />
-            <button id="saveToken" class="btn">Sign in</button>
-          </div>
-        </details>
+    <header class="topbar">
+      <a class="brand" href="/"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#coffee"></use></svg><span>Cafe Lean</span></a>
+      <span class="code-chip">Meeting <strong id="code"></strong></span>
+      <div class="topbar-actions">
+        <a id="openBoard" class="btn btn-sm" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#screen"></use></svg>Open board</a>
+        <button id="showQr" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#qr"></use></svg>Show join code</button>
+        <button id="copyLink" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg>Copy join link</button>
+        <button id="helpBtn" class="btn icon-btn" type="button" aria-label="How to run the meeting"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#help"></use></svg></button>
+        <button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button>
       </div>
-      <section class="controls" aria-label="Meeting controls">
-        <div class="status">
-          <div class="muted">Now</div>
-          <div id="phaseLabel" class="phase-label">—</div>
-          <div class="muted">Time remaining: <span id="phaseTime">—</span></div>
-          <div class="progress" title="Timer progress"><div id="phaseProgressBar" class="bar"></div></div>
+    </header>
+    <div id="viewOnly" class="notice notice-bar" role="status" hidden>
+      <strong>View only.</strong> This device is not signed in as the facilitator, so it cannot run the meeting.
+      On the device that created the meeting, press <em>Copy facilitator link</em> (under More) and open that link here.
+      <details>
+        <summary>Or paste the facilitator key</summary>
+        <div class="inline-form">
+          <input id="token" type="password" placeholder="Facilitator key" aria-label="Facilitator key" autocomplete="off" />
+          <button id="saveToken" class="btn" type="button">Sign in</button>
         </div>
-        <div class="next">
-          <div id="nextHint" class="next-hint"></div>
-          <button id="primaryAction" class="btn primary big facilitator-only">Start collecting topics</button>
-        </div>
-        <div class="tools facilitator-only">
-          <div class="btnbar">
-            <button id="pauseResume" class="btn">Pause</button>
-            <button id="addMin" class="btn">+1 min</button>
-            <button id="adjustTimers" class="btn">Settings</button>
-          </div>
-          <details id="moreMenu" class="more">
-            <summary class="btn">More</summary>
+      </details>
+    </div>
+    <h1 class="sr-only">Run the meeting</h1>
+    <section class="deck" aria-label="Meeting controls">
+      <div class="deck-status">
+        <ol id="stepper" class="stepper" aria-label="Meeting steps">
+          <li data-step="create"><span class="step-num">1</span><span class="step-name">Topics</span></li>
+          <li data-step="voting"><span class="step-num">2</span><span class="step-name">Vote</span></li>
+          <li data-step="discuss"><span class="step-num">3</span><span class="step-name">Discuss</span></li>
+        </ol>
+        <div id="phaseLabel" class="deck-label">—</div>
+        <div id="phaseTime" class="timer-clock" role="timer" aria-label="Time left">—</div>
+        <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
+      </div>
+      <div class="deck-next">
+        <div id="nextHint" class="next-hint"></div>
+        <button id="primaryAction" class="btn btn-primary btn-lg facilitator-only" type="button">Start collecting topics</button>
+      </div>
+      <div class="deck-tools">
+        <div class="row facilitator-only">
+          <button id="pauseResume" class="btn btn-sm" type="button">Pause</button>
+          <button id="addMin" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus"></use></svg>1 min</button>
+          <button id="adjustTimers" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#settings"></use></svg>Settings</button>
+          <details id="moreMenu" class="menu-wrap">
+            <summary class="btn btn-sm"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#more"></use></svg>More</summary>
             <div class="menu">
-              <button id="startCreate" class="btn">Collect topics</button>
-              <button id="startVote" class="btn">Start voting</button>
-              <button id="endPhase" class="btn">Stop the timer</button>
-              <a id="summaryLink" class="btn" target="_blank" rel="noopener">Meeting summary ↗</a>
-              <button id="endMeeting" class="btn danger">End meeting</button>
+              <button id="startCreate" class="btn btn-sm" type="button">Collect topics</button>
+              <button id="startVote" class="btn btn-sm" type="button">Start voting</button>
+              <button id="endPhase" class="btn btn-sm" type="button">Stop the timer</button>
+              <a id="summaryLink" class="btn btn-sm" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#note"></use></svg>Meeting summary</a>
+              <button id="copyAdminLink" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#key"></use></svg>Copy facilitator link</button>
+              <button id="endMeeting" class="btn btn-sm btn-danger" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#flag"></use></svg>End meeting</button>
             </div>
           </details>
-          <div class="muted">Votes per person: <span id="voteLimit">3</span> • People here: <span id="participants">0</span> • Have voted: <span id="voters">0</span></div>
         </div>
-      </section>
-      <div class="cols">
-        <div class="col">
-          <h2>To Discuss</h2>
-          <form id="addTopicForm" class="row add-topic facilitator-only">
-            <input id="addTopicInput" type="text" maxlength="200" placeholder="Add a topic yourself" aria-label="Add a topic" />
-            <button class="btn" type="submit">Add</button>
-          </form>
-          <div id="todo" class="list"></div>
-        </div>
-        <div class="col"><h2>Discussing</h2><div id="doing" class="list"></div></div>
-        <div class="col"><h2>Done</h2><div id="done" class="list"></div></div>
+        <div class="muted small"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#users"></use></svg> <span id="participants">0</span> here · <span id="voters">0</span> voted · <span id="voteLimit">3</span> votes each</div>
       </div>
-      <div class="footer muted">
-        Participants join at <a id="shareLink" class="link"></a>. Drag topics between columns, or use the buttons on each card.
+    </section>
+    <main class="columns">
+      <section class="column" aria-labelledby="colTodo">
+        <h2 id="colTodo">To discuss <span id="countTodo" class="count">0</span></h2>
+        <form id="addTopicForm" class="inline-form facilitator-only" novalidate>
+          <input id="addTopicInput" type="text" maxlength="200" autocomplete="off" placeholder="Add a topic yourself" aria-label="Add a topic" />
+          <button class="btn" type="submit">Add</button>
+        </form>
+        <div id="todo" class="list"></div>
+      </section>
+      <section class="column" aria-labelledby="colDoing"><h2 id="colDoing">Discussing <span id="countDoing" class="count">0</span></h2><div id="doing" class="list"></div></section>
+      <section class="column" aria-labelledby="colDone"><h2 id="colDone">Done <span id="countDone" class="count">0</span></h2><div id="done" class="list"></div></section>
+    </main>
+    <footer class="footer">
+      People join at <a id="shareLink" class="break"></a>. Move topics with the buttons on each card, or drag them between columns.
+    </footer>
+
+    <div id="timersOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="timersTitle">
+      <div class="dialog">
+        <h2 id="timersTitle">Settings</h2>
+        <p class="muted small">Timer lengths are in minutes and apply the next time each timer starts.</p>
+        <div class="field"><label class="field-text" for="mDurCreate">Collecting topics</label><div class="field-control"><input id="mDurCreate" type="number" inputmode="numeric" min="1" max="60" /><span class="muted">min</span></div></div>
+        <div class="field"><label class="field-text" for="mDurVote">Voting</label><div class="field-control"><input id="mDurVote" type="number" inputmode="numeric" min="1" max="60" /><span class="muted">min</span></div></div>
+        <div class="field"><label class="field-text" for="mDurDiscuss">Discussing each topic</label><div class="field-control"><input id="mDurDiscuss" type="number" inputmode="numeric" min="1" max="60" /><span class="muted">min</span></div></div>
+        <div class="field"><label class="field-text" for="mVoteLimit">Votes per person</label><div class="field-control"><input id="mVoteLimit" type="number" inputmode="numeric" min="1" max="10" /><span class="muted">votes</span></div></div>
+        <label class="check"><input id="mHideVotes" type="checkbox" /> <span>Hide vote totals until voting ends <span class="muted small">(so early votes do not sway later ones)</span></span></label>
+        <div class="dialog-actions">
+          <button id="mCancel" class="btn" type="button">Cancel</button>
+          <button id="mSave" class="btn btn-primary" type="button">Save</button>
+        </div>
       </div>
     </div>
 
+    <div id="topicOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="topicTitle">
+      <form id="topicForm" class="dialog">
+        <h2 id="topicTitle">Topic</h2>
+        <label for="tTitle">Wording</label>
+        <input id="tTitle" type="text" maxlength="200" autocomplete="off" />
+        <label for="tNotes">Notes and action items</label>
+        <textarea id="tNotes" maxlength="2000" placeholder="What was decided? Who does what next?"></textarea>
+        <p class="hint">Everyone in the meeting can see these, and they appear in the summary.</p>
+        <div class="dialog-actions">
+          <button id="tCancel" class="btn" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="qrOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
+      <div class="dialog">
+        <h2 id="qrTitle">Join this meeting</h2>
+        <p class="muted">Scan this with a phone camera, or type the address.</p>
+        <div id="joinQr" class="qr qr-lg"></div>
+        <div id="joinUrlBig" class="join-url"></div>
+        <div class="dialog-actions"><button id="qrClose" class="btn btn-primary" type="button">Close</button></div>
+      </div>
+    </div>
+
+    <div id="helpOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <div class="dialog">
+        <h2 id="helpTitle">Running a Lean Coffee</h2>
+        <ol>
+          <li><strong>Collect topics.</strong> Share the join link or show the join code. Everyone adds what they want to talk about.</li>
+          <li><strong>Vote.</strong> Each person gets <strong id="adminVoteAllowance">3 votes</strong> to spend on the topics they care about most.</li>
+          <li><strong>Discuss.</strong> Topics are taken one at a time, most votes first, each with a timer. When time is up the room says whether to keep going; add a minute or move on.</li>
+        </ol>
+        <p class="muted">The large button always shows the usual next step. Put the board on a shared screen with <em>Open board</em>.</p>
+        <p class="muted">Keyboard: <kbd>N</kbd> next step, <kbd>P</kbd> pause or resume, <kbd>+</kbd> add a minute.</p>
+        <div class="dialog-actions"><button id="hClose" class="btn btn-primary" type="button">Got it</button></div>
+      </div>
+    </div>
     <script src="/js/admin.js"></script>
   </body>
-  </html>
+</html>

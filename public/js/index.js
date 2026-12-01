@@ -21,7 +21,7 @@ if (missing !== null) {
   notice.textContent = code
     ? `We could not find a meeting with the code ${code}. It may have been mistyped, or the meeting may be over. Check the code below and try again.`
     : 'We could not find that meeting. Check the code you were given and enter it below.';
-  notice.style.display = '';
+  notice.hidden = false;
   $('joinCode').value = code;
   history.replaceState(null, '', '/');
 }

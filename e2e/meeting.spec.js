@@ -77,7 +77,7 @@ test('a facilitator runs a whole meeting with the next-step button', async ({ br
 test('the meeting can be handed to a phone with the facilitator link, and run without dragging', async ({ browser, request }) => {
   const { meetingId, admin, participants: [person] } = await openMeeting(browser, request);
   await admin.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await admin.locator('#copyAdminLink').click();
+  await more(admin, '#copyAdminLink');
   await expect(admin.locator('.toast.success')).toContainText('Facilitator link copied');
   const link = await admin.evaluate(() => navigator.clipboard.readText());
   expect(link).toMatch(new RegExp(`/admin/${meetingId}#k=[\\w-]{20,}$`));

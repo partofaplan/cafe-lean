@@ -533,6 +533,8 @@ test('http hardening', async (t) => {
       const csp = res.headers.get('content-security-policy');
       assert.match(csp, /default-src 'self'/);
       assert.match(csp, /script-src 'self'(;|$)/);
+      assert.match(csp, /style-src 'self'(;|$)/);
+      assert.ok(!csp.includes('unsafe-inline'));
       assert.match(csp, /frame-ancestors 'none'/);
       assert.match(csp, /object-src 'none'/);
       assert.ok(!csp.includes('upgrade-insecure-requests'));
@@ -542,12 +544,14 @@ test('http hardening', async (t) => {
     }
   });
 
-  await t.test('pages contain no inline scripts, so the policy holds', () => {
+  await t.test('pages contain no inline scripts or styles, so the policy holds', () => {
     for (const page of ['index', 'setup', 'admin', 'board', 'join', 'summary']) {
       const html = fs.readFileSync(path.join(__dirname, '..', 'public', `${page}.html`), 'utf8');
       const inline = html.match(/<script(?![^>]*\bsrc=)[^>]*>/g);
       assert.equal(inline, null, `${page}.html has an inline script`);
       assert.ok(!/\son[a-z]+\s*=\s*["']/i.test(html), `${page}.html has an inline event handler`);
+      assert.ok(!/<style[\s>]/i.test(html), `${page}.html has a <style> block`);
+      assert.ok(!/\sstyle\s*=/i.test(html), `${page}.html has an inline style attribute`);
     }
   });
 

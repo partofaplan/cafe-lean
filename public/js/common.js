@@ -50,10 +50,9 @@ window.CafeLean = (function(){
       offlineBar.id = 'offlineBar';
       offlineBar.setAttribute('role', 'alert');
       offlineBar.textContent = 'Connection lost. Reconnecting…';
-      offlineBar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99998;padding:8px 12px;text-align:center;font:600 14px/1.4 system-ui,sans-serif;background:#7f1d1d;color:#fff;';
       document.body.appendChild(offlineBar);
     }
-    offlineBar.style.display = offline ? '' : 'none';
+    offlineBar.hidden = !offline;
   }
 
   // Opens the socket and joins the meeting on every (re)connection, so a phone that
@@ -111,7 +110,7 @@ window.CafeLean = (function(){
       const area = document.createElement('textarea');
       area.value = text;
       area.setAttribute('readonly', '');
-      area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+      area.className = 'sr-only';
       document.body.appendChild(area);
       area.select();
       try { copied = document.execCommand('copy'); } catch { copied = false; }
@@ -138,6 +137,7 @@ window.CafeLean = (function(){
         opener = document.activeElement;
         overlay.classList.add('open');
         if (!openDialogs.includes(api)) openDialogs.push(api);
+        document.body.classList.add('dialog-open');
         const target = focusTarget || focusables()[0];
         if (target) target.focus();
       },
@@ -147,6 +147,7 @@ window.CafeLean = (function(){
         if (!force && !canClose()) return false;
         overlay.classList.remove('open');
         const index = openDialogs.indexOf(api); if (index !== -1) openDialogs.splice(index, 1);
+        document.body.classList.toggle('dialog-open', openDialogs.length > 0);
         if (onClose) onClose();
         if (opener && document.contains(opener) && typeof opener.focus === 'function') opener.focus();
         opener = null;
@@ -251,7 +252,56 @@ window.CafeLean = (function(){
     }, 1000);
   }
 
+  // An icon from /assets/icons.svg as an inline <svg>, sized and coloured by the .icon class.
+  function icon(name){
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS(ns, 'use');
+    use.setAttribute('href', `/assets/icons.svg#${name}`);
+    svg.appendChild(use);
+    return svg;
+  }
+
+  // Small DOM builder: el('div', 'class names', 'text')
+  function el(tag, className, text){
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  // Tells the page which step the meeting is at: <body data-phase data-timer> for colours,
+  // and the 1-2-3 stepper (steps already passed are ticked, the current one is highlighted).
+  const STEPS = ['create', 'voting', 'discuss'];
+  function showPhase(state, view){
+    document.body.dataset.phase = state.ended ? 'ended' : (view.phase || 'idle');
+    document.body.dataset.timer = !view.phase ? 'idle' : (view.expired ? 'expired' : (view.paused ? 'paused' : 'running'));
+    const stepper = document.getElementById('stepper');
+    if (!stepper) return;
+    const current = STEPS.indexOf(view.phase);
+    let reached = current;
+    if (current === -1) {
+      // Between steps: the step that last ran is finished, unless it was a discussion
+      // (the group is between topics, still in the discussing step)
+      if (state.ended) reached = STEPS.length;
+      else if (state.lastPhase) reached = STEPS.indexOf(state.lastPhase) + (state.lastPhase === 'discuss' ? 0 : 1);
+      else reached = 0;
+    }
+    for (const item of stepper.children) {
+      const index = STEPS.indexOf(item.dataset.step);
+      item.classList.toggle('done', index < reached);
+      if (index === current) item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
+      // The tick is drawn by the stylesheet; screen readers get the same thing in words
+      let spoken = item.querySelector('.sr-only');
+      if (!spoken) { spoken = el('span', 'sr-only'); item.appendChild(spoken); }
+      const words = index < reached ? ' (done)' : '';
+      if (spoken.textContent !== words) spoken.textContent = words;
+    }
+  }
+
   function plural(n, word){ return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
-  return { meetingId, joinUrl, shortUrl, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, CONTINUE_LABELS, PHASE_NAMES };
+  return { meetingId, joinUrl, shortUrl, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, CONTINUE_LABELS, PHASE_NAMES };
 })();

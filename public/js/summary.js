@@ -1,5 +1,6 @@
 const { meetingId, sortTopics, plural, formatDuration, timeSpent } = CafeLean;
 document.getElementById('code').textContent = meetingId;
+document.getElementById('codeChip').textContent = meetingId;
 const socket = CafeLean.connect({ role: 'viewer' });
 let state = null;
 
@@ -31,20 +32,20 @@ function render(){
   const content = document.getElementById('content');
   content.textContent = '';
   document.getElementById('date').textContent = new Date(state.createdAt || Date.now()).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
-  document.getElementById('live').style.display = state.ended ? 'none' : '';
+  document.getElementById('live').hidden = !!state.ended;
   const done = state.topics.filter((t) => t.column === 'done').length;
   document.getElementById('totals').textContent = `${plural(state.topics.length, 'topic')}, ${done} discussed, ${plural(state.totals.votesCast || 0, 'vote')} from ${state.totals.voters === 1 ? '1 person' : `${state.totals.voters || 0} people`}.`;
   const all = groups();
   if (all.length === 0) { content.appendChild(el('p', 'muted', 'No topics were added in this meeting.')); return; }
   for (const group of all) {
-    content.appendChild(el('h2', null, group.title));
-    const list = el(group.ordered ? 'ol' : 'ul');
+    content.appendChild(el('h2', 'section-title', group.title));
+    const list = el(group.ordered ? 'ol' : 'ul', 'summary-list');
     for (const topic of group.topics) {
       const item = el('li');
-      item.appendChild(el('div', 'topic', topic.title));
+      item.appendChild(el('div', 'topic topic-title', topic.title));
       const meta = metaText(topic);
-      if (meta) item.appendChild(el('div', 'meta', meta));
-      if (topic.notes) item.appendChild(el('div', 'notes', topic.notes));
+      if (meta) item.appendChild(el('div', 'meta topic-meta', meta));
+      if (topic.notes) item.appendChild(el('div', 'notes topic-notes', topic.notes));
       list.appendChild(item);
     }
     content.appendChild(list);
@@ -93,4 +94,6 @@ document.getElementById('print').onclick = () => window.print();
 
 socket.on('state', (next) => { state = next; render(); });
 // Time on the topic under discussion keeps counting between server messages
-setInterval(() => { if (state && state.discussingSince) render(); }, 1000);
+// (not while someone is selecting text to copy: redrawing would drop their selection)
+const selecting = () => { const s = window.getSelection && getSelection(); return !!s && !s.isCollapsed; };
+setInterval(() => { if (state && state.discussingSince && !selecting()) render(); }, 1000);

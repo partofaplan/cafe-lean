@@ -50,9 +50,9 @@
     no_phase: 'No timer is running.',
     not_running: 'The timer is not running.',
     not_paused: 'The timer is not paused.',
-    time_up: 'Time is up. Waiting for the facilitator.',
+    time_up: 'Time is up.',
+    offline: 'No connection right now. Try again when it is back.',
     invalid_number: 'Please enter a number.',
-    timeout: 'The server did not answer. Check your connection and try again.',
   };
   window.errorText = function(code){ return ERRORS[code] || 'That did not work. Please try again.'; };
 })();

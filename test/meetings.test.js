@@ -165,7 +165,7 @@ test('when time runs out the activity is closed until the facilitator adds time'
   assert.equal(rules.addMinute(m).ok, true);
   assert.equal(m.phasePaused, false);
   assert.ok(m.phaseEndsAt - Date.now() > 59_000 && m.phaseEndsAt - Date.now() <= 60_000);
-  assert.equal(m.phaseTotalMs, 120_000);
+  assert.equal(m.phaseTotalMs, 60_000, 'a restarted clock is a fresh minute, so its progress bar starts empty');
   assert.equal(rules.castVote(m, 'p1', a).ok, true);
 
   // The same holds for adding topics
@@ -650,4 +650,32 @@ test('joined emoji and scripts that need joiners survive cleaning; joiner-only t
   assert.equal(rules.cleanNotes('👨‍💻 owns it'), '👨‍💻 owns it');
   // Lines made only of non-breaking spaces collapse like any other blank line
   assert.equal(rules.cleanNotes(`a${'\n '.repeat(50)}\nb`), 'a\n\nb');
+});
+
+// ---- Usability round ----
+
+test('going back to voting or collecting returns the topic under discussion to the list', () => {
+  for (const phase of ['voting', 'create']) {
+    const { m, ids } = meetingWithTopics([2, 1]);
+    rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });
+    rules.startPhase(m, { phase });
+    assert.deepEqual(m.topics.map((t) => t.column), ['todo', 'todo'], phase);
+    assert.equal(m.currentTopicId, null);
+    if (phase === 'voting') assert.equal(rules.castVote(m, 'p9', ids[0]).ok, true, 'it can be voted on again');
+  }
+});
+
+test('adding the same waiting topic again returns the existing one instead of a duplicate', () => {
+  const m = meeting('create');
+  const first = add(m, 'p1', 'Roadmap for Q3');
+  // A retry after a lost answer, with stray spaces
+  const again = add(m, 'p1', '  Roadmap for Q3 ');
+  assert.equal(again.ok, true);
+  assert.equal(again.topicId, first.topicId);
+  assert.equal(m.topics.length, 1);
+  // Someone else may raise the same thing, and so may the same person once it is no longer waiting
+  assert.equal(add(m, 'p2', 'Roadmap for Q3').ok, true);
+  m.topics[0].column = 'done';
+  assert.equal(add(m, 'p1', 'Roadmap for Q3').ok, true);
+  assert.equal(m.topics.length, 3);
 });

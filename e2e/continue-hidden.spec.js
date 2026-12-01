@@ -39,6 +39,7 @@ test('when discussion time is up, the room says whether to keep going', async ({
   await admin.locator('#addMin').click();
   await expect(alice.locator('#continueCard')).toBeHidden();
   await expect(board.locator('#continueTally')).toBeHidden();
+  await expect(alice.locator('.toast.info')).toHaveText('The host is giving this topic more time.'); // the outcome of the question
   await expect(admin.locator('#phaseLabel')).toHaveText('Discussing: Release cadence');
   await expect(admin.locator('#phaseTime')).toHaveText(/^(1:00|0:5\d)$/);
 
@@ -46,7 +47,7 @@ test('when discussion time is up, the room says whether to keep going', async ({
   await shortDiscussion(admin, 'Release cadence');
   await expect(alice.locator('#continueCard')).toBeVisible({ timeout: 10_000 });
   await expect(alice.locator('.choice[aria-pressed="true"]')).toHaveCount(0);
-  await expect(alice.locator('#continueNote')).toHaveText('Your answer helps the facilitator decide.');
+  await expect(alice.locator('#continueNote')).toHaveText('Your answer helps the host decide.');
   await expect(admin.locator('#nextHint')).toContainText('Keep going 0 · Not sure 0 · Move on 0');
 });
 
@@ -68,7 +69,8 @@ test('hidden vote totals stay hidden on every screen until voting ends', async (
   await bobsPick.locator('.vote-arrow.up').tap();
   await bobsPick.locator('.vote-arrow.up').tap();
   await expect(bob.locator('#remaining')).toHaveText('1');
-  await expect(bobsPick.locator('.your-votes')).toHaveText('Your votes: 2');
+  await expect(bobsPick.locator('.your-votes')).toHaveText('2'); // between − and + is what Bob gave, not the room's total
+  await expect(bobsPick.locator('.pill.total')).toHaveText('? votes (hidden for now)');
 
   // Nobody sees per-topic totals, and nothing in the page holds them
   await expect(admin.locator('#nextHint')).toContainText('2 votes from 1 person');
@@ -79,7 +81,7 @@ test('hidden vote totals stay hidden on every screen until voting ends', async (
   // Stopping the voting timer does not give the totals away
   await admin.locator('#moreMenu summary').click();
   await admin.locator('#endPhase').click();
-  await expect(admin.locator('#phaseLabel')).toHaveText('—');
+  await expect(admin.locator('#phaseLabel')).toHaveText('Voting has stopped');
   await expect(board.locator('#todo .card .votes')).toHaveText(['votes hidden', 'votes hidden']);
   await expect(alice.locator('#list .vote-total')).toHaveText(['?', '?']);
 

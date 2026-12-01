@@ -184,6 +184,11 @@ function addTopic(meeting, authorId, rawTitle, { limits, makeId, byFacilitator =
   if (!byFacilitator && !phaseOpen(meeting, 'create')) return fail('time_up');
   const title = cleanTitle(rawTitle);
   if (!title) return fail('invalid_title');
+  // The same person adding the same waiting topic again gets the one that is already there.
+  // This makes a retry safe when the first answer was lost on a bad connection.
+  const author = byFacilitator ? FACILITATOR : authorId;
+  const same = meeting.topics.find((t) => t.authorId === author && t.column === 'todo' && t.title === title);
+  if (same) return ok({ topicId: same.id, duplicate: true });
   if (meeting.topics.length >= limits.maxTopics) return fail('meeting_full');
   if (!byFacilitator) {
     const mine = meeting.topics.filter((t) => t.authorId === authorId).length;
@@ -358,6 +363,11 @@ function startPhase(meeting, { phase, minutes, topicId }, { minMs = 60_000 } = {
     finishDiscussedTopics(meeting, topic.id);
     setColumn(topic, 'doing');
     meeting.currentTopicId = topic.id;
+  } else {
+    // Going back to collecting or voting: a topic that was being discussed is not finished,
+    // so it returns to the list (where it can be voted on) instead of staying "discussing".
+    for (const t of meeting.topics) if (t.column === 'doing') setColumn(t, 'todo');
+    meeting.currentTopicId = null;
   }
   const durationMin = (typeof minutes === 'number' && Number.isFinite(minutes)) ? minutes : meeting.durations[phase];
   const ms = Math.max(minMs, Math.min(60 * 60_000, Math.round(durationMin * 60_000)));
@@ -382,7 +392,8 @@ const MAX_PHASE_MS = 6 * 60 * 60_000;
 function addMinute(meeting) {
   if (!meeting.phase) return fail('no_phase');
   const now = Date.now();
-  if (meeting.phasePaused && (meeting.phaseRemainingMs || 0) <= 0) {
+  const restarted = meeting.phasePaused && (meeting.phaseRemainingMs || 0) <= 0;
+  if (restarted) {
     // Time had run out: one more minute means the clock starts again, not a paused minute.
     meeting.phaseEndsAt = now + 60_000;
     meeting.phasePaused = false;
@@ -398,9 +409,14 @@ function addMinute(meeting) {
     meeting.phaseEndsAt = Math.min(now + MAX_PHASE_MS, Math.max(now, meeting.phaseEndsAt || now) + 60_000);
     if (missedEnd) startDiscussionClock(meeting, now);
   }
-  // State saved by older versions has no total; start from the configured length.
-  const baseTotal = meeting.phaseTotalMs || (meeting.durations[meeting.phase] || 0) * 60_000;
-  meeting.phaseTotalMs = Math.min(MAX_PHASE_MS, baseTotal + 60_000);
+  if (restarted) {
+    // A fresh one-minute countdown: its progress bar starts empty, not half full
+    meeting.phaseTotalMs = 60_000;
+  } else {
+    // State saved by older versions has no total; start from the configured length.
+    const baseTotal = meeting.phaseTotalMs || (meeting.durations[meeting.phase] || 0) * 60_000;
+    meeting.phaseTotalMs = Math.min(MAX_PHASE_MS, baseTotal + 60_000);
+  }
   return ok();
 }
 

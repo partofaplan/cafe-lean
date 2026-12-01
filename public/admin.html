@@ -18,18 +18,18 @@
     <div id="liveStatus" class="sr-only" role="status" aria-live="polite"></div>
     <header class="topbar">
       <a class="brand" href="/"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#coffee"></use></svg><span>Cafe Lean</span></a>
-      <span class="code-chip">Meeting <strong id="code"></strong></span>
+      <span class="code-chip"><span class="chip-word">Meeting</span> <strong id="code"></strong></span>
       <div class="topbar-actions">
-        <a id="openBoard" class="btn btn-sm" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#screen"></use></svg>Open board</a>
-        <button id="showQr" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#qr"></use></svg>Show join code</button>
-        <button id="copyLink" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg>Copy join link</button>
+        <a id="openBoard" class="btn btn-sm" target="_blank" rel="noopener" aria-label="Open board"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#screen"></use></svg><span class="btn-label">Open board</span></a>
+        <button id="showQr" class="btn btn-sm" type="button" aria-label="Show join code"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#qr"></use></svg><span class="btn-label">Show join code</span></button>
+        <button id="copyLink" class="btn btn-sm" type="button" aria-label="Copy join link"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg><span class="btn-label">Copy join link</span></button>
         <button id="helpBtn" class="btn icon-btn" type="button" aria-label="How to run the meeting"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#help"></use></svg></button>
         <button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button>
       </div>
     </header>
     <div id="viewOnly" class="notice notice-bar" role="status" hidden>
       <strong>View only.</strong> This device is not signed in as the facilitator, so it cannot run the meeting.
-      On the device that created the meeting, press <em>Copy facilitator link</em> (under More) and open that link here.
+      On the device that created the meeting, press <em>Continue on another device</em> (under More) and scan the code it shows, or open the link it copies.
       <details>
         <summary>Or paste the facilitator key</summary>
         <div class="inline-form">
@@ -39,22 +39,27 @@
       </details>
     </div>
     <h1 class="sr-only">Run the meeting</h1>
-    <section class="deck" aria-label="Meeting controls">
-      <div class="deck-status">
-        <ol id="stepper" class="stepper" aria-label="Meeting steps">
-          <li data-step="create"><span class="step-num">1</span><span class="step-name">Topics</span></li>
-          <li data-step="voting"><span class="step-num">2</span><span class="step-name">Vote</span></li>
-          <li data-step="discuss"><span class="step-num">3</span><span class="step-name">Discuss</span></li>
-        </ol>
-        <div id="phaseLabel" class="deck-label">—</div>
-        <div id="phaseTime" class="timer-clock" role="timer" aria-label="Time left">—</div>
-        <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
-      </div>
-      <div class="deck-next">
-        <div id="nextHint" class="next-hint"></div>
-        <button id="primaryAction" class="btn btn-primary btn-lg facilitator-only" type="button">Start collecting topics</button>
-      </div>
-      <div class="deck-tools">
+    <div class="deck">
+      <section class="deck-main" aria-label="Meeting status and next step">
+        <div class="deck-status">
+          <ol id="stepper" class="stepper" aria-label="Meeting steps">
+            <li data-step="create"><span class="step-num">1</span><span class="step-name">Topics</span></li>
+            <li data-step="voting"><span class="step-num">2</span><span class="step-name">Vote</span></li>
+            <li data-step="discuss"><span class="step-num">3</span><span class="step-name">Discuss</span></li>
+          </ol>
+          <div id="phaseLabel" class="deck-label">Connecting…</div>
+          <div id="phaseTime" class="timer-clock" role="timer" aria-label="Time left"></div>
+          <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
+        </div>
+        <div class="deck-next">
+          <div id="nextHint" class="next-hint"></div>
+          <div class="deck-actions facilitator-only">
+            <button id="primaryAction" class="btn btn-primary btn-lg" type="button">Start collecting topics</button>
+            <button id="currentNotes" class="btn btn-lg" type="button" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#note"></use></svg>Notes</button>
+          </div>
+        </div>
+      </section>
+      <section class="deck-tools" aria-label="More controls">
         <div class="row facilitator-only">
           <button id="pauseResume" class="btn btn-sm" type="button">Pause</button>
           <button id="addMin" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus"></use></svg>1 min</button>
@@ -66,14 +71,15 @@
               <button id="startVote" class="btn btn-sm" type="button">Start voting</button>
               <button id="endPhase" class="btn btn-sm" type="button">Stop the timer</button>
               <a id="summaryLink" class="btn btn-sm" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#note"></use></svg>Meeting summary</a>
-              <button id="copyAdminLink" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#key"></use></svg>Copy facilitator link</button>
+              <button id="handoff" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#key"></use></svg>Continue on another device</button>
+              <button id="reopenMeeting" class="btn btn-sm" type="button" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-left"></use></svg>Reopen the meeting</button>
               <button id="endMeeting" class="btn btn-sm btn-danger" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#flag"></use></svg>End meeting</button>
             </div>
           </details>
         </div>
-        <div class="muted small"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#users"></use></svg> <span id="participants">0</span> here · <span id="voters">0</span> voted · <span id="voteLimit">3</span> votes each</div>
-      </div>
-    </section>
+        <div class="muted small"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#users"></use></svg> <span id="participants">0</span> taking part · <span id="voters">0</span> voted · <span id="voteLimit">3</span> votes each</div>
+      </section>
+    </div>
     <main class="columns">
       <section class="column" aria-labelledby="colTodo">
         <h2 id="colTodo">To discuss <span id="countTodo" class="count">0</span></h2>
@@ -111,7 +117,7 @@
         <h2 id="topicTitle">Topic</h2>
         <label for="tTitle">Wording</label>
         <input id="tTitle" type="text" maxlength="200" autocomplete="off" />
-        <label for="tNotes">Notes and action items</label>
+        <label for="tNotes">Decisions, notes and action items</label>
         <textarea id="tNotes" maxlength="2000" placeholder="What was decided? Who does what next?"></textarea>
         <p class="hint">Everyone in the meeting can see these, and they appear in the summary.</p>
         <div class="dialog-actions">
@@ -131,6 +137,21 @@
       </div>
     </div>
 
+    <div id="handoffOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="handoffTitle">
+      <div class="dialog">
+        <h2 id="handoffTitle">Continue on another device</h2>
+        <p>Run this meeting from your phone or another computer. Scan your private code with that device, or copy the link and open it there. This device keeps working too.</p>
+        <p class="notice small"><strong>Private.</strong> Anyone who scans this code or opens this link can run the meeting, and it cannot be taken back. Do not show it while this screen is shared, projected or recorded. For people joining, use <em>Show join code</em> instead.</p>
+        <div class="row">
+          <button id="handoffShow" class="btn" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#qr"></use></svg><span id="handoffShowText">Show my private code</span></button>
+          <button id="handoffCopy" class="btn" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg>Copy the private link</button>
+        </div>
+        <div id="handoffQr" class="qr qr-lg" hidden></div>
+        <p id="handoffNote" class="hint" hidden>The code hides itself after 30 seconds.</p>
+        <div class="dialog-actions"><button id="handoffClose" class="btn btn-primary" type="button">Done</button></div>
+      </div>
+    </div>
+
     <div id="helpOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
       <div class="dialog">
         <h2 id="helpTitle">Running a Lean Coffee</h2>
@@ -140,6 +161,7 @@
           <li><strong>Discuss.</strong> Topics are taken one at a time, most votes first, each with a timer. When time is up the room says whether to keep going; add a minute or move on.</li>
         </ol>
         <p class="muted">The large button always shows the usual next step. Put the board on a shared screen with <em>Open board</em>.</p>
+        <p class="muted">This screen runs the meeting; it does not vote. To add your own topics and votes like everyone else, open the join link on your phone or in another tab.</p>
         <p class="muted">Keyboard: <kbd>N</kbd> next step, <kbd>P</kbd> pause or resume, <kbd>+</kbd> add a minute.</p>
         <div class="dialog-actions"><button id="hClose" class="btn btn-primary" type="button">Got it</button></div>
       </div>

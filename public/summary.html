@@ -18,15 +18,16 @@
       <a class="brand" href="/"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#coffee"></use></svg><span>Cafe Lean</span></a>
       <span class="code-chip">Meeting <strong id="codeChip"></strong></span>
       <div class="topbar-actions">
-        <button id="copyMd" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg>Copy as Markdown</button>
-        <button id="downloadMd" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#download"></use></svg>Download</button>
-        <button id="print" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#print"></use></svg>Print</button>
+        <button id="copySummary" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg>Copy summary</button>
+        <button id="downloadMd" class="btn btn-sm" type="button" title="Saves the summary as a Markdown text file"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#download"></use></svg>Download</button>
+        <button id="print" class="btn btn-sm hide-phone" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#print"></use></svg>Print</button>
         <button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button>
       </div>
     </header>
     <main class="container stack">
       <div>
-        <h1>Lean Coffee summary</h1>
+        <a id="back" class="back-link no-print"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-left"></use></svg>Back to the meeting</a>
+        <h1>Meeting summary</h1>
         <p class="muted">Meeting <span id="code"></span> · <span id="date"></span></p>
         <p id="totals" class="muted"></p>
       </div>

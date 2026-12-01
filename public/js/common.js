@@ -25,10 +25,24 @@ window.CafeLean = (function(){
     return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
   }
 
+  const anythingLeft = (state) => (state.topics || []).some((t) => t.column !== 'done');
+  // What to say when no timer is running. Topics can be moved by hand at any time, so this
+  // looks at where the topics are first and at the last step only after that.
+  function idleLabel(state){
+    const topics = state.topics || [];
+    if (state.ended) return 'Meeting ended';
+    if (topics.some((t) => t.column === 'doing')) return 'Discussing without a timer';
+    if (topics.length > 0 && !anythingLeft(state)) return 'All topics discussed';
+    if (!state.lastPhase || topics.length === 0) return 'Not started yet';
+    if (state.lastPhase === 'discuss') return 'Between topics';
+    return state.lastPhase === 'voting' ? 'Voting has stopped' : 'Collecting topics has stopped';
+  }
+
   // Everything a page needs to draw the timer for a meeting state.
   function timerView(state){
     if (!state || !state.phase) {
-      return { phase: null, name: '', status: '', label: '—', clock: '—', remainingMs: 0, percent: 0, paused: false, expired: false };
+      // No timer is running: say where the meeting stands instead of showing an empty dash
+      return { phase: null, name: '', status: '', label: state ? idleLabel(state) : 'Connecting…', clock: '', remainingMs: 0, percent: 0, paused: false, expired: false };
     }
     const remainingMs = Math.max(0, state.phasePaused ? (state.phaseRemainingMs || 0) : ((state.phaseEndsAt || 0) - now()));
     const fallbackTotal = state.durations && state.durations[state.phase] ? state.durations[state.phase] * 60000 : 0;
@@ -43,33 +57,49 @@ window.CafeLean = (function(){
 
   // ----- Connection -----
   let offlineBar = null;
-  function setOffline(offline){
+  let offline = false;
+  const statusListeners = [];
+  function setOffline(next){
     if (!offlineBar) {
-      if (!offline) return;
+      if (!next) return;
       offlineBar = document.createElement('div');
       offlineBar.id = 'offlineBar';
       offlineBar.setAttribute('role', 'alert');
-      offlineBar.textContent = 'Connection lost. Reconnecting…';
-      document.body.appendChild(offlineBar);
+      offlineBar.textContent = 'No connection. Reconnecting… Nothing you tap is sent until it is back.';
+      document.body.prepend(offlineBar);
     }
-    offlineBar.hidden = !offline;
+    offlineBar.hidden = !next;
+    document.body.classList.toggle('offline', next);
+    // Sticky headers sit below the bar while it shows (see #offlineBar in app.css)
+    document.documentElement.style.setProperty('--offline-h', next ? `${offlineBar.offsetHeight}px` : '0px');
+    if (offline !== next) { offline = next; for (const listener of statusListeners) listener(!next); }
   }
+  const isOffline = () => offline;
 
   // Opens the socket and joins the meeting on every (re)connection, so a phone that
   // slept or a server that restarted picks up exactly where it was.
   //   role: 'admin' | 'participant' | 'viewer'
   //   getToken: () => admin token, for role 'admin'
   //   onJoined: (result) => called with the server's answer, { ok, role }
-  function connect({ role, getToken, onJoined }){
+  //   onStatus: (online) => called when the connection is lost or comes back
+  function connect({ role, getToken, onJoined, onStatus }){
     const socket = io();
+    if (onStatus) statusListeners.push(onStatus);
     function join(){
       const payload = { meetingId, role };
       if (getToken) payload.adminToken = getToken() || null;
       socket.emit('join', payload, (result) => { if (onJoined) onJoined(result || { ok: false }); });
     }
     socket.on('connect', () => { setOffline(false); join(); });
-    socket.on('disconnect', () => setOffline(true));
+    socket.on('disconnect', () => {
+      setOffline(true);
+      // Anything still waiting to go out was meant for the old connection. Sent after the
+      // reconnect it would arrive before this page has re-joined the meeting, and be refused.
+      socket.sendBuffer = [];
+    });
     socket.on('connect_error', () => setOffline(true));
+    // (The device's own offline/online signals need no handling here: the connection library
+    // closes and reopens the socket on them, which arrives as disconnect and connect.)
     socket.on('state', syncClock);
     socket.on('error_msg', (message) => {
       // The meeting was removed (expired) or never existed: send people somewhere useful.
@@ -80,10 +110,33 @@ window.CafeLean = (function(){
   }
 
   // Sends an event and resolves with the server's answer; never rejects.
+  //   { ok: false, error: 'offline' }  nothing was sent: there is no connection
+  //   { ok: false, error: 'unknown' }  it was sent but no answer came back (the connection
+  //     dropped or stalled), so the server may or may not have done it. The state the page
+  //     receives when it re-joins says which; callers must not assume it failed.
   function request(socket, event, payload){
+    // Without a connection the message would only be queued and then dropped: say so now
+    if (!socket.connected) { setOffline(true); return Promise.resolve({ ok: false, error: 'offline' }); }
     return new Promise((resolve) => {
-      const timer = setTimeout(() => resolve({ ok: false, error: 'timeout' }), 5000);
-      socket.emit(event, { meetingId, ...(payload || {}) }, (result) => { clearTimeout(timer); resolve(result || { ok: false }); });
+      const engine = socket.io && socket.io.engine; // the connection this request travels on
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        socket.off('disconnect', dropped);
+        resolve(result);
+      };
+      const dropped = () => finish({ ok: false, error: 'unknown' });
+      const timer = setTimeout(() => {
+        // No answer in four seconds: this connection is dead or badly stalled even if the browser
+        // has not noticed. Show it and reconnect, but only if it is still the same connection
+        // (it may already have been replaced by a healthy one).
+        if (socket.connected && socket.io && socket.io.engine === engine) { setOffline(true); engine.close(); }
+        finish({ ok: false, error: 'unknown' });
+      }, 4000);
+      socket.on('disconnect', dropped);
+      socket.emit(event, { meetingId, ...(payload || {}) }, (result) => finish(result || { ok: false }));
     });
   }
 
@@ -91,7 +144,9 @@ window.CafeLean = (function(){
   async function send(socket, event, payload){
     const result = await request(socket, event, payload);
     // 'stale' means another device already did it; there is nothing to tell the person
-    if (!result.ok && result.error !== 'stale') toast(errorText(result.error), 'error');
+    // and 'offline' is already on screen as the connection bar
+    // and 'unknown' is settled by the state that arrives after the reconnect
+    if (!result.ok && !['stale', 'offline', 'unknown'].includes(result.error)) toast(errorText(result.error), 'error');
     return result;
   }
 
@@ -107,6 +162,7 @@ window.CafeLean = (function(){
     let copied = false;
     try { await navigator.clipboard.writeText(text); copied = true; } catch { /* try the fallback */ }
     if (!copied) {
+      const focused = document.activeElement; // selecting the text must not leave focus nowhere
       const area = document.createElement('textarea');
       area.value = text;
       area.setAttribute('readonly', '');
@@ -115,6 +171,7 @@ window.CafeLean = (function(){
       area.select();
       try { copied = document.execCommand('copy'); } catch { copied = false; }
       area.remove();
+      if (focused && document.contains(focused) && typeof focused.focus === 'function') focused.focus();
     }
     if (copied) toast(message, 'success', 4000);
     // Showing the text is a last resort, and only for short text that is safe on a shared screen
@@ -169,6 +226,31 @@ window.CafeLean = (function(){
   }, true);
   const anyDialogOpen = () => openDialogs.length > 0;
 
+  // Asks a yes/no question in the page and resolves true or false. Used instead of the browser's
+  // own confirm box, which freezes the page: while it is open the page cannot answer the
+  // server's heartbeat, so a slow reader would come back to a dropped connection.
+  function confirmDialog(message, { okLabel = 'OK', cancelLabel = 'Cancel', danger = false } = {}){
+    return new Promise((resolve) => {
+      const overlay = el('div', 'overlay');
+      overlay.setAttribute('role', 'alertdialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-labelledby', 'confirmText');
+      const box = el('div', 'dialog dialog-confirm');
+      const text = el('p', 'confirm-text', message);
+      text.id = 'confirmText';
+      const actions = el('div', 'dialog-actions');
+      const cancel = el('button', 'btn', cancelLabel); cancel.type = 'button'; cancel.id = 'confirmCancel';
+      const accept = el('button', `btn ${danger ? 'btn-danger' : 'btn-primary'}`, okLabel); accept.type = 'button'; accept.id = 'confirmOk';
+      actions.append(cancel, accept); box.append(text, actions); overlay.appendChild(box);
+      document.body.appendChild(overlay);
+      let answer = false;
+      const api = dialog(overlay, { onClose: () => { overlay.remove(); resolve(answer); } });
+      accept.onclick = () => { answer = true; api.close(true); };
+      cancel.onclick = () => api.close();
+      api.open(accept);
+    });
+  }
+
   // Draws a QR code for `text` as an SVG element (dark modules on a white card, so it scans
   // in any theme). Needs /vendor/qrcode.js on the page.
   function qrSvg(text, label){
@@ -210,7 +292,12 @@ window.CafeLean = (function(){
     }
   }
 
+  // The summary's "Back to the meeting" returns to the screen this tab came from
+  const screen = location.pathname.split('/').filter(Boolean)[0];
+  if (['join', 'admin', 'board'].includes(screen)) { try { sessionStorage.setItem(`screen:${meetingId}`, screen); } catch { /* not remembered */ } }
   const joinUrl = `${location.origin}/join/${meetingId}`;
+  // Opened as "localhost": the links shown here would not open on anyone else's device
+  const localOnly = /^(localhost|127\.|\[::1\])/.test(location.hostname);
   const shortUrl = (url) => url.replace(/^https?:\/\//, '');
 
   // "Keep going 3 · Not sure 1 · Move on 2" for the question asked when a discussion's time is up.
@@ -253,13 +340,27 @@ window.CafeLean = (function(){
   }
 
   // An icon from /assets/icons.svg as an inline <svg>, sized and coloured by the .icon class.
+  // The sprite is copied into the page once it has loaded: icons created later (every list
+  // redraw makes new ones) then need no network, so they do not go blank while offline.
+  let spriteInline = false;
+  fetch('/assets/icons.svg').then((res) => (res.ok ? res.text() : Promise.reject())).then((text) => {
+    const sprite = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
+    if (sprite.nodeName !== 'svg') return;
+    sprite.setAttribute('class', 'icon-sprite');
+    // Page elements already use ids such as "list" and "print": keep the icons' ids apart
+    for (const symbol of sprite.querySelectorAll('symbol')) symbol.id = `icon-${symbol.id}`;
+    sprite.setAttribute('aria-hidden', 'true');
+    const place = () => { document.body.appendChild(document.importNode(sprite, true)); spriteInline = true; };
+    if (document.body) place(); else document.addEventListener('DOMContentLoaded', place);
+  }).catch(() => { /* icons keep loading from the file */ });
+
   function icon(name){
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('class', 'icon');
     svg.setAttribute('aria-hidden', 'true');
     const use = document.createElementNS(ns, 'use');
-    use.setAttribute('href', `/assets/icons.svg#${name}`);
+    use.setAttribute('href', spriteInline ? `#icon-${name}` : `/assets/icons.svg#${name}`);
     svg.appendChild(use);
     return svg;
   }
@@ -280,13 +381,17 @@ window.CafeLean = (function(){
     document.body.dataset.timer = !view.phase ? 'idle' : (view.expired ? 'expired' : (view.paused ? 'paused' : 'running'));
     const stepper = document.getElementById('stepper');
     if (!stepper) return;
-    const current = STEPS.indexOf(view.phase);
+    let current = STEPS.indexOf(view.phase);
     let reached = current;
     if (current === -1) {
-      // Between steps: the step that last ran is finished, unless it was a discussion
-      // (the group is between topics, still in the discussing step)
+      // No timer running. The step that last ran is finished, except that between two
+      // topics the meeting is still discussing; once nothing is left, all three are done.
       if (state.ended) reached = STEPS.length;
-      else if (state.lastPhase) reached = STEPS.indexOf(state.lastPhase) + (state.lastPhase === 'discuss' ? 0 : 1);
+      else if (!(state.topics || []).length) reached = 0; // nothing has been collected (or everything was deleted)
+      else if (state.lastPhase === 'discuss') {
+        if (anythingLeft(state)) { current = 2; reached = 2; } else reached = STEPS.length;
+      }
+      else if (state.lastPhase) reached = STEPS.indexOf(state.lastPhase) + 1;
       else reached = 0;
     }
     for (const item of stepper.children) {
@@ -303,5 +408,5 @@ window.CafeLean = (function(){
 
   function plural(n, word){ return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
-  return { meetingId, joinUrl, shortUrl, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, CONTINUE_LABELS, PHASE_NAMES };
+  return { meetingId, joinUrl, localOnly, shortUrl, confirm: confirmDialog, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, isOffline, idleLabel, CONTINUE_LABELS, PHASE_NAMES };
 })();

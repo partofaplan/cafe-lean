@@ -9,7 +9,8 @@ async function startApp(options = {}) {
   // A data dir the test passed in is the test's to keep (restart tests reuse it); ours is removed on stop.
   const ownsDataDir = !options.dataDir && !options.keepDataDir;
   const dataDir = options.dataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'cafe-lean-test-'));
-  const instance = createApp({ ...options, dataDir });
+  // Tests see every state change at once; coalescing is tested on its own.
+  const instance = createApp({ ...options, dataDir, limits: { broadcastMs: 0, ...(options.limits || {}) } });
   await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
   const { port } = instance.server.address();
   const url = `http://127.0.0.1:${port}`;
@@ -76,13 +77,30 @@ async function startApp(options = {}) {
     return socket;
   }
 
-  return { ...instance, url, dataDir, connect, stop, api, createMeeting, participantCookie, joinParticipant, joinAdmin, joinViewer };
+  // A participant socket for a browser that already holds `cookie`.
+  async function joinWithCookie(meetingId, cookie) {
+    const socket = connect({ extraHeaders: { cookie } });
+    const res = await call(socket, 'join', { meetingId, role: 'participant' });
+    socket.joinResult = res;
+    return socket;
+  }
+
+  return { ...instance, url, dataDir, connect, stop, api, createMeeting, participantCookie, joinParticipant, joinWithCookie, joinAdmin, joinViewer };
 }
 
 function nextEvent(socket, event, timeoutMs = 2000) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`Timed out waiting for "${event}"`)), timeoutMs);
     socket.once(event, (payload) => { clearTimeout(timer); resolve(payload); });
+  });
+}
+
+// Emits an event and resolves with the server's acknowledgement.
+function call(socket, event, payload, timeoutMs = 2000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`No acknowledgement for "${event}"`)), timeoutMs);
+    const ack = (result) => { clearTimeout(timer); resolve(result); };
+    if (payload === undefined) socket.emit(event, ack); else socket.emit(event, payload, ack);
   });
 }
 
@@ -121,4 +139,4 @@ function noEvent(socket, event, windowMs = 250) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-module.exports = { startApp, nextEvent, stateWhere, votesWhere, noEvent, sleep };
+module.exports = { startApp, nextEvent, call, stateWhere, votesWhere, noEvent, sleep };

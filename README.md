@@ -59,7 +59,7 @@ services:
     ports:
       - "3000:3000"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/healthz || exit 1"]
       interval: 30s
       timeout: 3s
       retries: 3
@@ -88,6 +88,22 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 - `PORT`: server port (default `3000`)
 - `MAX_VOTES`: votes per participant (default `3`)
 - `DATA_DIR`: where `state.json` is written (default `./data`)
+- `SESSION_SECRET`: secret used to sign the identity cookie (at least 32 characters). If unset, one is generated and kept in `DATA_DIR/secret.key`
+- `TRUST_PROXY`: number of reverse proxies in front of the app (default `0`, or `1` on Cloud Run). Set it when running behind an ingress or load balancer so limits apply per visitor; Cloud Run behind an external load balancer needs `2`
+- `MEETING_TTL_HOURS`: meetings untouched for this long are deleted (default `720`, 30 days)
+- `UNUSED_MEETING_TTL_HOURS`: meetings in which nothing ever happened are deleted after this long (default `24`)
+- `MAX_MEETINGS`, `MAX_TOPICS`, `MAX_TOPICS_PER_PARTICIPANT`: caps (defaults `5000`, `200`, `10`). At the meeting cap, the oldest never-used meeting is replaced
+- `MAX_CONNECTIONS`, `MAX_CONNECTIONS_PER_IP`, `MAX_ROOM_CONNECTIONS`: open socket connections in total, per address and per meeting (defaults `5000`, `200`, `500`). Raise the per-address value if more than about 150 people join from one office network
+- `RATE_CREATE`, `RATE_IDENTITIES`: meetings created and new browsers admitted per IP per 10 minutes (defaults `20`, `120`)
+
+## Security model
+
+- **Facilitator:** creating a meeting returns an admin token once. Only its SHA-256 hash is stored. A browser proves it holds the token when it connects; after that the connection is the facilitator and the token is not sent again.
+- **Participants:** opening `/join/:MEETING_ID` sets one signed, HttpOnly cookie that identifies the browser. Who that browser is inside a meeting is derived on the server from the cookie, the meeting and its creation time, so one browser has one ballot however many tabs or connections it opens, identities cannot be linked across meetings, and nothing carries over to a later meeting that reuses a code.
+- **What anonymous voting cannot prevent:** someone who clears cookies (or scripts fresh ones) gets a new ballot. The per-address limit on new browsers bounds the rate, and the facilitator screen shows how many different people the votes came from next to how many are connected, so a stuffed tally stands out. Preventing it entirely would need sign-in.
+- **Everyone else** (the board, or a facilitator page without the token) is read-only.
+- All socket messages are validated; malformed input is rejected, never thrown. Events are rate limited per connection and per address, connections are capped per address and per meeting, and state updates to a meeting are merged to a few per second, so load from one source stays bounded. These are application-level limits; a public deployment should still sit behind a platform that limits connections and bandwidth.
+- Responses carry a Content-Security-Policy that only allows same-origin scripts, plus the standard hardening headers.
 
 Data is in-memory for this MVP; a restart clears meetings. For production, add a backing store (Redis/Postgres) and persist sessions.
 

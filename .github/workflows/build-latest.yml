@@ -1,14 +1,26 @@
 name: Build Docker Image (latest)
 
+# Publishes the deployable image, and only ever from main: pull requests are built
+# (without pushing) by the CI workflow, so unreviewed code never replaces the tag.
 on:
   push:
     branches: [ main ]
-  pull_request:
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 jobs:
+  # The full CI suite (tests, browser tests, container health check) gates publishing.
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: ci
+    # A manual run from any other branch must not publish.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4

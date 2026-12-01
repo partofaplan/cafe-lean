@@ -1,0 +1,489 @@
+const { meetingId, timerView, sortTopics, plural } = CafeLean;
+const $ = (id) => document.getElementById(id);
+$('code').textContent = meetingId;
+const tokenInput = $('token');
+const viewOnly = $('viewOnly');
+const tokenKey = `adminToken:${meetingId}`;
+
+function storedToken(){ try { return localStorage.getItem(tokenKey) || ''; } catch { return ''; } }
+function storeToken(token){ try { localStorage.setItem(tokenKey, token); } catch {} }
+
+// A facilitator link carries the key after the # so it is never sent to the server in a URL
+// or written to its logs. The address bar is cleaned straight away. (The browser may still
+// keep the opened link in its own history on this device.)
+let candidateKey = null; // a key from a link or the sign-in box, not yet confirmed by the server
+function readKeyFromLink(){
+  if (!location.hash.startsWith('#k=')) return false;
+  const match = /^#k=([\w-]{8,200})/.exec(location.hash);
+  if (match) candidateKey = match[1];
+  history.replaceState(null, '', location.pathname);
+  return !!match;
+}
+const cameByLink = readKeyFromLink();
+let activeKey = storedToken(); // the key this device already holds, if any
+
+// The key is checked once, when joining. After that the server remembers this connection is
+// the facilitator, so the key is not sent with every action. A candidate key is only stored
+// once the server has accepted it: a wrong or stale link must never replace a working key.
+let announceJoin = false;
+let isFacilitator = false;
+let joined = false;
+const socket = CafeLean.connect({
+  role: 'admin',
+  getToken: () => candidateKey || activeKey,
+  onStatus: () => render(),
+  onJoined: (res) => {
+    const accepted = !!res.ok && res.role === 'admin';
+    if (candidateKey) {
+      const tried = candidateKey;
+      candidateKey = null;
+      if (accepted) { activeKey = tried; storeToken(tried); tokenInput.value = ''; }
+      else {
+        toast(announceJoin ? 'That key does not match this meeting.' : 'That facilitator link does not match this meeting.', 'error', 6000);
+        announceJoin = false;
+        // Fall back to the key this device already had
+        if (activeKey) { socket.rejoin(); return; }
+      }
+    }
+    joined = true;
+    isFacilitator = accepted;
+    viewOnly.hidden = isFacilitator;
+    document.body.classList.toggle('view-only', !isFacilitator);
+    document.body.dataset.role = isFacilitator ? 'facilitator' : 'viewer';
+    if (announceJoin && isFacilitator) toast('Signed in as facilitator on this device.', 'success');
+    announceJoin = false;
+    render();
+  },
+});
+// A facilitator link pasted into a tab that already shows this meeting only changes the part
+// after the #, which does not reload the page: pick the key up from there too.
+window.addEventListener('hashchange', () => { if (readKeyFromLink()) socket.rejoin(); });
+
+$('saveToken').onclick = () => {
+  const typed = tokenInput.value.trim();
+  if (!typed) return tokenInput.focus();
+  candidateKey = typed;
+  announceJoin = true;
+  socket.rejoin();
+};
+tokenInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveToken').click(); });
+
+const send = (event, payload) => CafeLean.send(socket, event, payload);
+
+// ----- Links -----
+const joinUrl = `${location.origin}/join/${meetingId}`;
+const shareLinkEl = $('shareLink');
+shareLinkEl.textContent = joinUrl.replace(/^https?:\/\//, '');
+shareLinkEl.href = joinUrl;
+$('openBoard').href = `/board/${meetingId}`;
+$('summaryLink').href = `/summary/${meetingId}`;
+const copy = CafeLean.copyText;
+$('copyLink').onclick = () => copy(joinUrl, 'Join link copied. Send it to the people taking part.');
+
+// ----- Continue on another device -----
+// The private link is a secret: its code is drawn in this browser, never stays up for long,
+// and goes away when the dialog closes or this tab loses the screen.
+const adminLink = () => `${location.origin}/admin/${meetingId}#k=${activeKey}`;
+let hideHandoffTimer = null;
+function hideHandoffQr(){
+  clearTimeout(hideHandoffTimer);
+  $('handoffQr').hidden = true; $('handoffQr').textContent = '';
+  $('handoffNote').hidden = true;
+  $('handoffShowText').textContent = 'Show my private code';
+}
+const handoffDialog = CafeLean.dialog($('handoffOverlay'), { onClose: hideHandoffQr });
+$('handoff').onclick = () => {
+  $('moreMenu').open = false;
+  if (!activeKey) return toast('This device does not hold the facilitator key.', 'error');
+  handoffDialog.open($('handoffShow'));
+};
+$('handoffShow').onclick = () => {
+  if (!$('handoffQr').hidden) return hideHandoffQr();
+  $('handoffQr').hidden = false;
+  $('handoffNote').hidden = false;
+  CafeLean.showQr($('handoffQr'), adminLink(), 'Private QR code to run this meeting from another device');
+  $('handoffShowText').textContent = 'Hide the code';
+  hideHandoffTimer = setTimeout(hideHandoffQr, 30000);
+};
+$('handoffCopy').onclick = () => copy(adminLink(), 'Private link copied. Open it on the device you want to run the meeting from.', { secret: true });
+$('handoffClose').onclick = () => handoffDialog.close();
+document.addEventListener('visibilitychange', () => { if (document.hidden) hideHandoffQr(); });
+window.addEventListener('blur', hideHandoffQr);
+
+// ----- State -----
+let state = null;
+const cols = { todo: $('todo'), doing: $('doing'), done: $('done') };
+const topicById = (id) => (state ? state.topics.find((t) => t.id === id) : null);
+const inColumn = (col) => (state ? state.topics.filter((t) => (t.column || 'todo') === col) : []);
+
+const { el, icon } = CafeLean;
+function button(text, className, onclick, topic, iconName){
+  const b = el('button', `btn btn-sm ${className || ''}`.trim());
+  if (iconName) b.appendChild(icon(iconName));
+  b.append(text);
+  b.type = 'button'; b.onclick = onclick;
+  b.setAttribute('aria-label', `${text}: ${topic.title}`);
+  b.dataset.key = `${text}:${topic.id}`;
+  return b;
+}
+const move = (topicId, column) => send('move_topic', { topicId, column });
+const startDiscuss = (topicId) => send('start_phase', { phase:'discuss', topicId });
+async function del(topic){
+  if (await CafeLean.confirm(`Delete "${topic.title}"?`, { okLabel: 'Delete', danger: true })) send('delete_topic', { topicId: topic.id });
+}
+
+// Enable drag-and-drop between columns
+for (const [colName, listEl] of Object.entries(cols)){
+  listEl.addEventListener('dragover', (e) => { e.preventDefault(); listEl.classList.add('drop-target'); });
+  listEl.addEventListener('dragleave', () => listEl.classList.remove('drop-target'));
+  listEl.addEventListener('drop', (e) => {
+    e.preventDefault(); listEl.classList.remove('drop-target');
+    const topic = topicById(e.dataTransfer && e.dataTransfer.getData('text/plain'));
+    if (!topic || topic.column === colName) return;
+    // Dropping into Discussing means "talk about this now", so the timer starts with it.
+    if (colName === 'doing') startDiscuss(topic.id); else move(topic.id, colName);
+  });
+}
+
+// The facilitator can add a topic at any time
+let addingTopic = false;
+$('addTopicForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (addingTopic) return; // Enter pressed twice must not add the topic twice
+  const input = $('addTopicInput');
+  const title = input.value.trim(); if (!title) return;
+  addingTopic = true;
+  const res = await send('submit_topic', { title });
+  addingTopic = false;
+  if (res.ok) input.value = '';
+  // No answer (the connection stalled): if the topic turns up in the list it was added after all
+  else if (res.error === 'unknown') unconfirmedTitle = title.replace(/\s+/g, ' ');
+});
+let unconfirmedTitle = null;
+function settleUnconfirmedTopic(){
+  if (!unconfirmedTitle || !state.topics.some((t) => t.title === unconfirmedTitle)) return;
+  const input = $('addTopicInput');
+  if (input.value.trim().replace(/\s+/g, ' ') === unconfirmedTitle) input.value = '';
+  unconfirmedTitle = null;
+}
+
+// ----- The guided next step -----
+// Tells the server which topic this screen believed was current, so that two facilitator
+// devices pressing the button together advance by one topic, not two.
+const nextTopic = () => send('next_topic', { from: state.currentTopicId || null });
+
+// Works out the one thing the facilitator most likely wants to do next.
+function nextStep(view){
+  const todo = sortTopics(inColumn('todo'));
+  const doing = inColumn('doing');
+  const top = todo[0];
+  const votesCast = (state.totals && state.totals.votesCast) || 0;
+  const voters = (state.totals && state.totals.voters) || 0;
+  const addMinute = () => send('add_minute');
+  // Once it is over, the useful next thing is what was said; reopening lives under More
+  if (state.ended) return { hint: 'The meeting has ended and everyone can open the summary. To carry on, use Reopen under More.', label: 'See the meeting summary', run: () => { location.href = `/summary/${meetingId}`; } };
+  if (view.phase === 'create') {
+    const count = state.topics.length;
+    if (count === 0 && view.expired) return { hint: 'Time is up and nobody has added a topic yet. Give people another minute, or add a topic yourself.', urgent: true, label: 'Add 1 minute', run: addMinute };
+    return {
+      hint: view.expired ? 'Time is up for adding topics. Add a minute or move on to voting.' : (count ? `${plural(count, 'topic')} so far. Move on when people have finished adding.` : 'Participants can add topics now. Waiting for the first one.'),
+      urgent: view.expired, label: 'Start voting', disabled: count === 0, run: () => send('start_phase', { phase: 'voting' }),
+    };
+  }
+  if (view.phase === 'voting') {
+    if (!top) return { hint: 'There is nothing in To Discuss to vote on. Add a topic, or stop voting.', label: 'Stop voting', run: () => send('end_phase') };
+    return {
+      hint: view.expired ? 'Voting time is up. Add a minute or start the discussion.' : `${plural(votesCast, 'vote')} from ${voters === 1 ? '1 person' : `${voters} people`} so far. When voting is done, start with the top topic.`,
+      urgent: view.expired, label: state.votesHidden ? 'Reveal votes and discuss the top topic' : 'Discuss the top topic', run: nextTopic,
+    };
+  }
+  if (view.phase === 'discuss') {
+    // When time is up the room is asked whether to keep going; show what people say.
+    const asked = view.expired && state.continueVote ? `The room says: ${CafeLean.tallyText(state.continueVote)}. ` : '';
+    const prefix = view.expired ? `Time is up. ${asked}Add a minute to keep going, or move on. ` : '';
+    return top
+      ? { hint: `${prefix}Up next: ${top.title}`, urgent: view.expired, label: 'Next topic', run: nextTopic }
+      : { hint: `${prefix}This is the last topic.`, urgent: view.expired, label: 'Finish topic', run: nextTopic };
+  }
+  // No timer is running
+  if (state.topics.length === 0) return { hint: 'Share the join link, then start when people are ready.', label: 'Start collecting topics', run: () => send('start_phase', { phase: 'create' }) };
+  if (doing.length) {
+    // A discussion whose timer was stopped carries on untimed; a topic merely placed in Discussing has not started
+    if (state.lastPhase === 'discuss') return { hint: `"${doing[0].title}" is being discussed without a timer.${top ? ` Up next: ${top.title}` : ''}`, label: top ? 'Next topic' : 'Finish topic', run: nextTopic };
+    return { hint: `"${doing[0].title}" is in Discussing with no timer running.`, label: 'Start its timer', run: () => startDiscuss(doing[0].id) };
+  }
+  if (!top) return { hint: 'Every topic has been discussed.', label: 'End meeting', run: endMeeting };
+  // What comes next depends on the step that just finished
+  if (state.lastPhase === 'create' || !state.lastPhase) return { hint: 'Topics are in. Let people vote on what matters most.', label: 'Start voting', run: () => send('start_phase', { phase: 'voting' }) };
+  if (state.votesHidden) return { hint: 'Voting has stopped. The totals are still hidden; they are shown when the discussion starts.', label: 'Reveal votes and discuss the top topic', run: nextTopic };
+  return { hint: `Up next: ${top.title}`, label: state.lastPhase === 'voting' ? 'Discuss the top topic' : 'Discuss next topic', run: nextTopic };
+}
+async function endMeeting(){
+  const left = inColumn('todo').length;
+  const question = left ? `End the meeting? ${plural(left, 'topic')} will be left undiscussed.` : 'End the meeting for everyone?';
+  if (await CafeLean.confirm(question, { okLabel: 'End meeting', cancelLabel: 'Keep going', danger: true })) return send('end_meeting');
+}
+
+let currentStep = null;
+const primary = $('primaryAction');
+let stepRunning = false;
+primary.onclick = async () => {
+  if (!currentStep || primary.disabled || stepRunning) return;
+  stepRunning = true; primary.disabled = true;
+  const result = await currentStep.run();
+  stepRunning = false;
+  // Another device got there first: nothing to report, the screen already shows the new state
+  if (result && result.ok === false && result.error === 'stale') { /* ignored */ }
+  render();
+};
+
+// ----- Secondary controls -----
+$('adjustTimers').onclick = () => { closeMore(); openTimersModal(); };
+const closeMore = () => { $('moreMenu').open = false; };
+$('startCreate').onclick = () => { closeMore(); send('start_phase', { phase:'create' }); };
+$('startVote').onclick = () => { closeMore(); send('start_phase', { phase:'voting' }); };
+$('endPhase').onclick = () => { closeMore(); send('end_phase'); };
+$('endMeeting').onclick = () => { closeMore(); endMeeting(); };
+$('reopenMeeting').onclick = () => { closeMore(); send('reopen_meeting'); };
+// Adding a minute after time ran out restarts the clock (the server does that); a manual pause stays paused.
+$('addMin').onclick = () => send('add_minute');
+$('pauseResume').onclick = () => send(state && state.phasePaused ? 'resume_phase' : 'pause_phase');
+document.addEventListener('click', (e) => { if (!$('moreMenu').contains(e.target)) closeMore(); });
+
+let durations = { create: 5, voting: 3, discuss: 5 };
+let voteLimit = 3;
+
+function updatePhaseUI(){
+  const view = timerView(state);
+  let label = view.label;
+  const current = state && topicById(state.currentTopicId);
+  if (view.phase === 'discuss' && current) label = `Discussing: ${current.title}${view.status ? ` (${view.status})` : ''}`;
+  if (state && state.ended) label = 'Meeting ended';
+  $('phaseLabel').textContent = label;
+  $('phaseTime').textContent = view.clock;
+  $('phaseProgressBar').style.width = `${view.percent}%`;
+  if (state) CafeLean.showPhase(state, view);
+  return view;
+}
+// The timer can run out between server messages, so the next step is re-evaluated as time passes.
+let lastExpired = false;
+setInterval(() => {
+  const view = updatePhaseUI();
+  if (view.expired !== lastExpired) render();
+}, 500);
+
+const spentText = (ms) => CafeLean.formatDuration(ms);
+CafeLean.tickTimeSpent(() => state, spentText);
+
+function emptyHint(col){
+  if (col === 'doing') return 'The topic being discussed appears here.';
+  if (col === 'done') return 'Finished topics appear here.';
+  if (state.phase === 'create') return 'Waiting for participants to add topics…';
+  if (state.topics.length === 0) return 'No topics yet.';
+  return 'Nothing left to discuss.';
+}
+
+function render(){
+  if (!state) return;
+  const view = updatePhaseUI();
+  lastExpired = view.expired;
+
+  currentStep = nextStep(view);
+  // Screen readers hear when the step or its status changes, not every vote or second
+  const status = `${$('phaseLabel').textContent}. Next: ${currentStep.label}`;
+  if ($('liveStatus').textContent !== status) $('liveStatus').textContent = status;
+  $('nextHint').textContent = currentStep.hint;
+  $('nextHint').classList.toggle('urgent', !!currentStep.urgent);
+  primary.textContent = currentStep.label;
+  // Never look pressable while a step is in flight, or while nothing can be sent
+  primary.disabled = !!currentStep.disabled || stepRunning || CafeLean.isOffline();
+  // Decisions for the topic on the table are one tap away, wherever the list is scrolled to
+  const onTable = currentTopic();
+  $('currentNotes').hidden = !onTable;
+  if (onTable) $('currentNotes').setAttribute('aria-label', `Decisions and notes for: ${onTable.title}`);
+  // Going back a step is said in so many words
+  $('startCreate').textContent = state.lastPhase ? 'Collect topics again' : 'Collect topics';
+  $('startVote').textContent = state.lastPhase === 'voting' || state.lastPhase === 'discuss' ? 'Vote again' : 'Start voting';
+  $('reopenMeeting').hidden = !state.ended;
+  $('endMeeting').hidden = !!state.ended;
+
+  const timerActive = !!view.phase;
+  $('pauseResume').textContent = state.phasePaused && !view.expired ? 'Resume' : 'Pause';
+  $('pauseResume').disabled = !timerActive || view.expired;
+  $('addMin').disabled = !timerActive;
+  $('endPhase').disabled = !timerActive;
+  $('voteLimit').textContent = voteLimit;
+  $('participants').textContent = (state.totals && state.totals.participants) || 0;
+  $('voters').textContent = (state.totals && state.totals.voters) || 0;
+  const allowance = $('adminVoteAllowance');
+  if (allowance) allowance.textContent = plural(voteLimit, 'vote');
+
+  // Cards are rebuilt on every update; remember which button had keyboard focus
+  const focusedKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
+  for (const col of ['todo','doing','done']){
+    const list = cols[col];
+    list.textContent = '';
+    const topics = sortTopics(inColumn(col));
+    $(`count${col[0].toUpperCase()}${col.slice(1)}`).textContent = topics.length;
+    if (topics.length === 0) list.appendChild(el('div', 'empty', emptyHint(col)));
+    for (const t of topics){
+      const isCurrent = state.currentTopicId === t.id && col === 'doing';
+      const c = el('div', `card topic status-${col}${isCurrent ? ' current' : ''}`);
+      c.setAttribute('draggable', isFacilitator ? 'true' : 'false');
+      c.addEventListener('dragstart', (e) => { if(e.dataTransfer){ e.dataTransfer.setData('text/plain', t.id); } });
+      c.appendChild(el('div', 'title topic-title', t.title));
+      const meta = el('div', 'meta topic-meta');
+      meta.appendChild(el('span', 'votes', CafeLean.votesText(t)));
+      const spent = CafeLean.timeSpent(state, t);
+      if (col !== 'todo' && (spent >= 1000 || isCurrent)) {
+        const time = el('span', 'spent');
+        time.appendChild(icon('clock'));
+        const text = el('span', null, spentText(spent));
+        text.dataset.liveSpent = t.id;
+        time.appendChild(text);
+        meta.appendChild(time);
+      }
+      c.appendChild(meta);
+      if (t.notes) c.appendChild(el('div', 'notes topic-notes', t.notes));
+      // Buttons do everything drag-and-drop does, for phones and keyboards.
+      const bar = el('div', 'btnbar topic-actions');
+      // Once the meeting has ended only notes can still be written; the rest comes back with Reopen
+      if (state.ended) { /* no move buttons */ }
+      else if (col === 'todo') {
+        bar.appendChild(button('Discuss', '', () => startDiscuss(t.id), t, 'play'));
+      } else if (col === 'doing') {
+        const timerRunning = view.phase === 'discuss' && isCurrent && !view.expired;
+        if (!timerRunning && view.phase !== 'discuss') bar.appendChild(button('Start timer', '', () => startDiscuss(t.id), t, 'play'));
+        bar.appendChild(button('Done', '', () => move(t.id, 'done'), t, 'check'));
+        bar.appendChild(button('Back to list', '', () => move(t.id, 'todo'), t, 'arrow-left'));
+      } else {
+        bar.appendChild(button('Reopen', '', () => move(t.id, 'todo'), t, 'arrow-left'));
+      }
+      bar.appendChild(button(t.notes ? 'Edit notes' : 'Notes', '', () => openTopicDialog(t), t, 'note'));
+      if (col !== 'doing' && !state.ended) bar.appendChild(button('Delete', 'btn-danger', () => del(t), t, 'trash'));
+      c.appendChild(bar);
+      list.appendChild(c);
+    }
+  }
+  if (focusedKey) {
+    const again = Array.from(document.querySelectorAll('.columns [data-key]')).find((b) => b.dataset.key === focusedKey);
+    if (again) again.focus();
+  }
+}
+
+socket.on('state', (next) => {
+  state = next;
+  if (state.durations) durations = state.durations;
+  if (state.config && typeof state.config.maxVotesPerParticipant === 'number') voteLimit = state.config.maxVotesPerParticipant;
+  preloadTimersModal();
+  checkTopicDialog();
+  settleUnconfirmedTopic();
+  render();
+});
+
+// ----- Dialogs (markup is in admin.html) -----
+const timersDialog = CafeLean.dialog($('timersOverlay'));
+const helpDialog = CafeLean.dialog($('helpOverlay'));
+function preloadTimersModal(){
+  if (timersDialog.isOpen()) return; // do not overwrite what the facilitator is typing
+  $('mDurCreate').value = durations.create;
+  $('mDurVote').value = durations.voting;
+  $('mDurDiscuss').value = durations.discuss;
+  $('mVoteLimit').value = voteLimit;
+  $('mHideVotes').checked = !!(state && state.config && state.config.hideVotes);
+}
+function openTimersModal(){ preloadTimersModal(); timersDialog.open($('mDurCreate')); }
+$('mCancel').onclick = () => timersDialog.close();
+$('mSave').onclick = async () => {
+  const c = Number($('mDurCreate').value)||durations.create;
+  const v = Number($('mDurVote').value)||durations.voting;
+  const s = Number($('mDurDiscuss').value)||durations.discuss;
+  const votesVal = Number($('mVoteLimit').value);
+  const hide = $('mHideVotes').checked;
+  timersDialog.close(true);
+  const res = await send('set_durations', { create: c, voting: v, discuss: s });
+  if (!res.ok) return;
+  if (Number.isFinite(votesVal) && votesVal >= 1 && votesVal !== voteLimit) await send('set_vote_limit', { maxVotes: votesVal });
+  if (hide !== !!(state && state.config && state.config.hideVotes)) await send('set_options', { hideVotes: hide });
+  toast('Settings saved', 'success');
+};
+
+// The topic on the table: the one being discussed, with or without a timer
+const currentTopic = () => (state && !state.ended ? (topicById(state.currentTopicId) || inColumn('doing')[0] || null) : null);
+$('currentNotes').onclick = () => { const topic = currentTopic(); if (topic) openTopicDialog(topic); };
+
+// Wording and notes for one topic
+let dialogTopic = null;
+const topicDirty = () => !!dialogTopic && ($('tTitle').value.trim() !== dialogTopic.title || $('tNotes').value.trim() !== (dialogTopic.notes || ''));
+// Escape or a click outside must not silently throw away notes that were being typed
+const topicDialog = CafeLean.dialog($('topicOverlay'), {
+  canClose: () => !topicDirty() || confirm('Discard what you typed?'),
+  onClose: () => { dialogTopic = null; },
+});
+function openTopicDialog(topic){
+  dialogTopic = topic;
+  $('tTitle').value = topic.title;
+  $('tNotes').value = topic.notes || '';
+  topicDialog.open($('tNotes'));
+}
+$('tCancel').onclick = () => topicDialog.close();
+$('topicForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const topic = dialogTopic; if (!topic) return;
+  const title = $('tTitle').value.trim();
+  const notes = $('tNotes').value;
+  if (!title) return toast('A topic needs some wording.', 'error');
+  if (title !== topic.title) { const res = await send('edit_topic', { topicId: topic.id, title }); if (!res.ok) return; }
+  if (notes.trim() !== (topic.notes || '')) { const res = await send('set_notes', { topicId: topic.id, notes }); if (!res.ok) return; }
+  topicDialog.close(true);
+});
+// If the topic is deleted from another device while its dialog is open, say so and close
+function checkTopicDialog(){
+  if (dialogTopic && !topicById(dialogTopic.id)) {
+    topicDialog.close(true);
+    toast('That topic was deleted, so its notes could not be saved.', 'error', 5000);
+  }
+}
+
+const qrDialog = CafeLean.dialog($('qrOverlay'));
+$('showQr').onclick = () => {
+  CafeLean.showQr($('joinQr'), joinUrl, 'QR code to join this meeting');
+  $('joinUrlBig').textContent = CafeLean.shortUrl(joinUrl);
+  qrDialog.open($('qrClose'));
+};
+$('qrClose').onclick = () => qrDialog.close();
+
+$('helpBtn').onclick = () => helpDialog.open($('hClose'));
+$('hClose').onclick = () => helpDialog.close();
+
+// First visit: show how it works once
+// (not on a device that arrived through the private link: its owner is already running the meeting)
+try {
+  const key = 'onboarded_admin_v2';
+  if (cameByLink) localStorage.setItem(key, '1');
+  if (!localStorage.getItem(key)){
+    helpDialog.open($('hClose'));
+    localStorage.setItem(key, '1');
+  }
+} catch {}
+
+// Keyboard shortcuts. They act only when nothing else has the keyboard's attention.
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    // Closing the menu must not leave keyboard focus on an item that is no longer shown
+    if ($('moreMenu').open) { closeMore(); $('moreMenu').querySelector('summary').focus(); }
+    return;
+  }
+  const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (!state || !isFacilitator || CafeLean.anyDialogOpen() || $('moreMenu').open) return;
+  const key = e.key.toLowerCase();
+  if (key === 'p'){
+    // Nothing to pause or resume once time has run out: that is what + is for
+    if (state.phase && !timerView(state).expired) send(state.phasePaused ? 'resume_phase' : 'pause_phase');
+  } else if (key === '+' || key === '='){
+    if (state.phase) send('add_minute');
+  } else if (key === 'n'){
+    primary.click();
+  }
+});

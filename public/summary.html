@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Meeting summary · Cafe Lean</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+    <link rel="stylesheet" href="/css/app.css" />
+    <script src="/js/theme.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/ui.js"></script>
+    <script src="/js/common.js"></script>
+  </head>
+  <body class="page-summary">
+    <header class="topbar no-print">
+      <a class="brand" href="/"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#coffee"></use></svg><span>Cafe Lean</span></a>
+      <span class="code-chip">Meeting <strong id="codeChip"></strong></span>
+      <div class="topbar-actions">
+        <button id="copySummary" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg>Copy summary</button>
+        <button id="downloadMd" class="btn btn-sm" type="button" title="Saves the summary as a Markdown text file"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#download"></use></svg>Download</button>
+        <button id="print" class="btn btn-sm hide-phone" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#print"></use></svg>Print</button>
+        <button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button>
+      </div>
+    </header>
+    <main class="container stack">
+      <div>
+        <a id="back" class="back-link no-print"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-left"></use></svg>Back to the meeting</a>
+        <h1>Meeting summary</h1>
+        <p class="muted">Meeting <span id="code"></span> · <span id="date"></span></p>
+        <p id="totals" class="muted"></p>
+      </div>
+      <div id="live" class="notice no-print" role="status" hidden>This meeting is still going. The summary updates as it goes.</div>
+      <div id="content"><p class="muted">Loading…</p></div>
+    </main>
+    <script src="/js/summary.js"></script>
+  </body>
+</html>

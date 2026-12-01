@@ -1,81 +1,67 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Cafe Lean</title>
-    <style>
-      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; padding: 24px; background: #0b1020; color: #f2f5ff; }
-      .container { max-width: 900px; margin: 0 auto; }
-      h1 { margin-top: 0; }
-      .card { background: #131a33; border: 1px solid #253160; border-radius: 12px; padding: 16px; margin: 16px 0; }
-      input[type="text"], button { font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #33407a; background: #0f1630; color: #fff; }
-      button { cursor: pointer; background: #3b82f6; border-color: #3b82f6; }
-      button.secondary { background: #0f1630; }
-      .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-      .muted { color: #a3b0d4; font-size: 14px; }
-      .links a { color: #93c5fd; text-decoration: none; }
-      .links a:hover { text-decoration: underline; }
-      code { background: #0f1630; padding: 4px 6px; border-radius: 6px; }
-      .banner { margin: 0 auto 16px; display: block; width: 100%; max-width: 900px; border-radius: 16px; border: 1px solid #253160; }
-      .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 1, 1); white-space: nowrap; border: 0; }
-    </style>
+    <title>Cafe Lean: run a Lean Coffee in minutes</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+    <link rel="stylesheet" href="/css/app.css" />
+    <script src="/js/theme.js"></script>
     <script src="/ui.js"></script>
   </head>
-  <body>
-    <div class="container">
-      <img class="banner" src="/assets/cafe-lean-banner.svg" alt="Cafe Lean — fun, collaborative lean coffee" />
-      <h1 class="sr-only">Cafe Lean</h1>
-      <div class="card">
-        <h2>Welcome</h2>
-        <p class="muted">Start a Lean Coffee or join one that’s already running.</p>
-        <div class="row" style="margin-top:8px;">
-          <button id="startBtn">Start Meeting</button>
-          <button id="joinBtn" class="secondary">Join Meeting</button>
-        </div>
+  <body class="page-landing">
+    <header class="topbar">
+      <a class="brand" href="/"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#coffee"></use></svg><span>Cafe Lean</span></a>
+      <div class="topbar-actions"><button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button></div>
+    </header>
+    <main class="container container-wide stack">
+      <div class="landing-hero">
+        <svg class="icon logo" aria-hidden="true"><use href="/assets/icons.svg#coffee"></use></svg>
+        <h1>Meetings where the room sets the agenda</h1>
+        <p>Cafe Lean runs a Lean Coffee: everyone suggests topics, votes on what matters, and you talk through the top ones against a timer. No sign-up.</p>
       </div>
-      <p class="muted">Tip: Use the admin screen on your phone to move topics; display the board on a shared screen.</p>
-    </div>
-
-    <script>
-      const startBtn = document.getElementById('startBtn');
-      const joinBtn = document.getElementById('joinBtn');
-
-      function norm(code){ return (code || '').toUpperCase().replace(/[^A-Z0-9]/g,''); }
-
-      startBtn.addEventListener('click', async () => {
-        const input = prompt('Enter a meeting code (4-12 letters/numbers):');
-        const meetingId = norm(input);
-        if (!meetingId || meetingId.length < 4 || meetingId.length > 12) return toast('Invalid code. Use 4-12 letters/numbers.', 'error');
-        try {
-          const res = await fetch('/api/create-with-id', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ meetingId })
-          });
-          if (!res.ok) {
-            // If meeting already exists, go to setup page (token must already be saved on this device)
-            if (res.status === 409) {
-              location.href = `/setup/${meetingId}`;
-              return;
-            }
-            const data = await res.json().catch(()=>({}));
-            return toast(data.error || 'Failed to create meeting', 'error');
-          }
-          const data = await res.json();
-          try { localStorage.setItem(`adminToken:${data.meetingId}`, data.adminToken); } catch {}
-          location.href = `/setup/${data.meetingId}`;
-        } catch (e) {
-          toast('Network error creating meeting', 'error');
-        }
-      });
-
-      joinBtn.addEventListener('click', () => {
-        const input = prompt('Enter meeting code to join:');
-        const meetingId = norm(input);
-        if (!meetingId) return;
-        location.href = `/join/${meetingId}`;
-      });
-    </script>
+      <div id="notice" class="notice" role="alert" hidden></div>
+      <div class="grid-2">
+        <section class="card" aria-labelledby="joinTitle">
+          <h2 id="joinTitle">Join a meeting</h2>
+          <p class="muted">Enter the code you were given. It is also the last part of the link.</p>
+          <form id="joinForm" novalidate>
+            <label for="joinCode">Meeting code</label>
+            <div class="inline-form">
+              <input id="joinCode" class="code-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="300" placeholder="For example K7M2QX" aria-describedby="joinError" />
+              <button id="joinBtn" class="btn btn-primary" type="submit">Join</button>
+            </div>
+            <div id="joinError" class="error-text" role="alert"></div>
+          </form>
+        </section>
+        <section class="card" aria-labelledby="startTitle">
+          <h2 id="startTitle">Start a meeting</h2>
+          <p class="muted">You get a link to share and a board for the big screen. It takes a few seconds.</p>
+          <button id="startBtn" class="btn btn-primary btn-lg" type="button">Start a new meeting</button>
+          <details id="customDetails" class="more-options">
+            <summary>Choose my own meeting code</summary>
+            <form id="customForm" novalidate>
+              <label for="customCode">Your code <span class="muted small">(4 to 12 letters or numbers)</span></label>
+              <div class="inline-form">
+                <input id="customCode" class="code-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="For example TEAMSYNC" aria-describedby="startError" />
+                <button id="customBtn" class="btn" type="submit">Start with this code</button>
+              </div>
+            </form>
+          </details>
+          <div id="startError" class="error-text" role="alert"></div>
+        </section>
+      </div>
+      <section aria-labelledby="howTitle">
+        <h2 id="howTitle" class="section-title">How it works</h2>
+        <ol class="how">
+          <li><span class="step-num">1</span><h3>Collect topics</h3><p class="muted small">Everyone adds what they want to talk about, from their phone or laptop.</p></li>
+          <li><span class="step-num">2</span><h3>Vote</h3><p class="muted small">Each person gets a few votes to spend on the topics they care about most.</p></li>
+          <li><span class="step-num">3</span><h3>Discuss</h3><p class="muted small">Take topics in order of votes. When the timer runs out, the room decides whether to keep going.</p></li>
+        </ol>
+      </section>
+    </main>
+    <script src="/js/index.js"></script>
   </body>
-  </html>
+</html>

@@ -1,146 +1,93 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Cafe Lean — Setup</title>
-    <style>
-      :root { --bg: #0b1020; --panel: #0f1630; --line: #23305f; --text: #f2f5ff; --muted:#a3b0d4; --primary:#60a5fa; }
-      body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
-      header { padding: 16px; border-bottom: 1px solid var(--line); display:flex; justify-content:space-between; align-items:center; }
-      .container { max-width: 900px; margin: 0 auto; padding: 16px; }
-      .card { background: var(--panel); border:1px solid var(--line); border-radius: 12px; padding: 16px; margin: 16px 0; }
-      .row { display:flex; gap: 12px; align-items:center; flex-wrap: wrap; }
-      .muted { color: var(--muted); font-size: 14px; }
-      input[type="number"]{ width:100px; font-size:16px; padding:8px 10px; border-radius:8px; border:1px solid #33407a; background:#0f1630; color:#fff; }
-      button { font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #3759a3; background:#13204a; color:#fff; cursor:pointer; }
-      a.btn { text-decoration: none; display:inline-block; }
-      .phase { display:grid; grid-template-columns: 1fr auto; gap: 10px; align-items:center; margin-top: 12px; }
-      .phase h3 { margin: 0; }
-      .vote-limit { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; align-items:center; }
-      .vote-limit strong { color: var(--primary); }
-    </style>
+    <title>Set up your meeting · Cafe Lean</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+    <link rel="stylesheet" href="/css/app.css" />
+    <script src="/js/theme.js"></script>
     <script src="/socket.io/socket.io.js"></script>
+    <script src="/vendor/qrcode.js"></script>
     <script src="/ui.js"></script>
+    <script src="/js/common.js"></script>
   </head>
-  <body>
-    <header>
-      <div>Setup — <span id="code"></span></div>
+  <body class="page-setup">
+    <header class="topbar">
+      <a class="brand" href="/"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#coffee"></use></svg><span>Cafe Lean</span></a>
+      <span class="code-chip">Meeting <strong id="code"></strong></span>
+      <div class="topbar-actions"><button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button></div>
     </header>
-    <div class="container">
-      <div class="card">
-        <h2>Phase Timers</h2>
-        <p class="muted">Set how long each phase should last. You can still adjust and pause timers later in the Admin screen.</p>
-        <div class="phase">
-          <div>
-            <h3>Create Topics</h3>
-            <div class="muted">Participants propose topics to discuss.</div>
-          </div>
-          <div class="row">
-            <input id="durCreate" type="number" min="1" max="60" value="3" />
-            <span class="muted">minutes</span>
-          </div>
-        </div>
-        <div class="phase">
-          <div>
-            <h3>Voting</h3>
-            <div class="muted">Participants vote (<span id="votesInfo">3 votes</span> each).</div>
-          </div>
-          <div class="row">
-            <input id="durVote" type="number" min="1" max="60" value="2" />
-            <span class="muted">minutes</span>
-          </div>
-        </div>
-        <div class="vote-limit">
-          <div>
-            <div class="muted">Votes allowed per participant</div>
-            <strong id="voteLimitLabel">3 votes</strong>
-          </div>
-          <div class="row">
-            <input id="voteLimit" type="number" min="1" max="10" value="3" />
-            <span class="muted">votes</span>
-          </div>
-        </div>
-        <div class="phase">
-          <div>
-            <h3>Discuss Topic</h3>
-            <div class="muted">Time to discuss the selected topic.</div>
-          </div>
-          <div class="row">
-            <input id="durDiscuss" type="number" min="1" max="60" value="5" />
-            <span class="muted">minutes</span>
-          </div>
-        </div>
-        <div class="row" style="margin-top:14px;">
-          <button id="saveDur">Save Timers</button>
-          <button id="startCreate" class="btn">Start Creating Topics</button>
-        </div>
+    <main class="container stack">
+      <div>
+        <h1>Your meeting is ready</h1>
+        <p class="muted">Three things before you begin. You can change any of this later.</p>
       </div>
-      <div class="card">
-        <h2>Next Steps</h2>
-        <ol>
-          <li>Share the participant link: <code id="shareLink"></code></li>
-          <li>Open the Board on a shared screen.</li>
-          <li>Use the Admin screen to start the Create phase and manage timers.</li>
+      <div id="viewOnly" class="notice" role="status" hidden>
+        <strong>View only.</strong> This meeting was created on another device, so its settings cannot be changed here.
+        Open this page on the device that created the meeting.
+      </div>
+      <section class="card">
+        <ol class="steps">
+          <li>
+            <h2>Invite people</h2>
+            <p class="muted">Send them this link. In the room, they can also scan the code shown on the board.</p>
+            <div class="row"><a id="shareLink" class="break"></a><button id="copyJoin" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg>Copy link</button></div>
+            <p id="localNote" class="join-note" hidden>This link starts with "localhost", so it only opens on this computer. To invite other people, open Cafe Lean through an address their devices can reach, then create the meeting there.</p>
+          </li>
+          <li>
+            <h2>Put the board on the big screen</h2>
+            <p class="muted">The board shows the timer, the topics and how to join. It is safe to share: it cannot change anything.</p>
+            <a id="boardLink" class="btn btn-sm" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#screen"></use></svg>Open the board in a new tab</a>
+          </li>
+          <li>
+            <h2>Running it from your phone? <span class="muted small">(optional)</span></h2>
+            <p class="muted">This device runs the meeting. To run it from another one, scan your private code or copy the facilitator link.</p>
+            <p class="notice small"><strong>Private.</strong> Anyone who scans this code or opens that link can run the meeting, and it cannot be taken back. Do not show it while this screen is shared, projected or recorded. It hides itself after 30 seconds. For people joining, use the code on the board.</p>
+            <div class="row">
+              <button id="showAdminQr" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#qr"></use></svg><span id="showAdminQrText">Show my private facilitator code</span></button>
+              <button id="copyAdminLink" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#key"></use></svg>Copy facilitator link</button>
+            </div>
+            <div id="adminQr" class="qr qr-md" hidden></div>
+          </li>
         </ol>
-      </div>
-    </div>
-
-    <script>
-      const meetingId = location.pathname.split('/').pop().toUpperCase();
-      const adminToken = localStorage.getItem(`adminToken:${meetingId}`) || '';
-      document.getElementById('code').textContent = meetingId;
-      document.getElementById('shareLink').textContent = `${location.origin}/join/${meetingId}`;
-
-      const socket = io();
-      socket.emit('join', { meetingId, role: 'admin', adminToken });
-
-      const durCreate = document.getElementById('durCreate');
-      const durVote = document.getElementById('durVote');
-      const durDiscuss = document.getElementById('durDiscuss');
-      const voteLimitInput = document.getElementById('voteLimit');
-      const voteLimitLabel = document.getElementById('voteLimitLabel');
-      const votesInfo = document.getElementById('votesInfo');
-
-      function renderVoteLimit(limit){
-        const n = Number(limit) || 3;
-        if (voteLimitInput) voteLimitInput.value = n;
-        const label = n === 1 ? '1 vote' : `${n} votes`;
-        if (voteLimitLabel) voteLimitLabel.textContent = label;
-        if (votesInfo) votesInfo.textContent = label;
-      }
-
-      if (voteLimitInput) {
-        renderVoteLimit(voteLimitInput.value);
-        voteLimitInput.addEventListener('change', () => {
-          renderVoteLimit(voteLimitInput.value);
-        });
-      }
-
-      document.getElementById('saveDur').onclick = () => {
-        socket.emit('set_durations', { meetingId, adminToken, create: durCreate.value, voting: durVote.value, discuss: durDiscuss.value });
-        if (voteLimitInput && voteLimitInput.value) {
-          socket.emit('set_vote_limit', { meetingId, adminToken, maxVotes: voteLimitInput.value });
-        }
-        toast('Saved settings', 'success');
-      };
-      document.getElementById('startCreate').onclick = () => {
-        socket.emit('start_phase', { meetingId, adminToken, phase:'create', minutes: Number(durCreate.value)||undefined });
-        // After starting, go to the Admin board view
-        location.href = `/admin/${meetingId}`;
-      };
-
-      socket.on('state', (state) => {
-        if (state.durations){
-          durCreate.value = state.durations.create;
-          durVote.value = state.durations.voting;
-          durDiscuss.value = state.durations.discuss;
-        }
-        if (state.config && typeof state.config.maxVotesPerParticipant === 'number') {
-          renderVoteLimit(state.config.maxVotesPerParticipant);
-        }
-      });
-
-    </script>
+      </section>
+      <section class="card" aria-labelledby="settingsTitle">
+        <h2 id="settingsTitle">Timers and votes</h2>
+        <p class="muted small">The defaults suit most meetings.</p>
+        <div class="field">
+          <label class="field-text" for="durCreate">Collecting topics<span class="muted">People add what they want to discuss.</span></label>
+          <div class="field-control"><input id="durCreate" type="number" inputmode="numeric" min="1" max="60" value="5" /><span class="muted">min</span></div>
+        </div>
+        <div class="field">
+          <label class="field-text" for="durVote">Voting<span class="muted">Everyone spends their <span id="votesInfo">3 votes</span>.</span></label>
+          <div class="field-control"><input id="durVote" type="number" inputmode="numeric" min="1" max="60" value="3" /><span class="muted">min</span></div>
+        </div>
+        <div class="field">
+          <label class="field-text" for="durDiscuss">Discussing each topic<span class="muted">When time is up, the room can ask for more.</span></label>
+          <div class="field-control"><input id="durDiscuss" type="number" inputmode="numeric" min="1" max="60" value="5" /><span class="muted">min</span></div>
+        </div>
+        <div class="field">
+          <label class="field-text" for="voteLimit">Votes per person<span class="muted">Currently <span id="voteLimitLabel">3 votes</span>.</span></label>
+          <div class="field-control"><input id="voteLimit" type="number" inputmode="numeric" min="1" max="10" value="3" /><span class="muted">votes</span></div>
+        </div>
+        <label class="check">
+          <input id="hideVotes" type="checkbox" />
+          <span>Hide vote totals until voting ends <span class="muted small">(so early votes do not sway later ones)</span></span>
+        </label>
+        <div class="row"><button id="saveDur" class="btn btn-sm" type="button">Save settings</button></div>
+      </section>
+      <section class="card">
+        <h2>Ready?</h2>
+        <p class="muted">Starting begins the first timer straight away. If people are still arriving, open the facilitator screen and start from there.</p>
+        <div class="row">
+          <button id="startCreate" class="btn btn-primary btn-lg" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#play"></use></svg>Start collecting topics</button>
+          <button id="openAdmin" class="btn btn-lg" type="button">Open the facilitator screen without starting</button>
+        </div>
+      </section>
+    </main>
+    <script src="/js/setup.js"></script>
   </body>
-  </html>
+</html>

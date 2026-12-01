@@ -1,12 +1,13 @@
 {
   "name": "cafe-lean",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "NODE_ENV=development node server.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test --test-timeout=20000 \"test/**/*.test.js\"",
+    "test:e2e": "playwright test"
   },
   "repository": {
     "type": "git",
@@ -22,7 +23,20 @@
   "homepage": "https://github.com/partofaplan/cafe-lean#readme",
   "dependencies": {
     "express": "^5.1.0",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
     "nanoid": "^5.1.5",
+    "qrcode-generator": "^2.0.4",
     "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
+    "jsqr": "^1.4.0",
+    "pngjs": "^7.0.0",
+    "socket.io-client": "^4.8.4"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

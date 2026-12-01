@@ -1,99 +1,59 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Lean Coffee Board</title>
-    <style>
-      :root { --bg: #0b1020; --panel: #0f1630; --line: #23305f; --text: #f2f5ff; --muted:#a3b0d4; --accent: #60a5fa; }
-      html, body { height: 100%; }
-      body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
-      .wrap { display: flex; flex-direction: column; height: 100%; }
-      header { padding: 12px 16px; border-bottom: 1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap: 12px; flex-wrap: wrap; }
-      header .title { font-weight: 600; }
-      .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 12px; flex: 1; }
-      .col { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; display:flex; flex-direction:column; }
-      .col h2 { font-size: 18px; margin: 12px; color: var(--muted); }
-      .list { padding: 0 12px 12px; overflow-y:auto; }
-      .card { background: #111a3b; border:1px solid #2b3a79; border-radius:10px; padding:10px 12px; margin: 10px 0; }
-      .votes { color: var(--accent); font-weight: 600; }
-      .footer { padding: 8px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
-      @media (max-width: 900px){ .cols { grid-template-columns: 1fr; } }
-      .progress { position: relative; width: 240px; height: 8px; background: #0f1630; border:1px solid #23305f; border-radius: 999px; overflow: hidden; }
-      .progress .bar { height: 100%; width: 0%; background: linear-gradient(90deg, #2563eb, #60a5fa); transition: width 0.3s ease; }
-    </style>
+    <title>Board · Cafe Lean</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+    <link rel="stylesheet" href="/css/app.css" />
+    <script src="/js/theme.js"></script>
     <script src="/socket.io/socket.io.js"></script>
+    <script src="/vendor/qrcode.js"></script>
     <script src="/ui.js"></script>
+    <script src="/js/common.js"></script>
   </head>
-  <body>
-    <div class="wrap">
-      <header>
-        <div class="title">Lean Coffee — Board <span id="code"></span></div>
-        <div class="muted">Phase: <span id="phaseLabel">—</span> • Time: <span id="phaseTime">—</span> • Read-only display</div>
-        <div class="progress" title="Phase progress"><div id="phaseProgressBar" class="bar"></div></div>
-      </header>
-      <div class="cols">
-        <div class="col"><h2>To Discuss</h2><div id="todo" class="list"></div></div>
-        <div class="col"><h2>Discussing</h2><div id="doing" class="list"></div></div>
-        <div class="col"><h2>Done</h2><div id="done" class="list"></div></div>
+  <body class="page-board">
+    <header class="topbar board-top">
+      <a class="brand" href="/"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#coffee"></use></svg><span>Cafe Lean</span></a>
+      <span class="code-chip">Meeting <strong id="code"></strong></span>
+      <ol id="stepper" class="stepper" aria-label="Meeting steps">
+          <li data-step="create"><span class="step-num">1</span><span class="step-name">Topics</span></li>
+          <li data-step="voting"><span class="step-num">2</span><span class="step-name">Vote</span></li>
+          <li data-step="discuss"><span class="step-num">3</span><span class="step-name">Discuss</span></li>
+        </ol>
+      <div class="board-timer">
+        <div id="phaseLabel" class="timer-label">Connecting…</div>
+        <div id="phaseTime" class="timer-clock" role="timer" aria-label="Time left"></div>
+        <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
       </div>
-      <div class="footer">
-        Participants: <span id="participants">0</span> • Votes cast: <span id="votes">0</span> • Tip: Facilitator drags topics between columns
+      <div class="topbar-actions no-print"><button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button></div>
+    </header>
+    <h1 class="sr-only">Meeting board</h1>
+    <section id="nowDiscussing" class="hero" aria-label="Now discussing" aria-live="polite" hidden>
+      <div class="hero-label">Now discussing</div>
+      <div id="currentTopic" class="hero-title"></div>
+    </section>
+    <div id="continueTally" class="card callout tally" role="status" hidden></div>
+    <section id="joinPanel" class="join-panel" aria-label="How to join">
+      <div id="joinQr" class="qr"></div>
+      <div>
+        <div class="join-lead">Join on your phone or laptop</div>
+        <div class="join-how">Scan the code, or go to</div>
+        <div id="joinUrl" class="join-url"></div>
+        <div class="join-how">Meeting code: <strong id="joinCode"></strong></div>
+        <div id="joinLocal" class="join-note" hidden>This address starts with "localhost", so it only opens on this computer. Open the board through an address other people's devices can reach.</div>
       </div>
-    </div>
-
-    <script>
-      const meetingId = location.pathname.split('/').pop().toUpperCase();
-      document.getElementById('code').textContent = `(${meetingId})`;
-      const socket = io();
-      socket.emit('join', { meetingId, role: 'viewer' });
-
-      function el({ tag='div', text, className }){ const e = document.createElement(tag); if(text) e.textContent=text; if(className) e.className=className; return e; }
-
-      let currentPhase = null; let endsAt = 0; let ticker = null; let paused=false; let remainingMs=0; let durations = { create:5, voting:3, discuss:5 };
-      const progressBar = document.getElementById('phaseProgressBar');
-      function updatePhase(){
-        const labelEl = document.getElementById('phaseLabel'); const timeEl = document.getElementById('phaseTime');
-        let label = '—'; if (currentPhase === 'create') label='Creating'; else if (currentPhase === 'voting') label='Voting'; else if (currentPhase === 'discuss') label='Discussing';
-        if (paused) label += ' (Paused)';
-        labelEl.textContent = label;
-        const rem = Math.max(0, Math.floor(((paused ? remainingMs : (endsAt - Date.now())))/1000));
-        const m = Math.floor(rem/60), s = rem%60; timeEl.textContent = `${m}:${String(s).padStart(2,'0')}`;
-        const totalMin = (durations && durations[currentPhase]) ? Number(durations[currentPhase]) : null;
-        if (totalMin && totalMin > 0){
-          const pct = Math.max(0, Math.min(100, Math.round((1 - (rem / (totalMin*60))) * 100)));
-          progressBar.style.width = `${pct}%`;
-        } else { progressBar.style.width = '0%'; }
-      }
-      function startTicker(){ if (ticker) clearInterval(ticker); ticker = setInterval(updatePhase, 500); }
-
-      socket.on('state', (state) => {
-        if (state.durations) durations = state.durations;
-        currentPhase = state.phase || null; endsAt = state.phaseEndsAt || 0; paused = !!state.phasePaused; remainingMs = state.phaseRemainingMs || 0; updatePhase(); startTicker();
-        const cols = { todo: document.getElementById('todo'), doing: document.getElementById('doing'), done: document.getElementById('done') };
-        for (const k of Object.keys(cols)) cols[k].innerHTML = '';
-        const byCol = { todo: [], doing: [], done: [] };
-        for (const t of state.topics) byCol[t.column||'todo'].push(t);
-        const sort = arr => arr.sort((a,b)=> b.votes - a.votes || a.createdAt - b.createdAt);
-        for (const col of ['todo','doing','done']){
-          if (byCol[col].length === 0){
-            const hint = document.createElement('div');
-            hint.className = 'muted'; hint.style.margin = '12px 0';
-            hint.textContent = col === 'todo' ? 'No topics yet.' : (col === 'doing' ? 'Facilitator will drag a topic here when discussing.' : 'Completed discussions appear here.');
-            cols[col].appendChild(hint);
-          }
-          for (const t of sort(byCol[col])){
-            const c = el({ className: 'card' });
-            const title = el({ tag: 'div', text: t.title });
-            const votes = el({ tag: 'div', className: 'votes' });
-            votes.textContent = `▲ ${t.votes || 0}`;
-            c.appendChild(title); c.appendChild(votes);
-            cols[col].appendChild(c);
-          }
-        }
-        document.getElementById('participants').textContent = state.totals?.participants ?? 0;
-        document.getElementById('votes').textContent = state.totals?.votesCast ?? 0;
-      });
-    </script>
+    </section>
+    <main class="columns">
+      <section class="column" aria-labelledby="colTodo"><h2 id="colTodo">To discuss <span id="countTodo" class="count">0</span></h2><div id="todo" class="list"></div></section>
+      <section class="column" aria-labelledby="colDoing"><h2 id="colDoing">Discussing <span id="countDoing" class="count">0</span></h2><div id="doing" class="list"></div></section>
+      <section class="column" aria-labelledby="colDone"><h2 id="colDone">Done <span id="countDone" class="count">0</span></h2><div id="done" class="list"></div></section>
+    </main>
+    <footer class="footer">
+      <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#users"></use></svg> People here: <strong id="participants">0</strong> · Votes cast: <strong id="votes">0</strong> · <a id="summaryLink">Meeting summary</a>
+    </footer>
+    <script src="/js/board.js"></script>
   </body>
-  </html>
+</html>

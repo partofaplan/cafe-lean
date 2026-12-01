@@ -37,6 +37,8 @@ env:
   DEFAULT_CREATE_MIN: "5"
   DEFAULT_VOTING_MIN: "3"
   DEFAULT_DISCUSS_MIN: "5"
+  # Number of reverse proxies in front of the app (the ingress), so rate limits see real client IPs
+  TRUST_PROXY: "1"
 
 persistence:
   enabled: false

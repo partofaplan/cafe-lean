@@ -6,6 +6,12 @@ metadata:
     {{- include "cafe-lean.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
+  {{- if .Values.persistence.enabled }}
+  # With a persistent volume the old pod must stop (and save its state) before the new one
+  # starts reading it; a rolling update would start the new pod first.
+  strategy:
+    type: Recreate
+  {{- end }}
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ include "cafe-lean.name" . }}
@@ -36,13 +42,13 @@ spec:
           {{- end }}
           readinessProbe:
             httpGet:
-              path: /
+              path: /healthz
               port: http
             initialDelaySeconds: 3
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /
+              path: /healthz
               port: http
             initialDelaySeconds: 10
             periodSeconds: 20

@@ -1,35 +1,38 @@
-# Cafe Lean — Lean Coffee Webapp - Testing
+<img src="public/assets/cafe-lean-banner.svg" alt="Cafe Lean: meetings where the room sets the agenda" width="720" />
 
-A minimal Lean Coffee board with a shared display, admin controls, and participant voting.
+# Cafe Lean
+
+Run a [Lean Coffee](https://leancoffee.org/) in a browser: everyone suggests topics from their phone, votes on what matters, and the group talks through the top ones against a timer. No accounts and nothing to install for participants.
+
+- **Participants** open a link (or scan the code on the board) and follow along: add topics, vote, and say whether to keep going when time runs out.
+- **The facilitator** has one button that always offers the next step, plus pause, add a minute, notes and settings.
+- **The board** goes on a shared screen: how to join, the timer, what is being discussed and what is next.
+- **The summary** at the end lists what was discussed with votes, time spent and notes, ready to paste into a chat or email (or download as Markdown).
 
 ## Screenshots
+
 <table>
   <tr>
     <td width="50%">
-      <img src="demo/Screenshot_2025-09-15_at_7.58.00_PM.png" alt="Participant join view" />
-      <div><sub>Participants enter a meeting and add topics.</sub></div>
+      <img src="demo/board.png" alt="The board on a shared screen during a discussion" />
+      <div><sub>The board: timer, the topic under discussion, what is next, and how to join.</sub></div>
     </td>
     <td width="50%">
-      <img src="demo/Screenshot_2025-09-15_at_7.58.34_PM.png" alt="Admin controls" />
-      <div><sub>Facilitators configure timers and limits before the session starts.</sub></div>
+      <img src="demo/facilitator.png" alt="The facilitator screen with the next-step button" />
+      <div><sub>The facilitator screen: one button for the usual next step, notes on each topic.</sub></div>
     </td>
   </tr>
   <tr>
     <td>
-      <img src="demo/Screenshot_2025-09-15_at_8.20.49_PM.png" alt="Admin board" />
-      <div><sub>Admin board shows live voting tallies and lets you advance phases.</sub></div>
+      <img src="demo/participant-voting.png" alt="A participant voting on a phone" width="300" />
+      <div><sub>Participants vote from their phone; their remaining votes are always in view.</sub></div>
     </td>
     <td>
-      <img src="demo/IMG_4912.PNG" alt="Shared board" />
-      <div><sub>Shared display keeps everyone aligned on the active discussion.</sub></div>
+      <img src="demo/participant-time-up-dark.png" alt="The keep-going question on a phone, dark theme" width="300" />
+      <div><sub>When time is up the room says whether to keep going. Dark theme follows the device.</sub></div>
     </td>
   </tr>
 </table>
-<div align="center">
-
-<sup>Each card shows how participants submit topics, facilitators manage phases, and the board updates in real time.</sup>
-
-</div>
 
 ## Run with Docker
 
@@ -59,7 +62,7 @@ services:
     ports:
       - "3000:3000"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/healthz || exit 1"]
       interval: 30s
       timeout: 3s
       retries: 3
@@ -72,36 +75,94 @@ services:
 - Start: `npm run dev`
 - Open: `http://localhost:3000`
 
+### Tests
+
+- Unit and integration tests (Node's built-in runner): `npm test`
+- Browser end-to-end tests (Playwright): `npx playwright install chromium` once, then `npm run test:e2e`
+
+Both run in GitHub Actions on every pull request (`.github/workflows/ci.yml`). The Docker image is only published from `main`.
+
+### Branching
+
+This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off `develop`; releases are cut from `develop` into `main`, and pushes to `main` build and deploy.
+
 ## Environment
 
 - `PORT`: server port (default `3000`)
 - `MAX_VOTES`: votes per participant (default `3`)
+- `DATA_DIR`: where `state.json` is written (default `./data`)
+- `SESSION_SECRET`: secret used to sign the identity cookie (at least 32 characters). If unset, one is generated and kept in `DATA_DIR/secret.key`
+- `TRUST_PROXY`: number of reverse proxies in front of the app (default `0`, or `1` on Cloud Run). Set it when running behind an ingress or load balancer so limits apply per visitor; Cloud Run behind an external load balancer needs `2`
+- `MIN_PHASE_SECONDS`: shortest timer the server will run (default `60`); only useful for automated tests
+- `MEETING_TTL_HOURS`: meetings untouched for this long are deleted (default `720`, 30 days)
+- `UNUSED_MEETING_TTL_HOURS`: meetings in which nothing ever happened are deleted after this long (default `24`)
+- `MAX_MEETINGS`, `MAX_TOPICS`, `MAX_TOPICS_PER_PARTICIPANT`: caps (defaults `5000`, `200`, `10`). At the meeting cap, the oldest never-used meeting is replaced
+- `MAX_CONNECTIONS`, `MAX_CONNECTIONS_PER_IP`, `MAX_ROOM_CONNECTIONS`: open socket connections in total, per address and per meeting (defaults `5000`, `200`, `500`). Raise the per-address value if more than about 150 people join from one office network
+- `RATE_CREATE`, `RATE_IDENTITIES`, `RATE_LOOKUPS`: meetings created, new browsers admitted, and code lookups per IP per 10 minutes (defaults `20`, `120`, `300`)
 
-Data is in-memory for this MVP; a restart clears meetings. For production, add a backing store (Redis/Postgres) and persist sessions.
+## Design and accessibility
 
-## Meeting Phases and Timers
+- One stylesheet (`public/css/app.css`) defines the design system: warm neutral tokens with a single accent, light by default, dark when the device asks for it, and a switch on every page that remembers the choice.
+- Each step of a meeting keeps one colour everywhere (topics green, voting blue, discussing amber), always paired with text or a number.
+- Pages have no inline scripts or styles, so the Content-Security-Policy allows same-origin resources only.
+- Text contrast meets WCAG AA in both themes. Every screen is checked with axe in the browser test suite, in light and dark (both the device-driven dark theme and the one chosen with the switch); the participant and facilitator screens are also checked at phone size. Dialogs trap and return focus, controls have visible focus and text labels, touch targets are at least 44px on touch screens, and motion is reduced when the device asks. Printing is always dark on white.
+- These are automated checks. The app has not yet been tried with a real screen reader by someone who relies on one.
+- Usability was tested with simulated users (agents driving a real browser as a first-time participant and facilitator). [docs/hallway-test.md](docs/hallway-test.md) is a five-minute script for trying it with real colleagues; [CHANGELOG.md](CHANGELOG.md) lists what changed in 2.0.0 and what is still limited.
 
-- Phases: Create Topics, Voting, Discussing.
-- Admin controls (on `/admin/:MEETING_ID`):
-  - Set timer durations (minutes) for each phase.
-  - Start Create/Voting phases, start discussion for a selected topic, add +1 minute, or end current phase.
-- Participants:
-  - Can submit topics only during Create phase.
-  - Can vote only during Voting phase (3 votes per participant).
-  - See the current phase and countdown.
+## Security model
 
-### Timer Enhancements
-- When a timer reaches zero, admins receive an on-screen prompt with contextual actions:
-  - Create: +1 minute & resume, or advance to Voting.
-  - Voting: +1 minute & resume, or proceed to select a topic for discussion.
-  - Discuss: +1 minute & resume, or complete the topic and pick another.
-- Admin can pause and resume any phase.
+- **Facilitator:** creating a meeting returns an admin token once. Only its SHA-256 hash is stored. A browser proves it holds the token when it connects; after that the connection is the facilitator and the token is not sent again.
+- **Participants:** opening `/join/:MEETING_ID` sets one signed, HttpOnly cookie that identifies the browser. Who that browser is inside a meeting is derived on the server from the cookie, the meeting and its creation time, so one browser has one ballot however many tabs or connections it opens, identities cannot be linked across meetings, and nothing carries over to a later meeting that reuses a code.
+- **What anonymous voting cannot prevent:** someone who clears cookies (or scripts fresh ones) gets a new ballot. The per-address limit on new browsers bounds the rate, and the facilitator screen shows how many different people the votes came from next to how many are connected, so a stuffed tally stands out. Preventing it entirely would need sign-in.
+- **Everyone else** (the board, or a facilitator page without the token) is read-only.
+- All socket messages are validated; malformed input is rejected, never thrown. Events are rate limited per connection and per address, connections are capped per address and per meeting, and state updates to a meeting are merged to a few per second, so load from one source stays bounded. These are application-level limits; a public deployment should still sit behind a platform that limits connections and bandwidth.
+- Responses carry a Content-Security-Policy that only allows same-origin scripts, plus the standard hardening headers.
+
+Meetings are kept in memory and saved to `DATA_DIR/state.json`, so they survive a restart as long as that directory does (see Persistence below). The app is designed to run as a single instance.
+
+## Running a meeting
+
+1. **Start Meeting** on the landing page creates a meeting with its own code and opens the setup page. (You can also choose your own code.)
+2. On setup: adjust timers and votes per person, copy the join link for participants, and open the board on a shared screen.
+3. The facilitator screen (`/admin/:MEETING_ID`) always shows one large button with the usual next step:
+   **Start collecting topics → Start voting → Discuss the top topic → Next topic → End meeting.**
+   Pause, +1 min and Settings sit next to it; manual controls are under **More**.
+4. Topics can be moved by dragging or with the buttons on each card (Discuss, Done, Back to list, Reopen), so the facilitator screen works on a phone.
+
+Rules worth knowing:
+- Participants can add topics only while topics are being collected. The facilitator can add a topic at any time.
+- Participants can vote, and take votes back, only while voting is open (3 votes each by default). Only topics still in To Discuss can be voted on.
+- One topic is discussed at a time. Bringing another into Discussing finishes the previous one; finishing or deleting the current topic stops its timer.
+- When a timer reaches zero the meeting waits: the facilitator adds a minute or moves on. Voting and adding topics are closed while it waits.
+- When a *discussion* timer reaches zero, participants are asked **Keep going / Not sure / Move on**. Each person has one answer and can change it; the facilitator and the board see the tally. Adding a minute or moving on closes the question.
+- **Hide vote totals until voting ends** (in Settings or on the setup page) keeps per-topic totals secret while people vote, so early votes do not sway later ones. The totals are withheld by the server, not just hidden on screen; everyone still sees their own votes and how many votes have been cast overall.
+- Countdowns use the server's clock, and pages reconnect and catch up automatically after losing signal.
+
+### Topics, notes and the summary
+
+- While topics are being collected, participants can reword or delete the topics they added themselves (marked **Yours** on their screen), as long as nobody has voted on, discussed or annotated them yet. Who wrote a topic is kept on the server and never shown to anyone else.
+- The facilitator can reword any topic and add **notes and action items** to it at any time (the Notes button on each card). Notes are visible to everyone in the meeting.
+- Time spent discussing each topic is recorded while its timer runs (pauses and time waiting after the timer ran out are not counted).
+- Who can read what: like the board, the summary is open to anyone who has the meeting's link or code, for as long as the meeting exists (30 days after its last activity by default). There are no accounts. Keep that in mind when writing notes, and prefer the generated codes over short custom ones for meetings whose notes matter.
+- **Meeting summary** (`/summary/:MEETING_ID`, linked from the facilitator's More menu, the board, and the participants' screen once the meeting ends) lists what was discussed, votes, time spent and notes. It updates live, prints cleanly, copies as plain text and downloads as Markdown.
+
+### Getting people in
+
+- The board shows a QR code and the join address, large until voting starts and as a strip afterwards for latecomers.
+- The facilitator screen has **Copy join link** and **Show join code** (a full-size QR to hold up or share on a call).
+- On the landing page people can type the meeting code; it is checked before they are sent anywhere, and lower case, spaces and dashes are accepted.
+- A link to a meeting that does not exist lands on the landing page with an explanation and the code filled in for correction.
+
+### Running the meeting from another device
+
+The device that creates a meeting is signed in as its facilitator. To continue on another device (for example your phone), choose **Continue on another device** under More on the facilitator screen (or the third step on the setup page): scan the private code it shows, or copy the private link and open it there. QR codes are drawn in the browser, so the key is never sent to the server. The link carries the meeting's key after the `#`, which browsers never send to the server; the page takes the key and removes it from the address bar. Anyone with the link can run the meeting, so treat it like a password: send it only to yourself or a co-facilitator, and note that the browser that opens it may keep the link in its history. The key cannot be changed once a meeting exists. A device without the key sees the facilitator screen as view only, and a wrong or outdated link never replaces a key the device already holds.
+
+Keyboard shortcuts on the facilitator screen: `N` next step, `P` pause/resume, `+` add a minute.
 
 ### Persistence
-- Meetings and timers persist to `data/state.json` on the server.
+- Meetings and timers persist to `data/state.json` on the server (written atomically, and flushed on shutdown).
+- Timers that were running when the server stopped resume, or show as expired, after a restart.
 - In Docker/Kubernetes, mount `/app/data` to keep state across restarts.
-
-## Helm (Kubernetes)
 
 ## Helm (Kubernetes)
 

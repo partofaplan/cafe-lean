@@ -15,6 +15,7 @@ RUN npm ci --omit=dev
 
 # Copy app sources
 COPY public ./public
+COPY src ./src
 COPY server.js ./server.js
 
 # Ensure non-root user can write to data dir
@@ -25,8 +26,8 @@ USER node
 
 EXPOSE 3000
 
-# Basic container healthcheck (expects 200 on /)
+# Basic container healthcheck
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-  CMD curl -fsS http://localhost:3000/ || exit 1
+  CMD curl -fsS http://localhost:3000/healthz || exit 1
 
 CMD ["node", "server.js"]

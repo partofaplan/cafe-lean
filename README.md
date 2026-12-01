@@ -1,35 +1,38 @@
-# Cafe Lean — Lean Coffee Webapp
+<img src="public/assets/cafe-lean-banner.svg" alt="Cafe Lean: meetings where the room sets the agenda" width="720" />
 
-A minimal Lean Coffee board with a shared display, admin controls, and participant voting.
+# Cafe Lean
+
+Run a [Lean Coffee](https://leancoffee.org/) in a browser: everyone suggests topics from their phone, votes on what matters, and the group talks through the top ones against a timer. No accounts and nothing to install for participants.
+
+- **Participants** open a link (or scan the code on the board) and follow along: add topics, vote, and say whether to keep going when time runs out.
+- **The facilitator** has one button that always offers the next step, plus pause, add a minute, notes and settings.
+- **The board** goes on a shared screen: how to join, the timer, what is being discussed and what is next.
+- **The summary** at the end lists what was discussed with votes, time spent and notes, ready to paste as Markdown.
 
 ## Screenshots
+
 <table>
   <tr>
     <td width="50%">
-      <img src="demo/Screenshot_2025-09-15_at_7.58.00_PM.png" alt="Participant join view" />
-      <div><sub>Participants enter a meeting and add topics.</sub></div>
+      <img src="demo/board.png" alt="The board on a shared screen during a discussion" />
+      <div><sub>The board: timer, the topic under discussion, what is next, and how to join.</sub></div>
     </td>
     <td width="50%">
-      <img src="demo/Screenshot_2025-09-15_at_7.58.34_PM.png" alt="Admin controls" />
-      <div><sub>Facilitators configure timers and limits before the session starts.</sub></div>
+      <img src="demo/facilitator.png" alt="The facilitator screen with the next-step button" />
+      <div><sub>The facilitator screen: one button for the usual next step, notes on each topic.</sub></div>
     </td>
   </tr>
   <tr>
     <td>
-      <img src="demo/Screenshot_2025-09-15_at_8.20.49_PM.png" alt="Admin board" />
-      <div><sub>Admin board shows live voting tallies and lets you advance phases.</sub></div>
+      <img src="demo/participant-voting.png" alt="A participant voting on a phone" width="300" />
+      <div><sub>Participants vote from their phone; their remaining votes are always in view.</sub></div>
     </td>
     <td>
-      <img src="demo/IMG_4912.PNG" alt="Shared board" />
-      <div><sub>Shared display keeps everyone aligned on the active discussion.</sub></div>
+      <img src="demo/participant-time-up-dark.png" alt="The keep-going question on a phone, dark theme" width="300" />
+      <div><sub>When time is up the room says whether to keep going. Dark theme follows the device.</sub></div>
     </td>
   </tr>
 </table>
-<div align="center">
-
-<sup>Each card shows how participants submit topics, facilitators manage phases, and the board updates in real time.</sup>
-
-</div>
 
 ## Run with Docker
 
@@ -96,6 +99,13 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 - `MAX_MEETINGS`, `MAX_TOPICS`, `MAX_TOPICS_PER_PARTICIPANT`: caps (defaults `5000`, `200`, `10`). At the meeting cap, the oldest never-used meeting is replaced
 - `MAX_CONNECTIONS`, `MAX_CONNECTIONS_PER_IP`, `MAX_ROOM_CONNECTIONS`: open socket connections in total, per address and per meeting (defaults `5000`, `200`, `500`). Raise the per-address value if more than about 150 people join from one office network
 - `RATE_CREATE`, `RATE_IDENTITIES`, `RATE_LOOKUPS`: meetings created, new browsers admitted, and code lookups per IP per 10 minutes (defaults `20`, `120`, `300`)
+
+## Design and accessibility
+
+- One stylesheet (`public/css/app.css`) defines the design system: warm neutral tokens with a single accent, light by default, dark when the device asks for it, and a switch on every page that remembers the choice.
+- Each step of a meeting keeps one colour everywhere (topics green, voting blue, discussing amber), always paired with text or a number.
+- Pages have no inline scripts or styles, so the Content-Security-Policy allows same-origin resources only.
+- Text contrast meets WCAG AA in both themes; every screen is checked with axe in the browser test suite, on desktop and phone sizes. Dialogs trap and return focus, controls have visible focus and text labels, and motion is reduced when the device asks.
 
 ## Security model
 

@@ -3,100 +3,77 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Join Lean Coffee</title>
-    <style>
-      :root { --bg: #0b1020; --panel: #0f1630; --line: #23305f; --text: #f2f5ff; --muted:#a3b0d4; --accent: #60a5fa; }
-      body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
-      header { padding: 12px 16px; border-bottom: 1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap: 12px; }
-      .container { max-width: 800px; margin: 0 auto; padding: 16px; }
-      .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 16px 0; }
-      .row { display:flex; gap: 8px; align-items:center; }
-      input[type="text"] { width: 100%; font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #33407a; background: #0f1630; color: #fff; }
-      button { font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #3759a3; background:#13204a; color:#fff; cursor:pointer; }
-      .list .item { display:flex; justify-content:space-between; align-items:flex-start; gap: 12px; background: #111a3b; border:1px solid #2b3a79; border-radius:10px; padding:10px 12px; margin: 10px 0; }
-      .list .item.has-your-vote { border-color:#60a5fa; box-shadow:0 0 0 1px #60a5fa33; }
-      /* Status highlighting for topic columns */
-      .list .item.status-todo { border-left: 4px solid #60a5fa; }
-      .list .item.status-doing { border-left: 4px solid #f59e0b; background: #1f1a0e; }
-      .list .item.status-done { border-left: 4px solid #10b981; opacity: 0.95; }
-      .status-pill { display:inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid #33407a; color: #a3b0d4; }
-      .status-pill.todo { border-color:#2563eb; color:#93c5fd; }
-      .status-pill.doing { border-color:#92400e; color:#fbbf24; }
-      .status-pill.done { border-color:#065f46; color:#6ee7b7; }
-      .votes { color: var(--accent); font-weight: 600; }
-      .vote-info { display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
-      .vote-controls { display:flex; flex-direction:column; align-items:center; gap:4px; }
-      .vote-arrow { font-size:18px; line-height:1; padding:4px 8px; border-radius:8px; border:1px solid #3759a3; background:#13204a; color:#93c5fd; cursor:pointer; transition:background 0.2s ease, border-color 0.2s ease; }
-      .vote-arrow.up.selected { background:#1d4ed8; border-color:#1d4ed8; color:#fff; box-shadow:0 0 0 1px #93c5fd44; }
-      .vote-arrow:disabled { opacity:0.4; cursor:not-allowed; }
-      .vote-arrow:not(:disabled):hover { background:#1d2c5c; }
-      .vote-arrow.up.selected:not(:disabled):hover { background:#1e40af; }
-      .vote-total { font-weight:600; color:var(--accent); min-width:24px; text-align:right; }
-      .your-votes { font-size:12px; color:#bfdbfe; background:#10224f; border:1px solid #1d4ed8; border-radius:999px; padding:2px 8px; }
-      .muted { color: var(--muted); font-size: 14px; }
-      .hint { margin-top: 8px; }
-      .item-main { flex: 1; }
-      .item-status { margin-top: 4px; }
-      button:disabled { opacity: 0.45; cursor: not-allowed; }
-      .continue { border-color: #92400e; background: #1f1a0e; }
-      .continue h3 { margin: 0 0 10px; overflow-wrap: anywhere; }
-      .choices { display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
-      .choice { padding: 14px 6px; }
-      .choice[aria-pressed="true"] { background:#1d4ed8; border-color:#93c5fd; font-weight: 600; }
-      @media (max-width: 420px){ .choices { grid-template-columns: 1fr; } }
-      .status-pill.yours { border-color:#7c3aed; color:#c4b5fd; margin-left: 6px; }
-      .link-btn { background:none; border:none; color:#93c5fd; text-decoration: underline; min-height: 40px; min-width: 44px; padding: 6px 10px; font-size: 14px; cursor:pointer; }
-      .edit-form { display:flex; gap: 6px; flex-wrap: wrap; }
-      .edit-form input { flex: 1; min-width: 140px; }
-      .item-title, .item-notes { overflow-wrap: anywhere; }
-      .item-notes { margin-top: 6px; color: var(--muted); font-size: 14px; white-space: pre-wrap; }
-      .summary-link { display:block; margin: 0 0 12px; color:#93c5fd; font-weight: 600; }
-      .phase-waiting { background: #111a3b; border: 1px solid #2b3a79; color: #c7d2fe; }
-      .progress { position: relative; width: 240px; height: 8px; background: #0f1630; border:1px solid #23305f; border-radius: 999px; overflow: hidden; }
-      .progress .bar { height: 100%; width: 0%; background: linear-gradient(90deg, #2563eb, #60a5fa); transition: width 0.3s ease; }
-      .phase-banner { margin: 12px 0; padding: 10px 12px; border-radius: 10px; font-weight: 600; }
-      .phase-create { background: #0b3d13; border: 1px solid #14532d; color: #bbf7d0; }
-      .phase-voting { background: #0b2a4d; border: 1px solid #1e3a8a; color: #bfdbfe; }
-      .phase-discuss { background: #4d2a0b; border: 1px solid #92400e; color: #fde68a; }
-    </style>
+    <title>Cafe Lean</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/css/app.css" />
+    <script src="/js/theme.js"></script>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/ui.js"></script>
     <script src="/js/common.js"></script>
   </head>
-  <body>
-    <header>
-      <div>Join — <span id="code"></span></div>
-      <div class="row" style="gap:8px; align-items:center;">
-        <div class="muted">Phase: <span id="phaseLabel">—</span> • Time: <span id="phaseTime">—</span> • Votes remaining: <span id="remaining">0</span></div>
-        <button id="helpBtn" title="Lean Coffee rules" style="font-size:14px; padding:6px 10px;">?</button>
+  <body class="page-join">
+    <header class="topbar">
+      <a class="brand" href="/"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#coffee"></use></svg><span>Cafe Lean</span></a>
+      <span class="code-chip">Meeting <strong id="code"></strong></span>
+      <div class="topbar-actions">
+        <button id="helpBtn" class="btn icon-btn" type="button" aria-label="How this works"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#help"></use></svg></button>
+        <button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button>
       </div>
-      <div class="progress" title="Phase progress" style="margin: 8px 16px 0 16px;"><div id="phaseProgressBar" class="bar"></div></div>
     </header>
-    <div class="container">
-      <div id="phaseBanner" class="phase-banner" role="status" aria-live="polite" style="display:none;">—</div>
-      <a id="summaryLink" class="summary-link" style="display:none;">See the meeting summary</a>
-      <div id="continueCard" class="card continue" style="display:none;">
-        <h3 id="continueTitle">Time is up. Keep discussing this topic?</h3>
-        <div class="choices" role="group" aria-labelledby="continueTitle">
-          <button type="button" class="choice" data-choice="up">👍 Keep going</button>
-          <button type="button" class="choice" data-choice="neutral">🤷 Not sure</button>
-          <button type="button" class="choice" data-choice="down">👎 Move on</button>
+    <div class="statusbar">
+      <div class="statusbar-inner">
+        <div class="statusbar-top">
+          <ol id="stepper" class="stepper" aria-label="Meeting steps">
+          <li data-step="create"><span class="step-num">1</span><span class="step-name">Topics</span></li>
+          <li data-step="voting"><span class="step-num">2</span><span class="step-name">Vote</span></li>
+          <li data-step="discuss"><span class="step-num">3</span><span class="step-name">Discuss</span></li>
+        </ol>
+          <div class="timer-clock" aria-label="Time left"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#clock"></use></svg><span id="phaseTime">—</span></div>
         </div>
-        <div id="continueNote" class="muted">Your answer helps the facilitator decide.</div>
-      </div>
-      <div id="createCard" class="card">
-        <div class="row">
-          <input id="topicInput" type="text" placeholder="Propose a topic" maxlength="200" aria-label="Propose a topic" />
-          <button id="submitBtn">Submit</button>
+        <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
+        <div id="phaseBanner" class="status-text" role="status" aria-live="polite">Connecting…</div>
+        <div id="votesLeft" class="votes-left" hidden>
+          <span id="voteTokens" class="tokens" aria-hidden="true"></span>
+          <span><strong id="remaining">0</strong> <span id="remainingWord">votes</span> left</span>
         </div>
-        <div class="muted" id="submitHelp" style="margin-top:6px;">Max 200 characters. Everyone can see your topic title.</div>
-      </div>
-      <div class="card">
-        <h3>Topics</h3>
-        <div id="list" class="list"></div>
+        <span id="phaseLabel" class="sr-only">—</span>
       </div>
     </div>
+    <main class="container">
+      <a id="summaryLink" class="btn btn-block" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#note"></use></svg>See the meeting summary</a>
+      <section id="continueCard" class="card callout" hidden>
+        <h2 id="continueTitle">Time is up. Keep discussing this topic?</h2>
+        <div class="choices" role="group" aria-labelledby="continueTitle">
+          <button type="button" class="btn choice" data-choice="up"><span class="emoji" aria-hidden="true">👍</span>Keep going</button>
+          <button type="button" class="btn choice" data-choice="neutral"><span class="emoji" aria-hidden="true">🤷</span>Not sure</button>
+          <button type="button" class="btn choice" data-choice="down"><span class="emoji" aria-hidden="true">👎</span>Move on</button>
+        </div>
+        <div id="continueNote" class="muted small">Your answer helps the facilitator decide.</div>
+      </section>
+      <section id="createCard" class="card" hidden>
+        <label for="topicInput">What would you like to talk about?</label>
+        <form id="createForm" class="inline-form" novalidate>
+          <input id="topicInput" type="text" maxlength="200" autocomplete="off" placeholder="Type a topic" />
+          <button id="submitBtn" class="btn btn-primary" type="submit"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus"></use></svg>Add</button>
+        </form>
+        <p class="hint">One topic at a time. Everyone will see it, but not who added it.</p>
+      </section>
+      <h2 class="section-title">Topics <span id="topicCount" class="count">0</span></h2>
+      <div id="list" class="topic-list"></div>
+    </main>
 
+    <div id="helpOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <div class="dialog">
+        <h2 id="helpTitle">How this meeting works</h2>
+        <ol>
+          <li><strong>Topics.</strong> Add anything you want the group to talk about.</li>
+          <li><strong>Vote.</strong> You get <strong id="voteAllowance">3 votes</strong>. Spend them on the topics you care about most; you can put more than one on the same topic.</li>
+          <li><strong>Discuss.</strong> The group takes topics in order of votes, each with a timer. When time is up you will be asked whether to keep going.</li>
+        </ol>
+        <p class="muted">The person running the meeting moves it from one step to the next. This page follows along by itself.</p>
+        <div class="dialog-actions"><button id="hClose" class="btn btn-primary" type="button">Got it</button></div>
+      </div>
+    </div>
     <script src="/js/join.js"></script>
   </body>
-  </html>
+</html>

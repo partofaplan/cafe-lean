@@ -1,67 +1,21 @@
-<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
-  <title id="title">Cafe Lean Banner</title>
-  <desc id="desc">A playful banner with coffee, chat bubbles, and the words Cafe Lean emphasizing fun and togetherness.</desc>
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0b1020"/>
-      <stop offset="100%" stop-color="#16244d"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#60a5fa"/>
-      <stop offset="100%" stop-color="#34d399"/>
-    </linearGradient>
-    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="6" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-  </defs>
-
-  <!-- Background -->
-  <rect width="1200" height="300" rx="24" fill="url(#bg)"/>
-
-  <!-- Abstract confetti circles for fun -->
-  <g opacity="0.25">
-    <circle cx="150" cy="70" r="12" fill="#60a5fa"/>
-    <circle cx="250" cy="220" r="8" fill="#34d399"/>
-    <circle cx="520" cy="60" r="10" fill="#a78bfa"/>
-    <circle cx="980" cy="90" r="9" fill="#f472b6"/>
-    <circle cx="1080" cy="230" r="7" fill="#f59e0b"/>
+  <title id="title">Cafe Lean</title>
+  <desc id="desc">The Cafe Lean coffee cup mark next to the name and the line: meetings where the room sets the agenda.</desc>
+  <rect width="1200" height="300" rx="24" fill="#faf6f0"/>
+  <rect x="1" y="1" width="1198" height="298" rx="23" fill="none" stroke="#dccfbd" stroke-width="2"/>
+  <g transform="translate(96,78)">
+    <rect width="144" height="144" rx="32" fill="#b0481a"/>
+    <g fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M32 66h62v18a31 31 0 0 1-62 0z"/>
+      <path d="M94 70h7a13 13 0 0 1 0 26h-9"/>
+      <path d="M52 28c-6 7 6 12 0 20M74 28c-6 7 6 12 0 20"/>
+    </g>
   </g>
-
-  <!-- Coffee cup icon -->
-  <g transform="translate(80,80)" filter="url(#glow)">
-    <rect x="0" y="50" width="110" height="60" rx="12" fill="#1e2a57" stroke="#2b3a79" stroke-width="3"/>
-    <rect x="100" y="60" width="30" height="30" rx="12" fill="#1e2a57" stroke="#2b3a79" stroke-width="3"/>
-    <rect x="10" y="60" width="90" height="40" rx="8" fill="#8b5e34"/>
-    <!-- Steam -->
-    <path d="M30,40 C35,20 55,20 60,40" stroke="#93c5fd" stroke-width="3" fill="none"/>
-    <path d="M50,28 C55,8 75,8 80,28" stroke="#93c5fd" stroke-width="3" fill="none"/>
-  </g>
-
-  <!-- Chat bubbles for togetherness -->
-  <g transform="translate(260,140)" filter="url(#glow)">
-    <rect x="0" y="0" width="110" height="70" rx="14" fill="#1b2a55" stroke="#2b3a79" stroke-width="2"/>
-    <polygon points="30,70 50,70 40,86" fill="#1b2a55"/>
-    <circle cx="32" cy="35" r="6" fill="#60a5fa"/>
-    <circle cx="55" cy="35" r="6" fill="#34d399"/>
-    <circle cx="78" cy="35" r="6" fill="#fbbf24"/>
-  </g>
-  <g transform="translate(380,100)" opacity="0.9" filter="url(#glow)">
-    <rect x="0" y="0" width="100" height="60" rx="12" fill="#13204a" stroke="#2b3a79" stroke-width="2"/>
-    <polygon points="70,60 85,60 78,74" fill="#13204a"/>
-    <circle cx="28" cy="28" r="5" fill="#93c5fd"/>
-    <circle cx="48" cy="28" r="5" fill="#6ee7b7"/>
-    <circle cx="68" cy="28" r="5" fill="#fcd34d"/>
-  </g>
-
-  <!-- Title -->
-  <g transform="translate(520,185)">
-    <text x="0" y="0" font-family="'Inter', system-ui, sans-serif" font-size="64" font-weight="800" fill="url(#accent)">Cafe Lean</text>
-    <text x="4" y="20" font-family="'Inter', system-ui, sans-serif" font-size="18" fill="#a3b0d4">Lean Coffee, together — simple and fun</text>
+  <text x="290" y="150" font-family="'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif" font-size="84" font-weight="700" fill="#2a1f17">Cafe Lean</text>
+  <text x="294" y="204" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="30" fill="#665647">Meetings where the room sets the agenda</text>
+  <g font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="22" font-weight="700">
+    <g transform="translate(880,96)"><circle r="18" cx="18" cy="18" fill="#2c6e49"/><text x="18" y="26" text-anchor="middle" fill="#fff">1</text><text x="48" y="26" fill="#2a1f17">Topics</text></g>
+    <g transform="translate(880,144)"><circle r="18" cx="18" cy="18" fill="#235c9b"/><text x="18" y="26" text-anchor="middle" fill="#fff">2</text><text x="48" y="26" fill="#2a1f17">Vote</text></g>
+    <g transform="translate(880,192)"><circle r="18" cx="18" cy="18" fill="#8a5a08"/><text x="18" y="26" text-anchor="middle" fill="#fff">3</text><text x="48" y="26" fill="#2a1f17">Discuss</text></g>
   </g>
 </svg>
-

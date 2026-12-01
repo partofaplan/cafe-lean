@@ -156,7 +156,9 @@ test('topics hold still while people vote, and votes are final afterwards', asyn
   // Voting closes: order now follows votes, and the take-back arrow is disabled
   await more(admin, '#endPhase');
   await expect(alice.locator('#list .item .item-main')).toHaveText([/^Third/, /^First/, /^Second/]);
-  await expect(alice.locator('#list .item', { hasText: 'First' }).locator('.vote-arrow.down')).toBeDisabled();
+  // Votes are final: the voting buttons are gone and the total stands alone
+  await expect(alice.locator('#list .item', { hasText: 'First' }).locator('.vote-arrow.down')).toHaveCount(0);
+  await expect(alice.locator('#list .item', { hasText: 'First' }).locator('.vote-arrow.up')).toHaveCount(0);
   await expect(alice.locator('#list .item', { hasText: 'First' }).locator('.vote-total')).toHaveText('1');
 });
 

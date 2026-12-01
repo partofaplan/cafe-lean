@@ -22,7 +22,7 @@ function hideAdminQr(){
   const box = document.getElementById('adminQr');
   clearTimeout(hideQrTimer);
   box.hidden = true; box.textContent = '';
-  document.getElementById('showAdminQr').textContent = 'Show my private facilitator code';
+  document.getElementById('showAdminQrText').textContent = 'Show my private facilitator code';
 }
 document.getElementById('showAdminQr').onclick = () => {
   if (!adminToken) return toast('This device does not hold the facilitator key.', 'error');
@@ -30,7 +30,7 @@ document.getElementById('showAdminQr').onclick = () => {
   if (!box.hidden) return hideAdminQr();
   box.hidden = false;
   CafeLean.showQr(box, adminLink(), 'Private QR code to run this meeting from another device');
-  document.getElementById('showAdminQr').textContent = 'Hide the code';
+  document.getElementById('showAdminQrText').textContent = 'Hide the code';
   hideQrTimer = setTimeout(hideAdminQr, 30000);
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) hideAdminQr(); });
@@ -55,7 +55,7 @@ const socket = CafeLean.connect({
   getToken: () => adminToken,
   onJoined: (res) => {
     isFacilitator = !!res.ok && res.role === 'admin';
-    viewOnly.style.display = isFacilitator ? 'none' : '';
+    viewOnly.hidden = isFacilitator;
     saveBtn.disabled = !isFacilitator;
     startBtn.disabled = !isFacilitator;
     document.getElementById('copyAdminLink').disabled = !isFacilitator;

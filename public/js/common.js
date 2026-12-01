@@ -101,6 +101,11 @@ window.CafeLean = (function(){
     // (The device's own offline/online signals need no handling here: the connection library
     // closes and reopens the socket on them, which arrives as disconnect and connect.)
     socket.on('state', syncClock);
+    // Reactions from the room float up this screen (bigger on the shared board)
+    socket.on('reactions', (counts) => {
+      if (!counts || typeof counts !== 'object') return;
+      for (const [key, n] of Object.entries(counts)) Fun.fly(key, Number(n) || 1, document.body.classList.contains('page-board') ? 2 : 1);
+    });
     socket.on('error_msg', (message) => {
       // The meeting was removed (expired) or never existed: send people somewhere useful.
       if (/not found|expired/i.test(String(message))) location.href = `/?missing=${encodeURIComponent(meetingId)}`;
@@ -376,11 +381,20 @@ window.CafeLean = (function(){
   // Tells the page which step the meeting is at: <body data-phase data-timer> for colours,
   // and the 1-2-3 stepper (steps already passed are ticked, the current one is highlighted).
   const STEPS = ['create', 'voting', 'discuss'];
+  let wasExpired = null; // null until the first state: arriving at an expired timer or an ended meeting is not news
+  let wasEnded = null;
   function showPhase(state, view){
     document.body.dataset.phase = state.ended ? 'ended' : (view.phase || 'idle');
     document.body.dataset.timer = !view.phase ? 'idle' : (view.expired ? 'expired' : (view.paused ? 'paused' : 'running'));
+    // The coffee cup empties as the timer runs down, the mascot follows the mood of the
+    // meeting, the chime rings once when time runs out, and the end gets confetti.
+    document.body.style.setProperty('--timer-left', `${100 - view.percent}%`);
+    Fun.setMood(state.ended ? 'party' : (!view.phase ? 'wait' : (view.expired ? 'alarm' : { create: 'happy', voting: 'think', discuss: 'talk' }[view.phase])));
+    if (wasExpired === false && view.expired && Fun.soundOn()) Fun.chime();
+    wasExpired = !!view.expired;
+    if (wasEnded === false && state.ended) Fun.confetti();
+    wasEnded = !!state.ended;
     const stepper = document.getElementById('stepper');
-    if (!stepper) return;
     let current = STEPS.indexOf(view.phase);
     let reached = current;
     if (current === -1) {
@@ -394,7 +408,7 @@ window.CafeLean = (function(){
       else if (state.lastPhase) reached = STEPS.indexOf(state.lastPhase) + 1;
       else reached = 0;
     }
-    for (const item of stepper.children) {
+    for (const item of (stepper ? stepper.children : [])) {
       const index = STEPS.indexOf(item.dataset.step);
       item.classList.toggle('done', index < reached);
       if (index === current) item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
@@ -406,7 +420,25 @@ window.CafeLean = (function(){
     }
   }
 
+  // Each topic keeps one paper colour wherever it is shown
+  function noteClass(id){
+    let sum = 0;
+    for (const ch of String(id)) sum = (sum + ch.charCodeAt(0)) % 997;
+    return `note-${sum % 5}`;
+  }
+  // Fills `container` with the faces of the people in the room
+  function showPeople(container, state, max){
+    if (!container) return;
+    const key = JSON.stringify([state.people, state.totals && state.totals.participants]);
+    if (container.dataset.key === key) return; // unchanged: do not redraw on every vote
+    container.dataset.key = key;
+    container.textContent = '';
+    const total = (state.totals && state.totals.participants) || 0;
+    if (total > 0) container.appendChild(Fun.faces(state.people, total, max || 8));
+  }
+  const react = (socket, emoji) => request(socket, 'react', { emoji });
+
   function plural(n, word){ return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
-  return { meetingId, joinUrl, localOnly, shortUrl, confirm: confirmDialog, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, isOffline, idleLabel, CONTINUE_LABELS, PHASE_NAMES };
+  return { meetingId, joinUrl, localOnly, shortUrl, confirm: confirmDialog, noteClass, showPeople, react, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, isOffline, idleLabel, CONTINUE_LABELS, PHASE_NAMES };
 })();

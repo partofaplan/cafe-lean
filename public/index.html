@@ -7,8 +7,10 @@
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
     <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+    <link rel="preload" href="/assets/fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/css/app.css" />
     <script src="/js/theme.js"></script>
+    <script src="/js/fun.js"></script>
     <script src="/ui.js"></script>
   </head>
   <body class="page-landing">
@@ -18,13 +20,15 @@
     </header>
     <main class="container container-wide stack">
       <div class="landing-hero">
-        <svg class="icon logo" aria-hidden="true"><use href="/assets/icons.svg#coffee"></use></svg>
-        <h1>Meetings where the room sets the agenda</h1>
-        <p>Cafe Lean runs a Lean Coffee: everyone suggests topics, votes on what matters, and you talk through the top ones against a timer. No sign-up.</p>
+        <span data-mascot="happy" data-mascot-class="mascot-lg"></span>
+        <div>
+          <h1>Meetings people <span class="hl">actually like</span></h1>
+          <p>Everyone tosses in topics, votes for their favourites, and you talk about the winners first, with a timer to keep it moving. Free, and nobody has to sign up.</p>
+        </div>
       </div>
       <div id="notice" class="notice" role="alert" hidden></div>
       <div class="grid-2">
-        <section class="card" aria-labelledby="joinTitle">
+        <section class="card tint-mint" aria-labelledby="joinTitle">
           <h2 id="joinTitle">Join a meeting</h2>
           <p class="muted">Enter the code you were given. It is also the last part of the link.</p>
           <form id="joinForm" novalidate>
@@ -36,7 +40,7 @@
             <div id="joinError" class="error-text" role="alert"></div>
           </form>
         </section>
-        <section class="card" aria-labelledby="startTitle">
+        <section class="card tint-sun" aria-labelledby="startTitle">
           <h2 id="startTitle">Start a meeting</h2>
           <p class="muted">You get a link to share and a board for the big screen. It takes a few seconds.</p>
           <button id="startBtn" class="btn btn-primary btn-lg" type="button">Start a new meeting</button>
@@ -56,9 +60,9 @@
       <section aria-labelledby="howTitle">
         <h2 id="howTitle" class="section-title">How it works</h2>
         <ol class="how">
-          <li><span class="step-num">1</span><h3>Collect topics</h3><p class="muted small">Everyone adds what they want to talk about, from their phone or laptop.</p></li>
-          <li><span class="step-num">2</span><h3>Vote</h3><p class="muted small">Each person gets a few votes to spend on the topics they care about most.</p></li>
-          <li><span class="step-num">3</span><h3>Discuss</h3><p class="muted small">Take topics in order of votes. When the timer runs out, the room decides whether to keep going.</p></li>
+          <li><span class="emoji" aria-hidden="true">💡</span><h3>1. Toss in topics</h3><p class="small">Everyone adds what they want to talk about, from their phone or laptop.</p></li>
+          <li><span class="emoji" aria-hidden="true">🫘</span><h3>2. Vote with beans</h3><p class="small">Each person gets a few votes to drop on the topics they care about most.</p></li>
+          <li><span class="emoji" aria-hidden="true">💬</span><h3>3. Talk, winners first</h3><p class="small">Take topics in order of votes. When the cup runs dry, the room decides whether to keep going.</p></li>
         </ol>
       </section>
     </main>

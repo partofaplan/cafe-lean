@@ -11,8 +11,11 @@ document.getElementById('joinLocal').hidden = !CafeLean.localOnly;
 document.getElementById('summaryLink').href = `/summary/${meetingId}`;
 
 const { el } = CafeLean;
+Fun.soundToggle(document.getElementById('soundToggle'));
 
 let state = null;
+let lastPhaseShown = null;
+let lastTopicShown = null;
 const progressBar = document.getElementById('phaseProgressBar');
 function updatePhase(){
   const view = timerView(state);
@@ -50,7 +53,7 @@ socket.on('state', (next) => {
     document.getElementById(`count${col[0].toUpperCase()}${col.slice(1)}`).textContent = byCol[col].length;
     if (byCol[col].length === 0) cols[col].appendChild(el('div', 'empty', emptyHint(col)));
     for (const t of sortTopics(byCol[col])){
-      const c = el('div', `card topic status-${col}${state.currentTopicId === t.id && col === 'doing' ? ' current' : ''}`);
+      const c = el('div', `card topic ${CafeLean.noteClass(t.id)} status-${col}${state.currentTopicId === t.id && col === 'doing' ? ' current' : ''}`);
       // Title and its numbers share one line, so more topics fit on a screen nobody can scroll
       const head = el('div', 'topic-head');
       head.appendChild(el('div', 'title topic-title', t.title));
@@ -75,9 +78,20 @@ socket.on('state', (next) => {
   const current = state.phase === 'discuss' ? state.topics.find((t) => t.id === state.currentTopicId) : null;
   document.getElementById('nowDiscussing').hidden = !current;
   if (current) document.getElementById('currentTopic').textContent = current.title;
+  // The room's first pick gets a moment: the vote is over and this is what won
+  if (current && lastPhaseShown === 'voting') Fun.confetti(60);
+  if (current && current.id !== lastTopicShown) {
+    const hero = document.getElementById('nowDiscussing');
+    hero.classList.remove('reveal');
+    void hero.offsetWidth; // restart the animation for each new topic
+    hero.classList.add('reveal');
+  }
+  lastTopicShown = current ? current.id : null;
+  lastPhaseShown = state.phase;
   const tally = document.getElementById('continueTally');
   tally.hidden = !state.continueVote;
   if (state.continueVote) tally.textContent = `Time is up. The room says: ${CafeLean.tallyText(state.continueVote)}`;
   document.getElementById('participants').textContent = state.totals?.participants ?? 0;
+  CafeLean.showPeople(document.getElementById('people'), state, 14);
   document.getElementById('votes').textContent = state.totals?.votesCast ?? 0;
 });

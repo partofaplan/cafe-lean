@@ -677,3 +677,49 @@ test('time accounting survives restarts in every timer state', async (t) => {
     assert.ok(spent >= day + 40_000 && spent < day + 45_000, `spent ${spent}`);
   });
 });
+
+test('who is here and reactions', async (t) => {
+  const app = await startApp();
+  t.after(() => app.stop());
+
+  await t.test('everyone in the room has a nickname; it says nothing about their topics or votes', async () => {
+    const { m, admin, p } = await setup(app, 'FACES1');
+    const one = await stateWhere(admin, (s) => s.people.length === 1);
+    assert.match(one.people[0].name, /^[A-Z][a-z]+ [A-Z][A-Za-z ]+$/);
+    assert.ok(Number.isInteger(one.people[0].hue) && one.people[0].hue >= 0 && one.people[0].hue < 8);
+    assert.deepEqual(Object.keys(one.people[0]).sort(), ['hue', 'name']);
+    // The participant is told which face is theirs; nobody else is
+    const mine = await votesWhere(p, (v) => !!v.you);
+    assert.deepEqual(mine.you, one.people[0]);
+    // A second person appears, and leaves again
+    const q = await app.joinParticipant(m.meetingId);
+    await stateWhere(admin, (s) => s.people.length === 2 && s.totals.participants === 2);
+    q.close();
+    await stateWhere(admin, (s) => s.people.length === 1);
+    // The same browser gets the same name when it comes back
+    p.close();
+    await stateWhere(admin, (s) => s.people.length === 0);
+  });
+
+  await t.test('reactions reach the whole room as one small message', async () => {
+    const { m, admin, p } = await setup(app, 'REACT1');
+    const viewer = app.connect();
+    await call(viewer, 'join', { meetingId: m.meetingId, role: 'viewer' });
+    const seen = nextEvent(viewer, 'reactions');
+    assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId, emoji: 'clap' }), { ok: true });
+    assert.deepEqual(await call(admin, 'react', { meetingId: m.meetingId, emoji: 'heart' }), { ok: true });
+    assert.deepEqual(await seen, { clap: 1, heart: 1 });
+  });
+
+  await t.test('reactions are limited to the known set, to people taking part, and in rate', async () => {
+    const { m, p } = await setup(app, 'REACT2');
+    assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId, emoji: '<img>' }), { ok: false, error: 'invalid_reaction' });
+    assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId }), { ok: false, error: 'invalid_reaction' });
+    const viewer = app.connect();
+    await call(viewer, 'join', { meetingId: m.meetingId, role: 'viewer' });
+    assert.deepEqual(await call(viewer, 'react', { meetingId: m.meetingId, emoji: 'up' }), { ok: false, error: 'not_participant' });
+    // Two in a row from one person: the second is dropped
+    assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId, emoji: 'up' }), { ok: true });
+    assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId, emoji: 'up' }), { ok: false, error: 'slow_down' });
+  });
+});

@@ -35,6 +35,9 @@ let myTopics = new Set(); // ids of topics I added
 let editingId = null; // my topic being reworded, if any
 let editDraft = null; // what has been typed so far, kept across redraws
 let continueChoice = null; // my answer to "keep going?" when a discussion's time is up
+let me = null; // my nickname and colour in this meeting
+let seenTopics = null; // ids already drawn, so only new arrivals pop in
+let bumped = null; // the topic whose bean count just changed
 
 // ----- Adding a topic -----
 let submitting = false;
@@ -98,7 +101,8 @@ function bannerText(view){
   const subject = current ? `Discussing: ${current.title}` : 'Discussing';
   // The question itself is in a card just below; say so here, where screen readers listen
   if (!view.expired) return subject;
-  return continueChoice ? `${subject}. Time is up. Thanks, your answer is in.` : `${subject}. Time is up: keep going or move on? Answer below.`;
+  // (the topic is named in the question itself, so the bubble stays short enough to read whole)
+  return continueChoice ? 'Time is up. Thanks, your answer is in!' : 'Time is up: keep going or move on? Answer below.';
 }
 
 function updatePhaseUI(){
@@ -114,6 +118,8 @@ function updatePhaseUI(){
   const text = bannerText(view);
   if (phaseBanner.textContent !== text) phaseBanner.textContent = text; // only changes are announced
   $('summaryLink').hidden = !state.ended;
+  // Reactions are for the conversation: offered while a topic is being discussed
+  $('reactBar').hidden = !(view.phase === 'discuss' && !view.expired && canTakePart && !state.ended);
   return view;
 }
 let lastExpired = false;
@@ -162,7 +168,8 @@ function render(){
   for (const t of items){
     const col = t.column || 'todo';
     const yourCount = voted.get(t.id) || 0;
-    const div = el('div', `item topic status-${col}${yourCount > 0 ? ' has-your-vote' : ''}`);
+    const fresh = seenTopics && !seenTopics.has(t.id);
+    const div = el('div', `item topic ${CafeLean.noteClass(t.id)} status-${col}${yourCount > 0 ? ' has-your-vote' : ''}${fresh ? ' is-new' : ''}`);
     const left = el('div', 'item-main topic-main'); div.appendChild(left);
     const mine = myTopics.has(t.id);
     const canChange = mine && state.phase === 'create' && !view.expired && canTakePart && online;
@@ -217,13 +224,13 @@ function render(){
         },
       }));
       // The number is what this person gave the topic; screen readers get the words with it
-      box.appendChild(el('span', 'your-votes', String(yourCount)));
+      box.appendChild(el('span', `your-votes${yourCount === 0 ? ' none' : ''}${bumped === t.id ? ' bump' : ''}`, String(yourCount)));
       box.appendChild(el('span', 'sr-only', yourCount === 1 ? ' vote from you' : ' votes from you'));
       box.appendChild(voteButton('up', t, {
         enabled: canAdd, selected: yourCount > 0, label: 'Add a vote to',
         title: canAdd ? 'Add a vote to this topic' : (!voting ? 'Voting is not open' : (col !== 'todo' ? 'This topic is no longer open for votes' : 'You have used all your votes. Take one back from another topic first.')),
         onPress: async () => {
-          adjustLocalVotes(t.id, 1); render();
+          adjustLocalVotes(t.id, 1); bumped = t.id; render(); bumped = null;
           const res = await CafeLean.send(socket, 'vote', { topicId: t.id });
           if (!res.ok) { adjustLocalVotes(t.id, -1); render(); }
         },
@@ -233,6 +240,8 @@ function render(){
     if (foot.textContent || foot.querySelector('button')) div.appendChild(foot);
     list.appendChild(div);
   }
+  seenTopics = new Set(state.topics.map((t) => t.id));
+  renderPeople();
   refreshRemaining(view);
   renderContinue();
   // Re-drawing the list must not throw keyboard users back to the top of the page
@@ -242,6 +251,37 @@ function render(){
     const fallback = again && again.disabled ? again.parentElement.querySelector('.vote-arrow:not(:disabled)') : null;
     if (again && !again.disabled) again.focus(); else if (fallback) fallback.focus();
   }
+}
+
+// Who is here, and which face is mine
+function renderPeople(){
+  const total = (state.totals && state.totals.participants) || 0;
+  $('peopleStrip').hidden = !me && total === 0;
+  const chip = $('youChip');
+  const key = me ? `${me.name}:${me.hue}` : '';
+  if (chip.dataset.key !== key) {
+    chip.dataset.key = key;
+    chip.textContent = '';
+    if (me) {
+      chip.appendChild(Fun.face(me));
+      const text = el('span', null, 'You are ');
+      text.appendChild(el('strong', null, me.name));
+      chip.appendChild(text);
+    }
+  }
+  const others = $('people');
+  const peopleKey = `${total}:${JSON.stringify(state.people)}`;
+  if (others.dataset.key !== peopleKey) {
+    others.dataset.key = peopleKey;
+    others.textContent = '';
+    if (total > 0) {
+      others.appendChild(Fun.faces(state.people, total, 5));
+      others.appendChild(el('span', 'muted', total === 1 ? 'just you so far' : `${total} here`));
+    }
+  }
+}
+for (const button of document.querySelectorAll('#reactBar .react')) {
+  button.onclick = () => { CafeLean.react(socket, button.dataset.react); };
 }
 
 // Inline form for rewording one of my own topics
@@ -303,8 +343,9 @@ for (const button of continueCard.querySelectorAll('.choice')) {
 }
 
 socket.on('state', (next) => { state = next; if (!state.continueVote) continueChoice = null; render(); });
-socket.on('your_votes', ({ topicCounts, max, continueChoice: choice, myTopicIds }) => {
+socket.on('your_votes', ({ topicCounts, max, continueChoice: choice, myTopicIds, you }) => {
   continueChoice = choice || null;
+  if (you && typeof you.name === 'string') me = you;
   myTopics = new Set(Array.isArray(myTopicIds) ? myTopicIds : []);
   voted = new Map();
   if (topicCounts && typeof topicCounts === 'object') {

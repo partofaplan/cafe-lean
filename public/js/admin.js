@@ -69,6 +69,7 @@ $('saveToken').onclick = () => {
 tokenInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveToken').click(); });
 
 const send = (event, payload) => CafeLean.send(socket, event, payload);
+Fun.soundToggle($('soundToggle'));
 
 // ----- Links -----
 const joinUrl = `${location.origin}/join/${meetingId}`;
@@ -314,6 +315,7 @@ function render(){
   $('endPhase').disabled = !timerActive;
   $('voteLimit').textContent = voteLimit;
   $('participants').textContent = (state.totals && state.totals.participants) || 0;
+  CafeLean.showPeople($('people'), state, 6);
   $('voters').textContent = (state.totals && state.totals.voters) || 0;
   const allowance = $('adminVoteAllowance');
   if (allowance) allowance.textContent = plural(voteLimit, 'vote');
@@ -328,7 +330,7 @@ function render(){
     if (topics.length === 0) list.appendChild(el('div', 'empty', emptyHint(col)));
     for (const t of topics){
       const isCurrent = state.currentTopicId === t.id && col === 'doing';
-      const c = el('div', `card topic status-${col}${isCurrent ? ' current' : ''}`);
+      const c = el('div', `card topic ${CafeLean.noteClass(t.id)} status-${col}${isCurrent ? ' current' : ''}`);
       c.setAttribute('draggable', isFacilitator ? 'true' : 'false');
       c.addEventListener('dragstart', (e) => { if(e.dataTransfer){ e.dataTransfer.setData('text/plain', t.id); } });
       c.appendChild(el('div', 'title topic-title', t.title));

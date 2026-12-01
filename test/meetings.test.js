@@ -204,3 +204,132 @@ test('adding a minute to state saved without a total starts from the configured 
   rules.addMinute(m);
   assert.equal(m.phaseTotalMs, 6 * 60_000);
 });
+
+// ---- Facilitator flow ----
+
+function meetingWithTopics(votes) {
+  const m = meeting('create');
+  const ids = votes.map((count, i) => {
+    const id = add(m, `p${i}`, `Topic ${i}`).topicId;
+    m.topics.find((t) => t.id === id).votes = count;
+    m.topics.find((t) => t.id === id).createdAt = 1000 + i;
+    return id;
+  });
+  return { m, ids };
+}
+
+test('nextTopic walks through topics by votes, then by age, and stops at the end', () => {
+  const { m, ids } = meetingWithTopics([1, 3, 3, 0]);
+  m.phase = 'voting';
+  assert.deepEqual(rules.nextTopic(m), { ok: true, topicId: ids[1] });
+  assert.equal(m.phase, 'discuss');
+  assert.equal(m.currentTopicId, ids[1]);
+  assert.equal(m.phaseTotalMs, 5 * 60_000);
+  assert.deepEqual(m.topics.map((t) => t.column), ['todo', 'doing', 'todo', 'todo']);
+
+  assert.deepEqual(rules.nextTopic(m), { ok: true, topicId: ids[2] });
+  assert.deepEqual(m.topics.map((t) => t.column), ['todo', 'done', 'doing', 'todo']);
+  rules.nextTopic(m); rules.nextTopic(m);
+  assert.deepEqual(m.topics.map((t) => t.column), ['done', 'done', 'done', 'doing']);
+
+  assert.deepEqual(rules.nextTopic(m), { ok: true, topicId: null });
+  assert.deepEqual(m.topics.map((t) => t.column), ['done', 'done', 'done', 'done']);
+  assert.equal(m.phase, null);
+  assert.equal(m.currentTopicId, null);
+});
+
+test('only one topic is discussed at a time', () => {
+  const { m, ids } = meetingWithTopics([2, 1, 0]);
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });
+  // Dragging another topic in finishes the first and stops its timer
+  rules.moveTopic(m, ids[1], 'doing');
+  assert.deepEqual(m.topics.map((t) => t.column), ['done', 'doing', 'todo']);
+  assert.equal(m.currentTopicId, ids[1]);
+  assert.equal(m.phase, null);
+  // Starting a timer directly on a third does the same
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[2] });
+  assert.deepEqual(m.topics.map((t) => t.column), ['done', 'done', 'doing']);
+  // Re-dropping the current topic where it already is changes nothing
+  rules.moveTopic(m, ids[2], 'doing');
+  assert.equal(m.phase, 'discuss');
+});
+
+test('the facilitator can add a topic at any time; participants only while collecting', () => {
+  for (const phase of [null, 'create', 'voting', 'discuss']) {
+    const m = meeting(phase);
+    const res = rules.addTopic(m, null, 'From the facilitator', { limits, makeId, byFacilitator: true });
+    assert.equal(res.ok, true, String(phase));
+    assert.equal(m.topics[0].authorId, rules.FACILITATOR);
+  }
+  // The per-participant cap does not apply, the meeting cap does
+  const m = meeting('voting');
+  for (let i = 0; i < 5; i += 1) assert.equal(rules.addTopic(m, null, `t${i}`, { limits, makeId, byFacilitator: true }).ok, true);
+  assert.deepEqual(rules.addTopic(m, null, 'one more', { limits, makeId, byFacilitator: true }), { ok: false, error: 'meeting_full' });
+});
+
+test('ending the meeting finishes the current topic and is undone by starting again', () => {
+  const { m, ids } = meetingWithTopics([1, 0]);
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });
+  rules.endMeeting(m);
+  assert.equal(m.phase, null);
+  assert.deepEqual(m.topics.map((t) => t.column), ['done', 'todo']);
+  assert.equal(rules.meetingStateForClient(m).ended, true);
+  rules.startPhase(m, { phase: 'create' });
+  assert.equal(rules.meetingStateForClient(m).ended, false);
+});
+
+// ---- Review fixes: stale and empty next-topic requests, reopening, last phase ----
+
+test('nextTopic ignores a request that was made against an older state', () => {
+  const { m, ids } = meetingWithTopics([3, 2, 1]);
+  rules.startPhase(m, { phase: 'voting' });
+  assert.deepEqual(rules.nextTopic(m, { from: null }), { ok: true, topicId: ids[0] });
+  // A second device pressed at the same moment, still believing nothing was being discussed
+  assert.deepEqual(rules.nextTopic(m, { from: null }), { ok: false, error: 'stale' });
+  assert.equal(m.currentTopicId, ids[0]);
+  assert.deepEqual(m.topics.map((t) => t.column), ['doing', 'todo', 'todo']);
+  assert.deepEqual(rules.nextTopic(m, { from: ids[0] }), { ok: true, topicId: ids[1] });
+  // Callers that do not say what they saw are still served
+  assert.equal(rules.nextTopic(m).ok, true);
+});
+
+test('nextTopic does not end collecting or voting when there is nothing to discuss', () => {
+  for (const phase of ['create', 'voting']) {
+    const m = meeting(null);
+    rules.startPhase(m, { phase });
+    assert.deepEqual(rules.nextTopic(m), { ok: false, error: 'no_topic' });
+    assert.equal(m.phase, phase);
+  }
+  // ...but finishing the last topic of a discussion is a real step
+  const { m, ids } = meetingWithTopics([1]);
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });
+  assert.deepEqual(rules.nextTopic(m), { ok: true, topicId: null });
+  assert.equal(m.phase, null);
+});
+
+test('ties in votes go to the topic that was added first, whatever the list order', () => {
+  const { m, ids } = meetingWithTopics([2, 2, 2]);
+  m.topics[0].createdAt = 3000; m.topics[1].createdAt = 1000; m.topics[2].createdAt = 2000;
+  assert.equal(rules.topTopic(m).id, ids[1]);
+  rules.nextTopic(m); rules.nextTopic(m);
+  assert.equal(m.currentTopicId, ids[2]);
+});
+
+test('the last phase is remembered after it ends, and an ended meeting can be reopened without a timer', () => {
+  const { m, ids } = meetingWithTopics([1, 0]);
+  assert.equal(rules.meetingStateForClient(m).lastPhase, null);
+  rules.startPhase(m, { phase: 'voting' });
+  rules.endPhase(m);
+  assert.equal(rules.meetingStateForClient(m).lastPhase, 'voting');
+
+  assert.deepEqual(rules.reopenMeeting(m), { ok: false, error: 'not_ended' });
+  rules.endMeeting(m);
+  assert.equal(rules.reopenMeeting(m).ok, true);
+  assert.equal(m.endedAt, null);
+  assert.equal(m.phase, null, 'reopening starts nothing');
+
+  // Moving a topic after ending also means the meeting is not over
+  rules.endMeeting(m);
+  rules.moveTopic(m, ids[1], 'doing');
+  assert.equal(rules.meetingStateForClient(m).ended, false);
+});

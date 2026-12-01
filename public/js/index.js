@@ -16,16 +16,17 @@ if (missing !== null) {
   history.replaceState(null, '', '/');
 }
 
-startBtn.addEventListener('click', async () => {
-  const input = prompt('Choose a code for your new meeting (4-12 letters/numbers). People will use it to join:');
-  if (input === null) return;
-  const meetingId = norm(input);
-  if (!meetingId || meetingId.length < 4 || meetingId.length > 12) return toast('Invalid code. Use 4-12 letters/numbers.', 'error');
+// Creates a meeting (with a generated code unless one is given) and opens its setup page.
+let creating = false;
+async function createMeeting(meetingId){
+  if (creating) return; // a second press while the first is in flight must not create a second meeting
+  creating = true;
+  let leaving = false;
   try {
-    const res = await fetch('/api/create-with-id', {
+    const res = await fetch(meetingId ? '/api/create-with-id' : '/api/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ meetingId })
+      body: JSON.stringify(meetingId ? { meetingId } : {})
     });
     if (!res.ok) {
       if (res.status === 409) {
@@ -38,10 +39,24 @@ startBtn.addEventListener('click', async () => {
     }
     const data = await res.json();
     try { localStorage.setItem(`adminToken:${data.meetingId}`, data.adminToken); } catch {}
+    leaving = true; // stay locked until the next page has loaded
     location.href = `/setup/${data.meetingId}`;
   } catch (e) {
     toast('Network error creating meeting', 'error');
+  } finally {
+    if (!leaving) creating = false;
   }
+}
+
+startBtn.addEventListener('click', () => createMeeting());
+
+document.getElementById('customCode').addEventListener('click', (e) => {
+  e.preventDefault();
+  const input = prompt('Choose a code for your new meeting (4-12 letters/numbers). People will use it to join:');
+  if (input === null) return;
+  const meetingId = norm(input);
+  if (!meetingId || meetingId.length < 4 || meetingId.length > 12) return toast('Invalid code. Use 4-12 letters/numbers.', 'error');
+  createMeeting(meetingId);
 });
 
 joinBtn.addEventListener('click', () => {

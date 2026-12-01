@@ -14,7 +14,7 @@
       button.secondary { background: #0f1630; }
       .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
       .muted { color: #a3b0d4; font-size: 14px; }
-      .links a { color: #93c5fd; text-decoration: none; }
+      .links a, .links-a { color: #93c5fd; }
       .links a:hover { text-decoration: underline; }
       code { background: #0f1630; padding: 4px 6px; border-radius: 6px; }
       .banner { margin: 0 auto 16px; display: block; width: 100%; max-width: 900px; border-radius: 16px; border: 1px solid #253160; }
@@ -35,8 +35,9 @@
           <button id="startBtn">Start Meeting</button>
           <button id="joinBtn" class="secondary">Join Meeting</button>
         </div>
+        <p class="muted" style="margin-bottom:0;">Starting creates a meeting with its own code. <a id="customCode" href="#" class="links-a">Choose my own code instead</a></p>
       </div>
-      <p class="muted">Tip: Use the admin screen on your phone to move topics; display the board on a shared screen.</p>
+      <p class="muted">Tip: put the board on a shared screen, and run the meeting from your laptop or phone.</p>
     </div>
 
     <script src="/js/index.js"></script>

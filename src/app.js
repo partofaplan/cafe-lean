@@ -422,9 +422,13 @@ function createApp(options = {}) {
       return { ok: true, role };
     });
 
-    handle('submit_topic', { participant: true }, (payload, meeting) => (
-      commit(meeting, rules.addTopic(meeting, session.participantId, payload.title, { limits, makeId: TOPIC_ID }))
-    ));
+    // Participants propose topics; the facilitator may add one at any time.
+    handle('submit_topic', {}, (payload, meeting) => {
+      if (!session.participantId && !session.isAdmin) return fail('not_participant');
+      return commit(meeting, rules.addTopic(meeting, session.participantId, payload.title, {
+        limits, makeId: TOPIC_ID, byFacilitator: session.isAdmin,
+      }));
+    });
 
     handle('vote', { participant: true }, (payload, meeting) => {
       const result = commit(meeting, rules.castVote(meeting, session.participantId, payload.topicId));
@@ -445,6 +449,20 @@ function createApp(options = {}) {
 
     handle('delete_topic', { admin: true }, (payload, meeting) => (
       commit(meeting, rules.deleteTopic(meeting, payload.topicId), { timer: true })
+    ));
+
+    // Admin: finish the current topic and start discussing the top remaining one
+    handle('next_topic', { admin: true }, (payload, meeting) => {
+      const from = payload.from === undefined ? undefined : (typeof payload.from === 'string' ? payload.from : null);
+      return commit(meeting, rules.nextTopic(meeting, { from }), { timer: true });
+    });
+
+    handle('reopen_meeting', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.reopenMeeting(meeting))
+    ));
+
+    handle('end_meeting', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.endMeeting(meeting), { timer: true })
     ));
 
     // Admin: set durations in minutes
@@ -557,7 +575,9 @@ function createApp(options = {}) {
     });
   }
 
-  return { app, server, io, meetings, config, limits, sweepExpired, flush, close };
+  const hasTimer = (meetingId) => timers.has(meetingId); // for tests
+
+  return { app, server, io, meetings, config, limits, sweepExpired, hasTimer, flush, close };
 }
 
 module.exports = { createApp, configFromEnv, limitsFromEnv, trustProxyFromEnv, normalizeMeetingId };

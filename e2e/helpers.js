@@ -1,4 +1,14 @@
-const { expect, devices } = require('@playwright/test');
+const { test: base, expect, devices } = require('@playwright/test');
+
+// Tests open several browser contexts (facilitator, board, phones). Playwright only closes the
+// ones it created itself, so every test closes the rest when it finishes. Left open, their
+// pages stay connected to the server and eventually run into its per-address connection cap.
+const test = base.extend({
+  closeContexts: [async ({ browser }, use) => {
+    await use();
+    await Promise.all(browser.contexts().map((context) => context.close().catch(() => {})));
+  }, { auto: true }],
+});
 
 // Collects script errors and CSP violations from a page so tests can assert there were none.
 function watch(page, problems) {
@@ -14,15 +24,19 @@ async function dismissHelp(page) {
 
 // Creates a meeting through the API and returns pages for each role, already signed in.
 async function openMeeting(browser, request, { participants = 1, problems = [] } = {}) {
-  const created = await (await request.post('/api/create')).json();
+  const response = await request.post('/api/create');
+  expect(response.ok(), `creating a meeting failed with ${response.status()}`).toBeTruthy();
+  const created = await response.json();
   const adminContext = await browser.newContext();
   await adminContext.addInitScript(([id, token]) => {
     localStorage.setItem(`adminToken:${id}`, token);
-    localStorage.setItem('onboarded_admin_v1', '1');
+    localStorage.setItem('onboarded_admin_v2', '1');
   }, [created.meetingId, created.adminToken]);
   const admin = watch(await adminContext.newPage(), problems);
   await admin.goto(`/admin/${created.meetingId}`);
-  await expect(admin.locator('#viewOnly')).toBeHidden();
+  // Signed in and showing the meeting
+  await expect(admin.locator('body')).toHaveAttribute('data-role', 'facilitator');
+  await expect(admin.locator('#nextHint')).not.toBeEmpty();
 
   const people = [];
   for (let i = 0; i < participants; i += 1) {
@@ -41,4 +55,18 @@ async function addTopic(page, title) {
   await expect(page.locator('#list .item', { hasText: title })).toBeVisible();
 }
 
-module.exports = { watch, dismissHelp, openMeeting, addTopic };
+// Presses the facilitator's big "next step" button, checking it offers what the test expects.
+async function step(admin, label) {
+  const button = admin.locator('#primaryAction');
+  await expect(button).toHaveText(label);
+  await expect(button).toBeEnabled();
+  await button.click();
+}
+
+// Uses one of the manual controls kept under "More".
+async function more(admin, selector) {
+  await admin.locator('#moreMenu summary').click();
+  await admin.locator(selector).click();
+}
+
+module.exports = { test, watch, dismissHelp, openMeeting, addTopic, step, more };

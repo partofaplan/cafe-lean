@@ -16,7 +16,10 @@
       button:disabled { opacity: 0.45; cursor: not-allowed; }
       input[type="number"]{ width:100px; font-size:16px; padding:8px 10px; border-radius:8px; border:1px solid #33407a; background:#0f1630; color:#fff; }
       button { font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #3759a3; background:#13204a; color:#fff; cursor:pointer; }
-      a.btn { text-decoration: none; display:inline-block; }
+      button.primary { background: #2563eb; border-color: #2563eb; font-weight: 600; }
+      button.small { font-size: 14px; padding: 6px 10px; }
+      .link { color: #93c5fd; overflow-wrap: anywhere; }
+      .steps li { margin-bottom: 14px; line-height: 1.5; }
       .phase { display:grid; grid-template-columns: 1fr auto; gap: 10px; align-items:center; margin-top: 12px; }
       .phase h3 { margin: 0; }
       .vote-limit { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; align-items:center; }
@@ -36,8 +39,8 @@
         Open this page on the device that created the meeting.
       </div>
       <div class="card">
-        <h2>Phase Timers</h2>
-        <p class="muted">Set how long each phase should last. You can still adjust and pause timers later in the Admin screen.</p>
+        <h2>Timers</h2>
+        <p class="muted">Set how long each step should last. You can change these, pause, or add time later from the facilitator screen.</p>
         <div class="phase">
           <div>
             <h3>Create Topics</h3>
@@ -79,16 +82,25 @@
           </div>
         </div>
         <div class="row" style="margin-top:14px;">
-          <button id="saveDur">Save Settings</button>
-          <button id="startCreate" class="btn">Start Creating Topics</button>
+          <button id="startCreate" class="primary">Start collecting topics</button>
+          <button id="openAdmin">Open the facilitator screen without starting</button>
+          <button id="saveDur">Save settings</button>
         </div>
+        <p class="muted">Starting begins the first timer straight away. If people are still arriving, open the facilitator screen first and start from there.</p>
       </div>
       <div class="card">
-        <h2>Next Steps</h2>
-        <ol>
-          <li>Share the participant link: <code id="shareLink"></code></li>
-          <li>Open the Board on a shared screen.</li>
-          <li>Use the Admin screen to start the Create phase and manage timers.</li>
+        <h2>Before you start</h2>
+        <ol class="steps">
+          <li>
+            Send people the join link:
+            <div class="row"><a id="shareLink" class="link"></a><button id="copyJoin" class="small">Copy</button></div>
+          </li>
+          <li>Put the board on a shared screen: <a id="boardLink" class="link" target="_blank" rel="noopener">Open board ↗</a></li>
+          <li>
+            Want to run the meeting from another device, such as your phone?
+            <button id="copyAdminLink" class="small">Copy facilitator link</button>
+            <div class="muted">Anyone who opens that link can run this meeting, so only send it to yourself or a co-facilitator.</div>
+          </li>
         </ol>
       </div>
     </div>

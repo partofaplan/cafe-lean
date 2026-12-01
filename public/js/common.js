@@ -91,7 +91,8 @@ window.CafeLean = (function(){
   // Sends an event and shows the reason if the server refuses it. Resolves with the answer.
   async function send(socket, event, payload){
     const result = await request(socket, event, payload);
-    if (!result.ok) toast(errorText(result.error), 'error');
+    // 'stale' means another device already did it; there is nothing to tell the person
+    if (!result.ok && result.error !== 'stale') toast(errorText(result.error), 'error');
     return result;
   }
 
@@ -100,7 +101,74 @@ window.CafeLean = (function(){
     return topics.slice().sort((a, b) => (byVotes ? (b.votes - a.votes) : 0) || a.createdAt - b.createdAt);
   }
 
+  // Copies text and confirms it. The modern clipboard API only exists on https and localhost,
+  // so plain-http deployments fall back to the older selection-based copy.
+  //   secret: true for text that must never be shown on screen (the facilitator link)
+  async function copyText(text, message, { secret = false } = {}){
+    let copied = false;
+    try { await navigator.clipboard.writeText(text); copied = true; } catch { /* try the fallback */ }
+    if (!copied) {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+      document.body.appendChild(area);
+      area.select();
+      try { copied = document.execCommand('copy'); } catch { copied = false; }
+      area.remove();
+    }
+    if (copied) toast(message, 'success', 4000);
+    // Showing the text is a last resort, and only for short text that is safe on a shared screen
+    else if (!secret && text.length <= 120) toast(`Could not copy automatically. It is: ${text}`, 'info', 15000);
+    else toast('Could not copy automatically in this browser.', 'error', 6000);
+    return copied;
+  }
+
+  // ----- Dialogs -----
+  // Wraps an overlay element (shown by the `open` class) with the behaviour people and screen
+  // readers expect: focus moves in, Tab stays inside, Escape and the backdrop close it, and
+  // focus goes back to whatever opened it. `canClose` can veto (for unsaved text).
+  const openDialogs = [];
+  function dialog(overlay, { canClose = () => true, onClose } = {}){
+    let opener = null;
+    const focusables = () => Array.from(overlay.querySelectorAll('button, [href], input, textarea, select, summary, [tabindex]:not([tabindex="-1"])')).filter((node) => !node.disabled && node.offsetParent !== null);
+    const api = {
+      isOpen: () => overlay.classList.contains('open'),
+      open(focusTarget){
+        opener = document.activeElement;
+        overlay.classList.add('open');
+        if (!openDialogs.includes(api)) openDialogs.push(api);
+        const target = focusTarget || focusables()[0];
+        if (target) target.focus();
+      },
+      // force: close without asking (after a successful save)
+      close(force){
+        if (!api.isOpen()) return true;
+        if (!force && !canClose()) return false;
+        overlay.classList.remove('open');
+        const index = openDialogs.indexOf(api); if (index !== -1) openDialogs.splice(index, 1);
+        if (onClose) onClose();
+        if (opener && document.contains(opener) && typeof opener.focus === 'function') opener.focus();
+        opener = null;
+        return true;
+      },
+    };
+    overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) api.close(); });
+    overlay.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const items = focusables(); if (items.length === 0) return;
+      const first = items[0]; const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+    return api;
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && openDialogs.length) { e.stopImmediatePropagation(); openDialogs[openDialogs.length - 1].close(); }
+  }, true);
+  const anyDialogOpen = () => openDialogs.length > 0;
+
   function plural(n, word){ return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
-  return { meetingId, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, plural, PHASE_NAMES };
+  return { meetingId, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, plural, PHASE_NAMES };
 })();

@@ -126,12 +126,12 @@ test('participant identity cannot be chosen or multiplied by the client', async 
   const { topicId } = await call(real, 'submit_topic', { title: 'Target' });
   await call(admin, 'start_phase', { phase: 'voting' });
 
-  const attempt = async (socket, label) => {
+  const attempt = async (socket, label, { mayAddTopics = false } = {}) => {
     for (let i = 0; i < 5; i += 1) {
       const res = await call(socket, 'vote', { meetingId: m.meetingId, topicId, participantId: `fake${i}`, id: `fake${i}` });
       assert.equal(res.ok, false, label);
     }
-    assert.equal((await call(socket, 'submit_topic', { meetingId: m.meetingId, title: 'spam', authorId: 'fake' })).ok, false, label);
+    if (!mayAddTopics) assert.equal((await call(socket, 'submit_topic', { meetingId: m.meetingId, title: 'spam', authorId: 'fake' })).ok, false, label);
   };
 
   await t.test('a socket that never joined cannot vote, even naming the meeting and an id', async () => {
@@ -142,7 +142,7 @@ test('participant identity cannot be chosen or multiplied by the client', async 
     const viewer = app.connect();
     await call(viewer, 'join', { meetingId: m.meetingId, role: 'viewer', id: 'made-up' });
     await attempt(viewer, 'viewer');
-    await attempt(admin, 'admin');
+    await attempt(admin, 'admin', { mayAddTopics: true }); // the facilitator may add topics, but has no ballot
   });
 
   await t.test('claiming the participant role without a server-issued cookie gives a viewer', async () => {

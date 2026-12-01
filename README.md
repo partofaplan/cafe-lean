@@ -107,26 +107,27 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 
 Meetings are kept in memory and saved to `DATA_DIR/state.json`, so they survive a restart as long as that directory does (see Persistence below). The app is designed to run as a single instance.
 
-## Meeting Phases and Timers
+## Running a meeting
 
-- Phases: Create Topics, Voting, Discussing.
-- Admin controls (on `/admin/:MEETING_ID`):
-  - Set timer durations (minutes) for each phase.
-  - Start Create/Voting phases, start discussion for a selected topic, add +1 minute, or end current phase.
-- Participants:
-  - Can submit topics only during Create phase.
-  - Can vote, and take votes back, only during Voting phase (3 votes each by default; the facilitator can change this). Only topics still in To Discuss can be voted on.
-  - See the current phase and countdown. Countdowns use the server's clock, so a device with a wrong clock still shows the right time.
-  - Reconnect automatically after losing signal and catch up with the meeting.
+1. **Start Meeting** on the landing page creates a meeting with its own code and opens the setup page. (You can also choose your own code.)
+2. On setup: adjust timers and votes per person, copy the join link for participants, and open the board on a shared screen.
+3. The facilitator screen (`/admin/:MEETING_ID`) always shows one large button with the usual next step:
+   **Start collecting topics → Start voting → Discuss the top topic → Next topic → End meeting.**
+   Pause, +1 min and Settings sit next to it; manual controls are under **More**.
+4. Topics can be moved by dragging or with the buttons on each card (Discuss, Done, Back to list, Reopen), so the facilitator screen works on a phone.
 
-### Timer Enhancements
-- When a timer reaches zero, admins receive an on-screen prompt with contextual actions:
-  - Create: +1 minute & resume, or advance to Voting.
-  - Voting: +1 minute & resume, or proceed to select a topic for discussion.
-  - Discuss: +1 minute & resume, or complete the topic and pick another.
-- Admin can pause and resume any phase.
+Rules worth knowing:
+- Participants can add topics only while topics are being collected. The facilitator can add a topic at any time.
+- Participants can vote, and take votes back, only while voting is open (3 votes each by default). Only topics still in To Discuss can be voted on.
+- One topic is discussed at a time. Bringing another into Discussing finishes the previous one; finishing or deleting the current topic stops its timer.
+- When a timer reaches zero the meeting waits: the facilitator adds a minute or moves on.
+- Countdowns use the server's clock, and pages reconnect and catch up automatically after losing signal.
 
-- Finishing or deleting the topic under discussion ends the discussion timer.
+### Running the meeting from another device
+
+The device that creates a meeting is signed in as its facilitator. To continue on another device (for example your phone), press **Copy facilitator link** and open that link there. The link carries the meeting's key after the `#`, which browsers never send to the server; the page takes the key and removes it from the address bar. Anyone with the link can run the meeting, so treat it like a password: send it only to yourself or a co-facilitator, and note that the browser that opens it may keep the link in its history. The key cannot be changed once a meeting exists. A device without the key sees the facilitator screen as view only, and a wrong or outdated link never replaces a key the device already holds.
+
+Keyboard shortcuts on the facilitator screen: `N` next step, `P` pause/resume, `+` add a minute.
 
 ### Persistence
 - Meetings and timers persist to `data/state.json` on the server (written atomically, and flushed on shutdown).

@@ -23,6 +23,10 @@ module.exports = defineConfig({
     env: {
       PORT: String(PORT),
       DATA_DIR: path.join(os.tmpdir(), `cafe-lean-e2e-${process.pid}`),
+      // Every test creates a meeting from the same address; production limits would throttle the suite.
+      RATE_CREATE: '10000',
+      RATE_IDENTITIES: '10000',
+      RATE_LOOKUPS: '10000',
     },
   },
 });

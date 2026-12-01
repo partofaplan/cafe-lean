@@ -9,6 +9,7 @@
   --surface: #ffffff;       /* cards */
   --surface-2: #f3ebe0;     /* quiet panels, columns */
   --surface-3: #eadfce;     /* pressed, tracks */
+  --surface-raised: #ffffff; /* menus and dialogs, which float above the page */
   --line: #dccfbd;
   --line-strong: #927f6a;
   --text: #2a1f17;          /* espresso */
@@ -41,8 +42,8 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #1b1512; --surface: #261e19; --surface-2: #211a16; --surface-3: #33281f;
-    --line: #40332a; --line-strong: #8d7765;
+    --bg: #1b1512; --surface: #261e19; --surface-2: #211a16; --surface-3: #4a3b2f; --surface-raised: #33281f;
+    --line: #4a3b30; --line-strong: #9a8370;
     --text: #f4ece2; --text-muted: #c0b0a0;
     --accent: #f08a4b; --accent-hover: #f6a06a; --accent-soft: #46281a; --on-accent: #1b1512;
     --link: #f5a373; --focus: #8ec1ff;
@@ -57,8 +58,8 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #1b1512; --surface: #261e19; --surface-2: #211a16; --surface-3: #33281f;
-  --line: #40332a; --line-strong: #8d7765;
+  --bg: #1b1512; --surface: #261e19; --surface-2: #211a16; --surface-3: #4a3b2f; --surface-raised: #33281f;
+  --line: #4a3b30; --line-strong: #9a8370;
   --text: #f4ece2; --text-muted: #c0b0a0;
   --accent: #f08a4b; --accent-hover: #f6a06a; --accent-soft: #46281a; --on-accent: #1b1512;
   --link: #f5a373; --focus: #8ec1ff;
@@ -122,7 +123,7 @@ strong { font-weight: 700; }
 }
 .btn:hover { background: var(--surface-2); }
 .btn:active { transform: translateY(1px); }
-.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; transform: none; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; transform: none; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn-danger { color: var(--danger); border-color: var(--danger); background: transparent; }
@@ -132,9 +133,14 @@ strong { font-weight: 700; }
 .btn-block { width: 100%; }
 .icon-btn { width: var(--tap); min-width: var(--tap); padding: 0; }
 @media (pointer: coarse) { .btn-sm { min-height: var(--tap); } }
+.back-link { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); font-weight: 600; text-decoration: none; }
+.back-link:hover { text-decoration: underline; }
 
 /* ---------- Forms ---------- */
 label { font-weight: 600; }
+/* A label sits clear of its field, so the field's focus ring never touches the words */
+label:not(.check):not(.field-text) { display: block; margin-bottom: 8px; }
+input + label:not(.check), textarea + label:not(.check) { margin-top: 14px; }
 .input, input[type="text"], input[type="password"], input[type="number"], textarea {
   min-height: var(--tap); padding: 8px 12px; width: 100%;
   font: 16px/1.4 var(--font); color: var(--text);
@@ -175,6 +181,7 @@ textarea { min-height: 140px; resize: vertical; }
 .pill.doing { color: var(--discuss); border-color: currentColor; background: var(--discuss-soft); }
 .pill.done { color: var(--success); border-color: currentColor; }
 .pill.yours { color: var(--accent); border-color: currentColor; background: var(--accent-soft); }
+.pill.total { gap: 5px; font-weight: 600; }
 
 /* ---------- Meeting steps and timer ---------- */
 .stepper { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; font-size: 14px; font-weight: 600; color: var(--text-muted); }
@@ -191,6 +198,8 @@ textarea { min-height: 140px; resize: vertical; }
 .stepper li[aria-current="step"][data-step="discuss"] .step-num { background: var(--discuss); color: var(--surface); }
 
 .timer-clock { font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+/* No timer running: the label says where the meeting stands, so there is no clock to show */
+[data-timer="idle"] .statusbar .timer-clock, [data-timer="idle"] .deck .timer-clock { display: none; }
 [data-timer="expired"] .timer-clock { color: var(--danger); }
 [data-timer="paused"] .timer-clock { color: var(--text-muted); }
 .progress { position: relative; height: 8px; background: var(--surface-3); border-radius: 999px; overflow: hidden; }
@@ -226,9 +235,14 @@ textarea { min-height: 140px; resize: vertical; }
 .vote-arrow.up.selected { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .vote-arrow:not(:disabled):hover { background: var(--accent-soft); }
 .vote-arrow.up.selected:not(:disabled):hover { background: var(--accent-hover); }
-.vote-arrow:disabled { opacity: 0.35; cursor: not-allowed; }
-.vote-box > .muted { margin-left: -2px; }
-.vote-total { min-width: 2.4ch; text-align: center; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vote-arrow:disabled { opacity: 0.5; cursor: not-allowed; border-style: dashed; }
+/* Between − and + is the number of votes this person has put on the topic; the room's total is a pill on the left */
+.vote-caption { font-size: 13px; font-weight: 600; color: var(--text-muted); margin-right: 4px; }
+.vote-box .your-votes { min-width: 2.2ch; text-align: center; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vote-total { font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+/* Editing your own topic: the field takes the full width so all of the wording shows */
+.edit-form { flex-wrap: wrap; }
+.edit-form > input { flex: 1 0 100%; }
 
 
 /* Votes a participant still has, as tokens */
@@ -266,16 +280,20 @@ html:has(.statusbar) { scroll-padding-top: 190px; }
 .column .list { min-height: 72px; border-radius: var(--radius-sm); }
 .column .list.drop-target { outline: 3px dashed var(--accent); outline-offset: 4px; }
 .column .topic { flex-direction: column; align-items: stretch; gap: 0; }
+.column > .inline-form { margin-bottom: 12px; }
 .topic[draggable="true"] { cursor: grab; }
 @media (max-width: 900px) { .columns { grid-template-columns: 1fr; } }
 
 .footer { padding: 12px 16px; color: var(--text-muted); font-size: 14px; border-top: 1px solid var(--line); }
 
-/* Facilitator control deck */
-.deck { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(260px, 1.5fr) auto; gap: 20px; align-items: center; padding: 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+/* Facilitator control deck: where the meeting stands and the next step (.deck-main), then the
+   less-used controls (.deck-tools). On small screens .deck-main stays in view while the topics scroll. */
+.deck { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; align-items: center; padding: 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.deck-main { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(260px, 1.5fr); gap: 20px; align-items: center; min-width: 0; }
+.deck-status { display: grid; gap: 4px; min-width: 0; }
 .deck-status .timer-clock { font-size: 40px; line-height: 1.1; }
 .deck-label { font-weight: 700; font-size: 17px; overflow-wrap: anywhere; }
-.deck-next { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.deck-next { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; min-width: 0; }
 .next-hint { font-size: 15px; color: var(--text-muted); overflow-wrap: anywhere; }
 .next-hint.urgent { color: var(--danger); font-weight: 700; }
 .deck-tools { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
@@ -283,14 +301,25 @@ html:has(.statusbar) { scroll-padding-top: 190px; }
 .menu-wrap { position: relative; }
 .menu-wrap > summary { list-style: none; }
 .menu-wrap > summary::-webkit-details-marker { display: none; }
-.menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 210px; padding: 8px; display: grid; gap: 6px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-2); }
+.menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 240px; padding: 8px; display: grid; gap: 6px; background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-2); }
 .menu .btn { justify-content: flex-start; }
 @media (max-width: 900px) {
-  .deck { grid-template-columns: 1fr; gap: 14px; }
-  .deck-next { align-items: stretch; }
-  .deck-tools { align-items: flex-start; }
+  /* The wrapper steps aside so its two parts sit straight in the page and the first can stick */
+  .deck { display: contents; }
+  .deck-main { position: sticky; top: var(--offline-h, 0px); z-index: 30; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px 16px 12px; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: var(--shadow-1); }
+  .deck-status { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
+  .deck-status .stepper { grid-area: 1 / 1; }
+  .deck-status .timer-clock { grid-area: 1 / 2; font-size: 28px; line-height: 1; }
+  .deck-status .deck-label, .deck-status .progress { grid-column: 1 / -1; }
+  .deck-next { align-items: stretch; gap: 8px; }
+  .next-hint { font-size: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .deck-tools { align-items: flex-start; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
   .menu { right: auto; left: 0; }
 }
+/* Keyboard focus and anything scrolled to stop below the sticky controls, not under them */
+@media (max-width: 900px) { html:has(.deck-main) { scroll-padding-top: 240px; } }
+/* On a short screen (a phone on its side) the controls scroll with the page instead of covering it */
+@media (max-width: 900px) and (max-height: 520px) { .deck-main { position: static; } html:has(.deck-main) { scroll-padding-top: 0; } }
 
 /* Board: made to be read from across a room */
 .page-board { display: flex; flex-direction: column; }
@@ -340,7 +369,7 @@ html:has(.statusbar) { scroll-padding-top: 190px; }
 .overlay { position: fixed; inset: 0; z-index: 100; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(30, 20, 12, 0.55); }
 .overlay.open { display: flex; }
 body.dialog-open { overflow: hidden; } /* the page behind a dialog does not scroll */
-.dialog { width: 100%; max-width: 540px; max-height: 90vh; max-height: 90dvh; overflow: auto; padding: 20px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-2); }
+.dialog { width: 100%; max-width: 540px; max-height: 90vh; max-height: 90dvh; overflow: auto; padding: 20px; background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-2); }
 .dialog h2 { margin-bottom: 8px; }
 .dialog ol, .dialog ul { padding-left: 22px; margin: 8px 0 12px; }
 .dialog li { margin-bottom: 8px; }
@@ -354,7 +383,12 @@ kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-bottom-widt
 .toast.error { background: var(--danger); color: var(--surface); border-left-color: var(--danger-soft); }
 .toast.info { border-left-color: var(--voting-soft); }
 
-#offlineBar { position: fixed; top: 0; left: 0; right: 0; z-index: 150; padding: 8px 12px; text-align: center; font-weight: 700; font-size: 14px; background: var(--danger); color: var(--surface); }
+/* Sits at the top of the page, in the flow, so it pushes the page down instead of covering the
+   header. Sticky headers move below it (its height is published as --offline-h by common.js). */
+#offlineBar { position: sticky; top: 0; z-index: 150; padding: 8px 12px; text-align: center; font-weight: 700; font-size: 14px; background: var(--danger); color: var(--surface); }
+.offline .statusbar { top: var(--offline-h, 0px); }
+/* The icon sheet copied into the page: only there to be referenced */
+.icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 
 /* ---------- Landing and summary ---------- */
 .landing-hero { text-align: center; padding: 32px 0 8px; }
@@ -381,11 +415,22 @@ details.more-options > summary { cursor: pointer; color: var(--link); font-weigh
 .summary-list .topic-meta { margin-top: 2px; }
 
 @media (max-width: 560px) {
-  /* Only the current step is named; the others are their numbers */
+  /* While a step is running only that one is named and the others are their numbers.
+     Between steps there is room for all three names, so nobody has to guess what 1-2-3 mean. */
   .stepper { gap: 2px; }
-  .stepper li:not([aria-current="step"]) .step-name { display: none; }
-  .stepper li:not([aria-current="step"]) { padding-right: 4px; }
+  .stepper:has([aria-current="step"]) li:not([aria-current="step"]) .step-name { display: none; }
+  .stepper:has([aria-current="step"]) li:not([aria-current="step"]) { padding-right: 4px; }
   .stepper li + li::before { width: 8px; margin: 0 2px 0 -2px; }
+  /* Header buttons keep their icons and lose their words (each has an accessible name) */
+  .btn-label, .chip-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .hide-phone { display: none !important; }
+  /* (the facilitator's header also drops the link home: there is no room, and leaving mid-meeting by accident helps nobody) */
+  .page-admin .brand { display: none; }
+  .page-admin .topbar, .page-admin .topbar-actions { gap: 4px; flex-wrap: nowrap; }
+  .page-admin .topbar .btn { width: var(--tap); min-width: var(--tap); padding: 0; }
+  /* The summary's actions get a row of their own */
+  .page-summary .topbar-actions { width: 100%; margin-left: 0; flex-wrap: nowrap; }
+  .page-summary .topbar-actions .btn-sm { flex: 1; }
   /* Meeting screens keep the mark and drop the wordmark to fit one row */
   body:not(.page-landing) .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
   .topbar { padding: 8px 12px; gap: 8px; }

@@ -97,11 +97,18 @@ test('facilitator notes, time spent and the summary with Markdown export', async
   await expect(alice.locator('#summaryLink')).toBeVisible();
   await expect(alice.locator('#summaryLink')).toHaveAttribute('href', `/summary/${meetingId}`);
 
-  // Markdown: copy and download carry the same text
-  await summary.locator('#copyMd').click();
+  // Copy gives plain text that reads well in an email or chat: no formatting marks
+  await summary.locator('#copySummary').click();
   await expect(summary.locator('.toast.success')).toContainText('Summary copied');
-  const copied = await summary.evaluate(() => navigator.clipboard.readText());
-  expect(copied).toContain(`# Lean Coffee summary: ${meetingId}`);
+  const plain = await summary.evaluate(() => navigator.clipboard.readText());
+  expect(plain.split('\n')[0]).toBe(`Meeting summary: ${meetingId}`);
+  expect(plain).toContain('2 topics, 2 discussed, 1 vote from 1 person.');
+  expect(plain).toMatch(/\nDISCUSSED\n1\. Release cadence \(1 vote · \d+ s of discussion\)\n   Ship every two weeks\n   - Sam drafts the calendar\n2\. Office snacks \(0 votes/);
+  expect(plain).not.toMatch(/[#*>\\]/);
+
+  // Download is the same summary as a Markdown file, for wikis and notes apps
+  const copied = await summary.evaluate(() => toMarkdown());
+  expect(copied).toContain(`# Meeting summary: ${meetingId}`);
   expect(copied).toContain('## Discussed');
   expect(copied).toMatch(/1\. \*\*Release cadence\*\* \(1 vote · \d+ s of discussion\)/);
   // Notes sit in a quote block under their topic, line breaks kept, the leading dash not a list

@@ -6,6 +6,7 @@ const joinUrl = `${location.origin}/join/${meetingId}`;
 const shareLink = document.getElementById('shareLink');
 shareLink.textContent = joinUrl.replace(/^https?:\/\//, '');
 shareLink.href = joinUrl;
+document.getElementById('localNote').hidden = !CafeLean.localOnly;
 document.getElementById('boardLink').href = `/board/${meetingId}`;
 const copy = CafeLean.copyText;
 document.getElementById('copyJoin').onclick = () => copy(joinUrl, 'Join link copied. Send it to the people taking part.');

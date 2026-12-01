@@ -104,7 +104,12 @@ function createApp(options = {}) {
 
   const app = express();
   const server = http.createServer(app);
-  const io = new Server(server, { maxHttpBufferSize: limits.maxPayloadBytes });
+  const io = new Server(server, {
+    maxHttpBufferSize: limits.maxPayloadBytes,
+    // A phone that walks out of signal should find out in seconds, not most of a minute
+    pingInterval: 8000,
+    pingTimeout: 6000,
+  });
 
   const meetings = new Map(); // meetingId -> meeting (see src/meetings.js)
   const timers = new Map(); // meetingId -> timeout handle

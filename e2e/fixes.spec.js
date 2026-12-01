@@ -67,7 +67,7 @@ test('timer maths: totals, rounding and a wrong or laggy clock', async ({ page, 
   expect([done.clock, done.expired, done.label, done.percent]).toEqual(['0:00', true, 'Voting (time is up)', 100]);
   const paused = await view({ phase: 'discuss', phasePaused: true, phaseRemainingMs: 61_000, phaseTotalMs: 300_000 });
   expect([paused.clock, paused.paused, paused.expired, paused.label]).toEqual(['1:01', true, false, 'Discussing (paused)']);
-  expect((await view({ phase: null })).clock).toBe('—');
+  expect((await view({ phase: null })).clock).toBe('');
 
   // A message that arrives late must not move the clock backwards
   const drift = await page.evaluate(() => {
@@ -88,7 +88,7 @@ test('when time is up the participant controls close, and one more minute reopen
 
   // Jump this phone's clock past the end of the timer
   await phone.evaluate(() => { const real = Date.now.bind(Date); window.__skew = 4 * 60_000; Date.now = () => real() + window.__skew; });
-  await expect(phone.locator('#phaseBanner')).toHaveText('Voting time is up. Waiting for the facilitator.');
+  await expect(phone.locator('#phaseBanner')).toHaveText('Voting time is up. Waiting for the host.');
   await expect(up).toBeDisabled();
 
   await phone.evaluate(() => { window.__skew = 0; });
@@ -164,7 +164,7 @@ test('topics hold still while people vote, and votes are final afterwards', asyn
 
 test('a participant sees what is happening before the meeting starts and when time runs out', async ({ browser, request }) => {
   const { admin, participants: [phone] } = await openMeeting(browser, request);
-  await expect(phone.locator('#phaseBanner')).toHaveText('You are in. Waiting for the facilitator to start.');
+  await expect(phone.locator('#phaseBanner')).toHaveText('You are in. Waiting for the host to start.');
   await expect(phone.locator('#createCard')).toBeHidden();
   await step(admin, 'Start collecting topics');
   await expect(phone.locator('#phaseBanner')).toHaveText('Add the topics you want to talk about.');

@@ -31,6 +31,7 @@ let joined = false;
 const socket = CafeLean.connect({
   role: 'admin',
   getToken: () => candidateKey || activeKey,
+  onStatus: () => render(),
   onJoined: (res) => {
     const accepted = !!res.ok && res.role === 'admin';
     if (candidateKey) {
@@ -78,11 +79,36 @@ $('openBoard').href = `/board/${meetingId}`;
 $('summaryLink').href = `/summary/${meetingId}`;
 const copy = CafeLean.copyText;
 $('copyLink').onclick = () => copy(joinUrl, 'Join link copied. Send it to the people taking part.');
-$('copyAdminLink').onclick = () => {
+
+// ----- Continue on another device -----
+// The private link is a secret: its code is drawn in this browser, never stays up for long,
+// and goes away when the dialog closes or this tab loses the screen.
+const adminLink = () => `${location.origin}/admin/${meetingId}#k=${activeKey}`;
+let hideHandoffTimer = null;
+function hideHandoffQr(){
+  clearTimeout(hideHandoffTimer);
+  $('handoffQr').hidden = true; $('handoffQr').textContent = '';
+  $('handoffNote').hidden = true;
+  $('handoffShowText').textContent = 'Show my private code';
+}
+const handoffDialog = CafeLean.dialog($('handoffOverlay'), { onClose: hideHandoffQr });
+$('handoff').onclick = () => {
   $('moreMenu').open = false;
   if (!activeKey) return toast('This device does not hold the facilitator key.', 'error');
-  copy(`${location.origin}/admin/${meetingId}#k=${activeKey}`, 'Facilitator link copied. Anyone who opens it can run this meeting, so only send it to yourself or a co-facilitator.', { secret: true });
+  handoffDialog.open($('handoffShow'));
 };
+$('handoffShow').onclick = () => {
+  if (!$('handoffQr').hidden) return hideHandoffQr();
+  $('handoffQr').hidden = false;
+  $('handoffNote').hidden = false;
+  CafeLean.showQr($('handoffQr'), adminLink(), 'Private QR code to run this meeting from another device');
+  $('handoffShowText').textContent = 'Hide the code';
+  hideHandoffTimer = setTimeout(hideHandoffQr, 30000);
+};
+$('handoffCopy').onclick = () => copy(adminLink(), 'Private link copied. Open it on the device you want to run the meeting from.', { secret: true });
+$('handoffClose').onclick = () => handoffDialog.close();
+document.addEventListener('visibilitychange', () => { if (document.hidden) hideHandoffQr(); });
+window.addEventListener('blur', hideHandoffQr);
 
 // ----- State -----
 let state = null;
@@ -143,7 +169,8 @@ function nextStep(view){
   const votesCast = (state.totals && state.totals.votesCast) || 0;
   const voters = (state.totals && state.totals.voters) || 0;
   const addMinute = () => send('add_minute');
-  if (state.ended) return { hint: 'The meeting has ended. Participants see a thank-you message and a link to the summary (also under More).', label: 'Reopen the meeting', run: () => send('reopen_meeting') };
+  // Once it is over, the useful next thing is what was said; reopening lives under More
+  if (state.ended) return { hint: 'The meeting has ended. Everyone sees a thank-you message and a link to the summary. To carry on after all, choose Reopen the meeting under More.', label: 'See the meeting summary', run: () => { location.href = `/summary/${meetingId}`; } };
   if (view.phase === 'create') {
     const count = state.topics.length;
     if (count === 0 && view.expired) return { hint: 'Time is up and nobody has added a topic yet. Give people another minute, or add a topic yourself.', urgent: true, label: 'Add 1 minute', run: addMinute };
@@ -206,6 +233,7 @@ $('startCreate').onclick = () => { closeMore(); send('start_phase', { phase:'cre
 $('startVote').onclick = () => { closeMore(); send('start_phase', { phase:'voting' }); };
 $('endPhase').onclick = () => { closeMore(); send('end_phase'); };
 $('endMeeting').onclick = () => { closeMore(); endMeeting(); };
+$('reopenMeeting').onclick = () => { closeMore(); send('reopen_meeting'); };
 // Adding a minute after time ran out restarts the clock (the server does that); a manual pause stays paused.
 $('addMin').onclick = () => send('add_minute');
 $('pauseResume').onclick = () => send(state && state.phasePaused ? 'resume_phase' : 'pause_phase');
@@ -256,7 +284,10 @@ function render(){
   $('nextHint').textContent = currentStep.hint;
   $('nextHint').classList.toggle('urgent', !!currentStep.urgent);
   primary.textContent = currentStep.label;
-  primary.disabled = !!currentStep.disabled || stepRunning; // never look pressable while a step is in flight
+  // Never look pressable while a step is in flight, or while nothing can be sent
+  primary.disabled = !!currentStep.disabled || stepRunning || CafeLean.isOffline();
+  $('reopenMeeting').hidden = !state.ended;
+  $('endMeeting').hidden = !!state.ended;
 
   const timerActive = !!view.phase;
   $('pauseResume').textContent = state.phasePaused && !view.expired ? 'Resume' : 'Pause';
@@ -299,10 +330,10 @@ function render(){
       // Buttons do everything drag-and-drop does, for phones and keyboards.
       const bar = el('div', 'btnbar topic-actions');
       if (col === 'todo') {
-        bar.appendChild(button('Discuss', 'btn-primary', () => startDiscuss(t.id), t, 'play'));
+        bar.appendChild(button('Discuss', '', () => startDiscuss(t.id), t, 'play'));
       } else if (col === 'doing') {
         const timerRunning = view.phase === 'discuss' && isCurrent && !view.expired;
-        if (!timerRunning && view.phase !== 'discuss') bar.appendChild(button('Start timer', 'btn-primary', () => startDiscuss(t.id), t, 'play'));
+        if (!timerRunning && view.phase !== 'discuss') bar.appendChild(button('Start timer', '', () => startDiscuss(t.id), t, 'play'));
         bar.appendChild(button('Done', '', () => move(t.id, 'done'), t, 'check'));
         bar.appendChild(button('Back to list', '', () => move(t.id, 'todo'), t, 'arrow-left'));
       } else {

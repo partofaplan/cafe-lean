@@ -7,7 +7,7 @@ CafeLean.showQr(document.getElementById('joinQr'), CafeLean.joinUrl, 'QR code to
 document.getElementById('joinUrl').textContent = CafeLean.shortUrl(CafeLean.joinUrl);
 document.getElementById('joinCode').textContent = meetingId;
 // A board opened as "localhost" would show people an address their phones cannot reach
-document.getElementById('joinLocal').hidden = !/^(localhost|127\.|\[::1\])/.test(location.hostname);
+document.getElementById('joinLocal').hidden = !CafeLean.localOnly;
 document.getElementById('summaryLink').href = `/summary/${meetingId}`;
 
 const { el } = CafeLean;

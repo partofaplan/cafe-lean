@@ -1,6 +1,10 @@
 const { meetingId, sortTopics, plural, formatDuration, timeSpent } = CafeLean;
 document.getElementById('code').textContent = meetingId;
 document.getElementById('codeChip').textContent = meetingId;
+// Back goes to the screen this device was using: the facilitator's if it holds the key
+let holdsKey = false;
+try { holdsKey = !!localStorage.getItem(`adminToken:${meetingId}`); } catch {}
+document.getElementById('back').href = `/${holdsKey ? 'admin' : 'join'}/${meetingId}`;
 const socket = CafeLean.connect({ role: 'viewer' });
 let state = null;
 
@@ -28,13 +32,18 @@ function metaText(topic){
   return parts.join(' · ');
 }
 
+const dateText = () => new Date(state.createdAt || Date.now()).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+function totalsText(){
+  const done = state.topics.filter((t) => t.column === 'done').length;
+  return `${plural(state.topics.length, 'topic')}, ${done} discussed, ${plural(state.totals.votesCast || 0, 'vote')} from ${state.totals.voters === 1 ? '1 person' : `${state.totals.voters || 0} people`}.`;
+}
+
 function render(){
   const content = document.getElementById('content');
   content.textContent = '';
-  document.getElementById('date').textContent = new Date(state.createdAt || Date.now()).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+  document.getElementById('date').textContent = dateText();
   document.getElementById('live').hidden = !!state.ended;
-  const done = state.topics.filter((t) => t.column === 'done').length;
-  document.getElementById('totals').textContent = `${plural(state.topics.length, 'topic')}, ${done} discussed, ${plural(state.totals.votesCast || 0, 'vote')} from ${state.totals.voters === 1 ? '1 person' : `${state.totals.voters || 0} people`}.`;
+  document.getElementById('totals').textContent = totalsText();
   const all = groups();
   if (all.length === 0) { content.appendChild(el('p', 'muted', 'No topics were added in this meeting.')); return; }
   for (const group of all) {
@@ -62,7 +71,7 @@ const escapeMdLine = (line) => escapeMd(line).replace(/^(\s*)([-+=])/, '$1\\$2')
 
 function toMarkdown(){
   const date = new Date(state.createdAt || Date.now()).toISOString().slice(0, 10);
-  const lines = [`# Lean Coffee summary: ${meetingId}`, '', `Date: ${date}`, ''];
+  const lines = [`# Meeting summary: ${meetingId}`, '', `Date: ${date}`, ''];
   for (const group of groups()) {
     lines.push(`## ${group.title}`, '');
     group.topics.forEach((topic, i) => {
@@ -81,7 +90,24 @@ function toMarkdown(){
   return lines.join('\n').replace(/\n{3,}/g, '\n\n');
 }
 
-document.getElementById('copyMd').onclick = () => { if (state) CafeLean.copyText(toMarkdown(), 'Summary copied. Paste it into your notes, chat or wiki.'); };
+// ----- Plain text -----
+// What Copy gives: reads well pasted into an email or a chat, with no formatting marks.
+function toPlainText(){
+  const lines = [`Meeting summary: ${meetingId}`, dateText(), totalsText(), ''];
+  for (const group of groups()) {
+    lines.push(group.title.toUpperCase());
+    group.topics.forEach((topic, i) => {
+      const meta = metaText(topic);
+      lines.push(`${group.ordered ? `${i + 1}.` : '-'} ${topic.title}${meta ? ` (${meta})` : ''}`);
+      if (topic.notes) for (const line of topic.notes.split('\n')) lines.push(`   ${line}`.trimEnd());
+    });
+    lines.push('');
+  }
+  if (state.topics.length === 0) lines.push('No topics were added in this meeting.', '');
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
+}
+
+document.getElementById('copySummary').onclick = () => { if (state) CafeLean.copyText(toPlainText(), 'Summary copied. Paste it into an email, chat or your notes.'); };
 document.getElementById('downloadMd').onclick = () => {
   if (!state) return;
   const url = URL.createObjectURL(new Blob([toMarkdown()], { type: 'text/markdown;charset=utf-8' }));

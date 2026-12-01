@@ -21,7 +21,8 @@ test('a facilitator runs a whole meeting with the next-step button', async ({ br
   await expect(facilitator).toHaveURL(new RegExp(`/admin/${code}$`));
   await dismissHelp(facilitator);
   await expect(facilitator.locator('#viewOnly')).toBeHidden();
-  await expect(facilitator.locator('#phaseLabel')).toHaveText('—');
+  await expect(facilitator.locator('#phaseLabel')).toHaveText('Not started yet');
+  await expect(facilitator.locator('#phaseTime')).toBeHidden(); // no timer, so no clock
   await expect(facilitator.locator('#nextHint')).toContainText('Share the join link');
 
   const participant = watch(await (await browser.newContext({ ...devices['iPhone 13'] })).newPage(), problems);
@@ -61,14 +62,21 @@ test('a facilitator runs a whole meeting with the next-step button', async ({ br
 
   await step(facilitator, 'Finish topic');
   await expect(board.locator('#done .card')).toHaveCount(2);
-  await expect(facilitator.locator('#phaseLabel')).toHaveText('—');
+  await expect(facilitator.locator('#phaseLabel')).toHaveText('All topics discussed');
+  await expect(facilitator.locator('#stepper li.done')).toHaveCount(3);
 
   // 4. End
   facilitator.once('dialog', (dialog) => dialog.accept());
   await step(facilitator, 'End meeting');
   await expect(participant.locator('#phaseBanner')).toHaveText('The meeting has ended. Thank you for taking part!');
   await expect(board.locator('#phaseLabel')).toHaveText('Meeting ended');
-  await expect(facilitator.locator('#primaryAction')).toHaveText('Reopen the meeting');
+  // Once it is over the next step is the summary, which leads back here
+  await step(facilitator, 'See the meeting summary');
+  await expect(facilitator).toHaveURL(new RegExp(`/summary/${code}$`));
+  await expect(facilitator.locator('h1')).toHaveText('Meeting summary');
+  await facilitator.locator('#back').click();
+  await expect(facilitator).toHaveURL(new RegExp(`/admin/${code}$`));
+  await expect(facilitator.locator('#phaseLabel')).toHaveText('Meeting ended');
 
   // No script errors and nothing blocked by the Content-Security-Policy
   expect(problems).toEqual([]);
@@ -77,8 +85,9 @@ test('a facilitator runs a whole meeting with the next-step button', async ({ br
 test('the meeting can be handed to a phone with the facilitator link, and run without dragging', async ({ browser, request }) => {
   const { meetingId, admin, participants: [person] } = await openMeeting(browser, request);
   await admin.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await more(admin, '#copyAdminLink');
-  await expect(admin.locator('.toast.success')).toContainText('Facilitator link copied');
+  await more(admin, '#handoff');
+  await admin.locator('#handoffCopy').click();
+  await expect(admin.locator('.toast.success')).toContainText('Private link copied');
   const link = await admin.evaluate(() => navigator.clipboard.readText());
   expect(link).toMatch(new RegExp(`/admin/${meetingId}#k=[\\w-]{20,}$`));
 
@@ -106,7 +115,7 @@ test('the meeting can be handed to a phone with the facilitator link, and run wi
   await expect(phone.locator('#phaseLabel')).toHaveText('Discussing: From the facilitator');
   await phone.locator('#doing .card').getByRole('button', { name: /^Done: / }).tap();
   await expect(phone.locator('#done .card')).toContainText('From the facilitator');
-  await expect(phone.locator('#phaseLabel')).toHaveText('—');
+  await expect(phone.locator('#phaseLabel')).toHaveText('Between topics');
   await phone.locator('#done .card').getByRole('button', { name: /^Reopen: / }).tap();
   await expect(phone.locator('#todo .card')).toHaveCount(2);
 
@@ -140,7 +149,7 @@ test('a device without the facilitator key is view only until it signs in', asyn
   await expect(page.locator('#viewOnly')).toContainText('View only');
   await expect(page.locator('#primaryAction')).toBeHidden();
   await expect(page.locator('#pauseResume')).toBeHidden();
-  await expect(page.locator('#copyAdminLink')).toBeHidden();
+  await expect(page.locator('#moreMenu')).toBeHidden();
 
   await page.locator('#viewOnly summary').click();
   // The key is not shown in clear on a screen that may be shared
@@ -209,9 +218,11 @@ test('reopening an ended meeting starts no timer', async ({ browser, request }) 
   admin.once('dialog', (dialog) => dialog.accept());
   await more(admin, '#endMeeting');
   await expect(person.locator('#phaseBanner')).toContainText('The meeting has ended');
-  await step(admin, 'Reopen the meeting');
-  await expect(admin.locator('#phaseLabel')).toHaveText('—');
-  await expect(person.locator('#phaseBanner')).toContainText('Waiting for the facilitator');
+  await expect(admin.locator('#endMeeting')).toBeHidden(); // nothing left to end
+  await more(admin, '#reopenMeeting');
+  await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics has stopped');
+  await expect(admin.locator('#phaseTime')).toBeHidden();
+  await expect(person.locator('#phaseBanner')).toContainText('Waiting for the host');
 });
 
 test('a wrong or stale facilitator link never costs a device its working key', async ({ browser, request }) => {
@@ -243,7 +254,7 @@ test('a device without the key never shows the controls, even before the server 
   await page.goto(created.adminUrl);
   await expect(page.locator('#phaseLabel')).toBeVisible();
   await expect(page.locator('#primaryAction')).toBeHidden();
-  await expect(page.locator('#copyAdminLink')).toBeHidden();
+  await expect(page.locator('#moreMenu')).toBeHidden();
   await expect(page.locator('#addTopicForm')).toBeHidden();
 });
 
@@ -270,7 +281,7 @@ test('dialogs take focus, keep it, close on Escape and give it back', async ({ b
   // Shortcuts are off while a dialog is open
   await admin.locator('#mCancel').focus();
   await admin.keyboard.press('n');
-  await expect(admin.locator('#phaseLabel')).toHaveText('—');
+  await expect(admin.locator('#phaseLabel')).toHaveText('Not started yet');
   await admin.keyboard.press('Escape');
   await expect(admin.locator('#timersOverlay')).toBeHidden();
   await expect(admin.locator('#adjustTimers')).toBeFocused();

@@ -31,13 +31,14 @@
           <li data-step="voting"><span class="step-num">2</span><span class="step-name">Vote</span></li>
           <li data-step="discuss"><span class="step-num">3</span><span class="step-name">Discuss</span></li>
         </ol>
-          <div class="timer-clock" role="timer" aria-label="Time left"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#clock"></use></svg><span id="phaseTime">—</span></div>
+          <div class="timer-clock" role="timer" aria-label="Time left"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#clock"></use></svg><span id="phaseTime"></span></div>
         </div>
         <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
         <div id="phaseBanner" class="status-text" role="status" aria-live="polite">Connecting…</div>
         <div id="votesLeft" class="votes-left" hidden>
           <span id="voteTokens" class="tokens" aria-hidden="true"></span>
-          <span><strong id="remaining">0</strong> <span id="remainingWord">votes</span> left</span>
+          <span id="votesLeftText"><strong id="remaining">0</strong> <span id="remainingWord">votes</span> left</span>
+          <span id="votesHint" hidden>All your votes are used. Tap − on a topic to take one back and move it.</span>
         </div>
         <span id="phaseLabel" class="sr-only">—</span>
       </div>
@@ -51,7 +52,7 @@
           <button type="button" class="btn choice" data-choice="neutral"><span class="emoji" aria-hidden="true">🤷</span>Not sure</button>
           <button type="button" class="btn choice" data-choice="down"><span class="emoji" aria-hidden="true">👎</span>Move on</button>
         </div>
-        <div id="continueNote" class="muted small">Your answer helps the facilitator decide.</div>
+        <div id="continueNote" class="muted small">Your answer helps the host decide.</div>
       </section>
       <section id="createCard" class="card" hidden>
         <label for="topicInput">What would you like to talk about?</label>
@@ -73,7 +74,7 @@
           <li><strong>Vote.</strong> You get <strong id="voteAllowance">3 votes</strong>. Spend them on the topics you care about most; you can put more than one on the same topic.</li>
           <li><strong>Discuss.</strong> The group takes topics in order of votes, each with a timer. When time is up you will be asked whether to keep going.</li>
         </ol>
-        <p class="muted">The person running the meeting moves it from one step to the next. This page follows along by itself.</p>
+        <p class="muted">The host moves the meeting from one step to the next. This page follows along by itself.</p>
         <div class="dialog-actions"><button id="hClose" class="btn btn-primary" type="button">Got it</button></div>
       </div>
     </div>

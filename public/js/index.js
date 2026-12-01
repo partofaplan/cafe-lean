@@ -2,6 +2,15 @@ const $ = (id) => document.getElementById(id);
 const notice = $('notice');
 
 function norm(code){ return (code || '').toUpperCase().replace(/[^A-Z0-9]/g,''); }
+// People often paste the whole invitation link rather than the code: take the code out of it.
+function codeFrom(input){
+  const text = (input || '').trim();
+  const fromLink = /\/(?:join|board|admin|setup|summary)\/([A-Za-z0-9-]+)/.exec(text);
+  if (fromLink) return norm(fromLink[1]);
+  if (/[/.:]/.test(text)) return norm(text.split(/[/?#]/).filter(Boolean).pop());
+  return norm(text);
+}
+function mark(input, invalid){ if (invalid) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); }
 function hasToken(meetingId){ try { return !!localStorage.getItem(`adminToken:${meetingId}`); } catch { return false; } }
 function showError(el, message){ el.textContent = message || ''; }
 
@@ -22,20 +31,24 @@ $('joinCode').focus();
 $('joinForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const error = $('joinError');
-  const meetingId = norm($('joinCode').value);
-  showError(error, '');
-  if (!meetingId) return showError(error, 'Enter the meeting code you were given.');
-  if (meetingId.length < 4 || meetingId.length > 12) return showError(error, 'Meeting codes are 4 to 12 letters or numbers. Check the code and try again.');
+  const input = $('joinCode');
+  const meetingId = codeFrom(input.value);
+  const fail = (message) => { mark(input, true); showError(error, message); };
+  showError(error, ''); mark(input, false);
+  if (!meetingId) return fail('Enter the meeting code you were given.');
+  if (meetingId.length < 4 || meetingId.length > 12) return fail('Meeting codes are 4 to 12 letters or numbers. Check the code and try again.');
   $('joinBtn').disabled = true;
+  let leaving = false;
   try {
     const res = await fetch(`/api/meetings/${meetingId}`);
-    if (res.status === 404) return showError(error, `There is no meeting with the code ${meetingId}. Check for typos, or ask the organiser for the link.`);
+    if (res.status === 404) return fail(`There is no meeting with the code ${meetingId}. Check for typos, or ask the organiser for the link.`);
     // Any other answer (including being rate limited): let the meeting page decide.
+    leaving = true;
     location.href = `/join/${meetingId}`;
   } catch {
-    showError(error, 'Could not reach the server. Check your connection and try again.');
+    fail('Could not reach the server. Check your connection and try again.');
   } finally {
-    $('joinBtn').disabled = false;
+    if (!leaving) $('joinBtn').disabled = false;
   }
 });
 

@@ -175,7 +175,7 @@ window.CafeLean = (function(){
     qr.addData(text);
     qr.make();
     const count = qr.getModuleCount();
-    const quiet = 3;
+    const quiet = 4; // the margin scanners need around the code
     const size = count + quiet * 2;
     let d = '';
     for (let row = 0; row < count; row += 1) {
@@ -200,8 +200,13 @@ window.CafeLean = (function(){
   // Puts a QR code for `text` inside `container`, replacing whatever was there.
   function showQr(container, text, label){
     container.textContent = '';
+    container.classList.remove('qr-missing');
     try { container.appendChild(qrSvg(text, label)); }
-    catch { container.textContent = 'QR code unavailable'; }
+    catch {
+      // The QR script did not load: say so readably instead of leaving an empty white box
+      container.classList.add('qr-missing');
+      container.textContent = 'The scannable code could not be loaded. Use the address instead.';
+    }
   }
 
   const joinUrl = `${location.origin}/join/${meetingId}`;

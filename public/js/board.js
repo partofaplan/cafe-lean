@@ -6,6 +6,8 @@ const socket = CafeLean.connect({ role: 'viewer' });
 CafeLean.showQr(document.getElementById('joinQr'), CafeLean.joinUrl, 'QR code to join this meeting');
 document.getElementById('joinUrl').textContent = CafeLean.shortUrl(CafeLean.joinUrl);
 document.getElementById('joinCode').textContent = meetingId;
+// A board opened as "localhost" would show people an address their phones cannot reach
+document.getElementById('joinLocal').hidden = !/^(localhost|127\.|\[::1\])/.test(location.hostname);
 
 function el({ tag='div', text, className }){ const e = document.createElement(tag); if(text) e.textContent=text; if(className) e.className=className; return e; }
 
@@ -29,8 +31,10 @@ function emptyHint(col){
 socket.on('state', (next) => {
   state = next;
   updatePhase();
-  // Make joining prominent until voting starts; afterwards it shrinks to a strip for latecomers.
-  document.body.classList.toggle('invite', !state.ended && (!state.phase || state.phase === 'create') && state.topics.every((t) => t.column === 'todo') && (state.totals.votesCast || 0) === 0);
+  // Joining fills the screen while the room is empty-handed. As soon as there are topics to
+  // read it shrinks to a strip for latecomers, and it goes away when the meeting has ended.
+  document.body.classList.toggle('invite', !state.ended && state.topics.length === 0 && (!state.phase || state.phase === 'create'));
+  document.getElementById('joinPanel').hidden = !!state.ended;
   const cols = { todo: document.getElementById('todo'), doing: document.getElementById('doing'), done: document.getElementById('done') };
   for (const k of Object.keys(cols)) cols[k].innerHTML = '';
   const byCol = { todo: [], doing: [], done: [] };

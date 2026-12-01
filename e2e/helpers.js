@@ -69,7 +69,8 @@ async function more(admin, selector) {
   await admin.locator(selector).click();
 }
 
-// Reads a QR code off the screen the way a phone camera would, and returns its text.
+// Decodes a QR code from a screenshot of it and returns its text. This proves the code encodes
+// the right thing and renders cleanly; it cannot prove a camera reads it from across a room.
 async function scanQr(locator) {
   const jsQR = require('jsqr');
   const { PNG } = require('pngjs');

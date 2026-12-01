@@ -15,13 +15,26 @@ document.getElementById('copyAdminLink').onclick = () => {
   copy(adminLink(), 'Facilitator link copied.', { secret: true });
 };
 // The code is drawn in this browser, so the key in the link never leaves the device.
-document.getElementById('showAdminQr').onclick = (e) => {
+// It is a secret, so it never stays up: it hides after 30 seconds, when this tab loses focus,
+// and when the meeting is started.
+let hideQrTimer = null;
+function hideAdminQr(){
+  const box = document.getElementById('adminQr');
+  clearTimeout(hideQrTimer);
+  box.hidden = true; box.textContent = '';
+  document.getElementById('showAdminQr').textContent = 'Show my private facilitator code';
+}
+document.getElementById('showAdminQr').onclick = () => {
   if (!adminToken) return toast('This device does not hold the facilitator key.', 'error');
   const box = document.getElementById('adminQr');
-  box.hidden = !box.hidden;
-  if (!box.hidden) CafeLean.showQr(box, adminLink(), 'QR code to run this meeting from another device');
-  e.currentTarget.textContent = box.hidden ? 'Show a code to scan with my phone' : 'Hide the code';
+  if (!box.hidden) return hideAdminQr();
+  box.hidden = false;
+  CafeLean.showQr(box, adminLink(), 'Private QR code to run this meeting from another device');
+  document.getElementById('showAdminQr').textContent = 'Hide the code';
+  hideQrTimer = setTimeout(hideAdminQr, 30000);
 };
+document.addEventListener('visibilitychange', () => { if (document.hidden) hideAdminQr(); });
+window.addEventListener('blur', hideAdminQr);
 
 const durCreate = document.getElementById('durCreate');
 const durVote = document.getElementById('durVote');
@@ -108,6 +121,7 @@ saveBtn.onclick = async () => {
   if (await saveSettings()) toast('Saved settings', 'success');
 };
 startBtn.onclick = async () => {
+  hideAdminQr();
   startBtn.disabled = true;
   // Save what is on screen first, then start, and only leave once the server confirms.
   const ok = (await saveSettings()) && (await CafeLean.send(socket, 'start_phase', { phase: 'create' })).ok;

@@ -19,10 +19,13 @@
       .votes { color: var(--accent); font-weight: 600; }
       .muted { color: var(--muted); font-size: 14px; }
       .hint { margin: 12px 0; }
+      [hidden] { display: none !important; }
       .join-panel { display:flex; align-items:center; gap: 16px; margin: 12px 12px 0; padding: 12px 16px; background: var(--panel); border:1px solid var(--line); border-radius: 12px; }
-      .qr { width: 96px; flex: none; border-radius: 8px; overflow: hidden; background:#fff; line-height: 0; }
+      .qr { width: 132px; flex: none; border-radius: 8px; overflow: hidden; background:#fff; line-height: 0; }
       .qr svg { width: 100%; height: auto; display:block; }
+      .qr.qr-missing { width: auto; max-width: 280px; padding: 10px 12px; background: transparent; border: 1px dashed #5b6aa5; color: #a3b0d4; font-size: 14px; line-height: 1.4; }
       .join-lead { font-weight: 600; font-size: 18px; }
+      .join-note { color: #fde68a; font-size: 14px; margin-top: 4px; }
       .join-how { color: var(--muted); font-size: 15px; }
       .join-url { font-size: 20px; font-weight: 700; color: #bfdbfe; overflow-wrap: anywhere; }
       /* Before and while topics are collected, joining is the main thing on screen */
@@ -56,6 +59,7 @@
           <div class="join-how">Scan the code, or go to</div>
           <div id="joinUrl" class="join-url"></div>
           <div class="join-how">Meeting code: <strong id="joinCode"></strong></div>
+          <div id="joinLocal" class="join-note" hidden>This address only works on this computer. Open the board through the address other people can reach.</div>
         </div>
       </section>
       <div class="cols">

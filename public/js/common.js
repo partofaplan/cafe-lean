@@ -212,7 +212,15 @@ window.CafeLean = (function(){
   const joinUrl = `${location.origin}/join/${meetingId}`;
   const shortUrl = (url) => url.replace(/^https?:\/\//, '');
 
+  // "Keep going 3 · Not sure 1 · Move on 2" for the question asked when a discussion's time is up.
+  const CONTINUE_LABELS = { up: 'Keep going', neutral: 'Not sure', down: 'Move on' };
+  function tallyText(tally){
+    return ['up', 'neutral', 'down'].map((key) => `${CONTINUE_LABELS[key]} ${tally[key] || 0}`).join(' · ');
+  }
+  // How a topic's vote count is shown; hidden counts are never sent by the server.
+  const votesText = (topic) => (topic.votes === null || topic.votes === undefined ? 'votes hidden' : `▲ ${topic.votes}`);
+
   function plural(n, word){ return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
-  return { meetingId, joinUrl, shortUrl, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, PHASE_NAMES };
+  return { meetingId, joinUrl, shortUrl, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, CONTINUE_LABELS, PHASE_NAMES };
 })();

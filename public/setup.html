@@ -22,6 +22,8 @@
       .qr { width: 160px; flex: none; border-radius: 8px; overflow: hidden; background:#fff; line-height: 0; }
       .qr svg { width: 100%; height: auto; display:block; }
       .qr.qr-missing { width: auto; max-width: 280px; padding: 10px 12px; background: transparent; border: 1px dashed #5b6aa5; color: #a3b0d4; font-size: 14px; line-height: 1.4; }
+      .check { display:flex; gap: 8px; align-items:flex-start; margin-top: 12px; line-height: 1.4; cursor: pointer; }
+      .check input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
       .steps li { margin-bottom: 14px; line-height: 1.5; }
       .phase { display:grid; grid-template-columns: 1fr auto; gap: 10px; align-items:center; margin-top: 12px; }
       .phase h3 { margin: 0; }
@@ -75,6 +77,10 @@
             <span class="muted">votes</span>
           </div>
         </div>
+        <label class="check">
+          <input id="hideVotes" type="checkbox" />
+          <span>Hide vote totals until voting ends <span class="muted">(so early votes do not sway later ones)</span></span>
+        </label>
         <div class="phase">
           <div>
             <h3>Discuss Topic</h3>

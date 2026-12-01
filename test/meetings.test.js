@@ -57,7 +57,7 @@ test('votes: only while voting, limited per participant, removable, and kept con
   for (const id of [a, a, b]) assert.equal(rules.castVote(m, 'p1', id).ok, true);
   assert.deepEqual(rules.castVote(m, 'p1', b), { ok: false, error: 'no_votes_left' });
   assert.equal(rules.castVote(m, 'p2', b).ok, true);
-  assert.deepEqual(rules.participantVotes(m, 'p1'), { topicCounts: { [a]: 2, [b]: 1 }, max: 3 });
+  assert.deepEqual(rules.participantVotes(m, 'p1'), { topicCounts: { [a]: 2, [b]: 1 }, max: 3, continueChoice: null });
   assert.equal(m.topics.find((t) => t.id === b).votes, 2);
 
   assert.equal(rules.removeVote(m, 'p1', a).ok, true);
@@ -332,4 +332,141 @@ test('the last phase is remembered after it ends, and an ended meeting can be re
   rules.endMeeting(m);
   rules.moveTopic(m, ids[1], 'doing');
   assert.equal(rules.meetingStateForClient(m).ended, false);
+});
+
+// ---- Continue vote and hidden counts ----
+
+test('when a discussion runs out of time the room is asked whether to keep going', () => {
+  const { m, ids } = meetingWithTopics([2, 1]);
+  rules.startPhase(m, { phase: 'voting' });
+  rules.expirePhase(m);
+  assert.equal(rules.continueTally(m), null, 'only discussions ask the question');
+  assert.deepEqual(rules.castContinueVote(m, 'p1', 'up'), { ok: false, error: 'no_continue_vote' });
+
+  rules.nextTopic(m);
+  assert.equal(rules.continueTally(m), null, 'not while the clock is running');
+  rules.expirePhase(m);
+  assert.deepEqual(rules.continueTally(m), { up: 0, neutral: 0, down: 0 });
+  for (const bad of ['yes', '', null, 1, {}, '__proto__']) {
+    assert.deepEqual(rules.castContinueVote(m, 'p1', bad), { ok: false, error: 'invalid_choice' });
+  }
+  rules.castContinueVote(m, 'p1', 'up');
+  rules.castContinueVote(m, 'p2', 'down');
+  rules.castContinueVote(m, 'p3', 'neutral');
+  rules.castContinueVote(m, 'p1', 'down'); // changing your mind replaces your answer
+  assert.deepEqual(rules.continueTally(m), { up: 0, neutral: 1, down: 2 });
+  assert.equal(rules.participantVotes(m, 'p1').continueChoice, 'down');
+  assert.equal(rules.participantVotes(m, 'p9').continueChoice, null);
+  assert.deepEqual(rules.meetingStateForClient(m).continueVote, { up: 0, neutral: 1, down: 2 });
+  assert.ok(!JSON.stringify(rules.meetingStateForClient(m)).includes('p1'));
+
+  // Keeping going closes the question; it is asked afresh next time
+  rules.addMinute(m);
+  assert.equal(rules.continueTally(m), null);
+  rules.expirePhase(m);
+  assert.deepEqual(rules.continueTally(m), { up: 0, neutral: 0, down: 0 });
+  // Moving on closes it too
+  rules.nextTopic(m);
+  assert.equal(rules.continueTally(m), null);
+  assert.equal(m.currentTopicId, ids[1]);
+  rules.expirePhase(m);
+  rules.endMeeting(m);
+  assert.equal(rules.continueTally(m), null);
+});
+
+test('hidden vote counts are withheld from everyone until voting ends', () => {
+  const { m, ids } = meetingWithTopics([0, 0]);
+  assert.deepEqual(rules.setOptions(m, { hideVotes: 'yes' }), { ok: false, error: 'invalid_option' });
+  assert.equal(rules.setOptions(m, {}).ok, true);
+  assert.equal(rules.meetingStateForClient(m).config.hideVotes, false);
+  rules.setOptions(m, { hideVotes: true });
+
+  rules.startPhase(m, { phase: 'voting' });
+  rules.castVote(m, 'p1', ids[1]);
+  rules.castVote(m, 'p2', ids[1]);
+  let state = rules.meetingStateForClient(m);
+  assert.equal(state.votesHidden, true);
+  assert.deepEqual(state.topics.map((t) => t.votes), [null, null]);
+  assert.equal(state.totals.votesCast, 2, 'the overall count is still shown so the room can see progress');
+  // The voter still sees their own votes
+  assert.deepEqual(rules.participantVotes(m, 'p1').topicCounts, { [ids[1]]: 1 });
+  // Still hidden when time is up but voting has not been closed
+  rules.expirePhase(m);
+  assert.equal(rules.meetingStateForClient(m).votesHidden, true);
+
+  rules.nextTopic(m);
+  state = rules.meetingStateForClient(m);
+  assert.equal(state.votesHidden, false);
+  assert.deepEqual(state.topics.map((t) => t.votes), [0, 2]);
+  assert.equal(m.currentTopicId, ids[1], 'the hidden winner is still discussed first');
+});
+
+// ---- Review fixes: hidden totals stay hidden, pause at zero, votes returned on delete ----
+
+test('hidden totals stay hidden however voting is interrupted, until a discussion starts', () => {
+  const hidden = (m) => rules.meetingStateForClient(m).votesHidden;
+  const { m, ids } = meetingWithTopics([0, 0]);
+  rules.setOptions(m, { hideVotes: true });
+  assert.equal(hidden(m), false, 'nothing to hide before anyone has voted');
+  rules.startPhase(m, { phase: 'voting' });
+  rules.castVote(m, 'p1', ids[0]);
+  assert.equal(hidden(m), true);
+  // Stopping the timer, or going back to collecting, used to reveal the totals to everyone
+  rules.endPhase(m);
+  assert.equal(hidden(m), true);
+  assert.deepEqual(rules.meetingStateForClient(m).topics.map((t) => t.votes), [null, null]);
+  rules.startPhase(m, { phase: 'create' });
+  assert.equal(hidden(m), true);
+  rules.startPhase(m, { phase: 'voting' });
+  assert.equal(hidden(m), true);
+  // Moving on to discussion is what reveals them
+  rules.nextTopic(m);
+  assert.equal(hidden(m), false);
+  assert.deepEqual(rules.meetingStateForClient(m).topics.map((t) => t.votes), [1, 0]);
+  // A second round of voting hides them again
+  rules.startPhase(m, { phase: 'voting' });
+  assert.equal(hidden(m), true);
+  rules.endMeeting(m);
+  assert.equal(hidden(m), false);
+});
+
+test('the hidden-totals switch: on mid-vote hides from then on, off shows them', () => {
+  const hidden = (m) => rules.meetingStateForClient(m).votesHidden;
+  const { m } = meetingWithTopics([0]);
+  rules.startPhase(m, { phase: 'voting' });
+  assert.equal(hidden(m), false);
+  rules.setOptions(m, { hideVotes: true });
+  assert.equal(hidden(m), true);
+  rules.setOptions(m, { hideVotes: false });
+  assert.equal(hidden(m), false);
+  // Switching it on between steps does not hide results that are already public
+  rules.endPhase(m);
+  rules.setOptions(m, { hideVotes: true });
+  assert.equal(hidden(m), false);
+});
+
+test('pausing a discussion whose time has already passed asks the room instead', () => {
+  const { m, ids } = meetingWithTopics([1]);
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });
+  m.phaseEndsAt = Date.now() - 20; // the server timer has not fired yet
+  assert.equal(rules.pausePhase(m).ok, true);
+  assert.equal(m.phaseRemainingMs, 0);
+  assert.deepEqual(rules.continueTally(m), { up: 0, neutral: 0, down: 0 });
+});
+
+test('deleting a topic says whose votes were returned', () => {
+  const { m, ids } = meetingWithTopics([0, 0]);
+  rules.startPhase(m, { phase: 'voting' });
+  rules.castVote(m, 'p1', ids[0]); rules.castVote(m, 'p1', ids[1]); rules.castVote(m, 'p2', ids[1]);
+  const result = rules.deleteTopic(m, ids[1]);
+  assert.deepEqual(result.voters.sort(), ['p1', 'p2']);
+  assert.deepEqual(rules.deleteTopic(m, ids[0]).voters, ['p1']);
+});
+
+test('the shortest timer can be lowered for tests but is a minute by default', () => {
+  const m = meeting(null);
+  rules.startPhase(m, { phase: 'create', minutes: 0.05 });
+  assert.equal(m.phaseTotalMs, 60_000);
+  rules.startPhase(m, { phase: 'create', minutes: 0.05 }, { minMs: 2000 });
+  assert.equal(m.phaseTotalMs, 3000);
 });

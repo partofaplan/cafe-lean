@@ -27,6 +27,7 @@ const progressBar = document.getElementById('phaseProgressBar');
 let state = null;
 let maxVotes = 3;
 let voted = new Map(); // topicId -> how many of my votes are on it
+let continueChoice = null; // my answer to "keep going?" when a discussion's time is up
 
 let submitting = false;
 async function submitTopic(){
@@ -67,10 +68,11 @@ function bannerText(view){
       : 'Waiting for the facilitator to start the next step.';
   }
   if (view.phase === 'create') return view.expired ? 'Time is up for adding topics. Waiting for the facilitator.' : 'Add the topics you want to talk about.';
-  if (view.phase === 'voting') return view.expired ? 'Voting time is up. Waiting for the facilitator.' : `Vote for the topics you care about. You have ${plural(maxVotes, 'vote')}.`;
+  if (view.phase === 'voting') return view.expired ? 'Voting time is up. Waiting for the facilitator.' : `Vote for the topics you care about. You have ${plural(maxVotes, 'vote')}.${state.votesHidden ? ' Totals are hidden until voting ends.' : ''}`;
   const current = state.topics.find((t) => t.id === state.currentTopicId);
   const subject = current ? `Discussing: ${current.title}` : 'Discussing';
-  return view.expired ? `${subject}. Time is up, the facilitator will decide whether to continue.` : subject;
+  // The question itself is in a card above the topics; say so here, where screen readers listen
+  return view.expired ? `${subject}. Time is up: keep going or move on? Answer at the top of this page.` : subject;
 }
 
 function updatePhaseUI(){
@@ -141,7 +143,10 @@ function render(){
       const res = await CafeLean.send(socket, 'vote', { topicId: t.id });
       if (!res.ok) { adjustLocalVotes(t.id, -1); render(); }
     };
-    const votes = document.createElement('span'); votes.className = 'vote-total'; votes.textContent = t.votes || 0;
+    const votes = document.createElement('span'); votes.className = 'vote-total';
+    const hidden = t.votes === null || t.votes === undefined;
+    votes.textContent = hidden ? '?' : t.votes;
+    if (hidden) { votes.title = 'Totals are hidden until voting ends'; votes.setAttribute('aria-label', 'Total hidden until voting ends'); }
     const downBtn = document.createElement('button'); downBtn.type = 'button'; downBtn.className = 'vote-arrow down'; downBtn.textContent = '▼';
     downBtn.setAttribute('aria-label', `Take back a vote from: ${t.title}`);
     downBtn.dataset.voteKey = `down:${t.id}`;
@@ -168,6 +173,7 @@ function render(){
     list.appendChild(div);
   }
   refreshRemaining();
+  renderContinue();
   // Re-drawing the list must not throw keyboard users back to the top of the page
   if (focused) {
     const again = Array.from(list.querySelectorAll('[data-vote-key]')).find((b) => b.dataset.voteKey === focused);
@@ -175,8 +181,40 @@ function render(){
   }
 }
 
-socket.on('state', (next) => { state = next; render(); });
-socket.on('your_votes', ({ topicCounts, max }) => {
+// The "keep going or move on?" question, shown while a discussion's time is up
+const continueCard = document.getElementById('continueCard');
+let questionOpen = false;
+function renderContinue(){
+  const open = !!(state && state.continueVote) && canTakePart;
+  continueCard.style.display = open ? '' : 'none';
+  if (open && !questionOpen) {
+    // A new question: bring it into view for someone scrolled down the list
+    continueCard.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  questionOpen = open;
+  if (!open) return;
+  const current = state.topics.find((t) => t.id === state.currentTopicId);
+  document.getElementById('continueTitle').textContent = current ? `Time is up. Keep discussing "${current.title}"?` : 'Time is up. Keep discussing this topic?';
+  for (const button of continueCard.querySelectorAll('.choice')) {
+    button.setAttribute('aria-pressed', String(button.dataset.choice === continueChoice));
+  }
+  document.getElementById('continueNote').textContent = continueChoice
+    ? `Thanks. So far: ${CafeLean.tallyText(state.continueVote)}. You can change your answer.`
+    : 'Your answer helps the facilitator decide.';
+}
+for (const button of continueCard.querySelectorAll('.choice')) {
+  button.onclick = async () => {
+    const previous = continueChoice;
+    continueChoice = button.dataset.choice; renderContinue();
+    const res = await CafeLean.send(socket, 'continue_vote', { choice: button.dataset.choice });
+    // If the question closed while the tap was on its way, there is no earlier answer to go back to
+    if (!res.ok) { continueChoice = state && state.continueVote ? previous : null; renderContinue(); }
+  };
+}
+
+socket.on('state', (next) => { state = next; if (!state.continueVote) continueChoice = null; render(); });
+socket.on('your_votes', ({ topicCounts, max, continueChoice: choice }) => {
+  continueChoice = choice || null;
   voted = new Map();
   if (topicCounts && typeof topicCounts === 'object') {
     for (const [topicId, count] of Object.entries(topicCounts)) {

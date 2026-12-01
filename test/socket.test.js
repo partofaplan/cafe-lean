@@ -419,3 +419,136 @@ test('facilitator flow over sockets', async (t) => {
     void p;
   });
 });
+
+test('continue vote and hidden counts over sockets', async (t) => {
+  const app = await startApp();
+  t.after(() => app.stop());
+
+  await t.test('only participants answer, each once, and the facilitator sees the tally', async () => {
+    const { m, p, admin, startPhase, addTopic } = await setup(app, 'CONT1');
+    const viewer = await app.joinViewer(m.meetingId);
+    const cookie = await app.participantCookie(m.meetingId);
+    const p2 = await app.joinWithCookie(m.meetingId, cookie);
+    await startPhase('create');
+    const topic = await addTopic('A');
+    await startPhase('discuss', { topicId: topic.id });
+    assert.deepEqual(await call(p, 'continue_vote', { choice: 'up' }), { ok: false, error: 'no_continue_vote' });
+
+    // Let the timer run out the way the server does it
+    const meeting = app.meetings.get('CONT1');
+    require('../src/meetings').expirePhase(meeting);
+    assert.deepEqual(await call(admin, 'continue_vote', { choice: 'up' }), { ok: false, error: 'not_participant' });
+    assert.deepEqual(await call(viewer, 'continue_vote', { choice: 'up' }), { ok: false, error: 'not_participant' });
+    assert.deepEqual(await call(p, 'continue_vote', { choice: 'up' }), { ok: true });
+    assert.deepEqual(await call(p2, 'continue_vote', { choice: 'down' }), { ok: true });
+    assert.deepEqual(await call(p2, 'continue_vote', { choice: 'neutral' }), { ok: true });
+    const s = await stateWhere(admin, (x) => x.continueVote && x.continueVote.neutral === 1);
+    assert.deepEqual(s.continueVote, { up: 1, neutral: 1, down: 0 });
+    await votesWhere(p2, (v) => v.continueChoice === 'neutral');
+
+    // A second tab of the same browser shares the answer rather than adding one
+    const p2tab = await app.joinWithCookie(m.meetingId, cookie);
+    assert.equal(p2tab.lastVotes.continueChoice, 'neutral');
+    await call(p2tab, 'continue_vote', { choice: 'down' });
+    assert.deepEqual((await stateWhere(admin, (x) => x.continueVote && x.continueVote.down === 1)).continueVote, { up: 1, neutral: 0, down: 1 });
+
+    await call(admin, 'add_minute', {});
+    assert.equal((await stateWhere(admin, (x) => !x.phasePaused)).continueVote, null);
+  });
+
+  await t.test('the server asks the question itself when the discussion timer fires', async () => {
+    const { m, admin, startPhase, addTopic } = await setup(app, 'CONT2');
+    await startPhase('create');
+    const topic = await addTopic('A');
+    await startPhase('discuss', { topicId: topic.id });
+    app.meetings.get(m.meetingId).phaseEndsAt = Date.now() + 150;
+    await call(admin, 'pause_phase', {});
+    await call(admin, 'resume_phase', {}); // reschedules the server timer for the shortened end
+    const s = await stateWhere(admin, (x) => x.phasePaused && x.phaseRemainingMs === 0, 3000);
+    assert.deepEqual(s.continueVote, { up: 0, neutral: 0, down: 0 });
+  });
+
+  await t.test('with hidden counts, no role receives per-topic numbers during voting', async () => {
+    const { m, p, admin, startPhase, addTopic } = await setup(app, 'HIDE1');
+    const viewer = await app.joinViewer(m.meetingId);
+    assert.deepEqual(await call(p, 'set_options', { hideVotes: true }), { ok: false, error: 'not_authorized' });
+    assert.deepEqual(await call(admin, 'set_options', { hideVotes: true }), { ok: true });
+    await startPhase('create');
+    const topic = await addTopic('Secret favourite');
+    await startPhase('voting');
+    await call(p, 'vote', { topicId: topic.id });
+    for (const socket of [admin, p, viewer]) {
+      const s = await stateWhere(socket, (x) => x.totals.votesCast === 1);
+      assert.equal(s.votesHidden, true);
+      assert.equal(s.topics[0].votes, null);
+    }
+    assert.deepEqual(p.lastVotes.topicCounts, { [topic.id]: 1 });
+    await call(admin, 'next_topic', {});
+    const revealed = await stateWhere(viewer, (x) => x.phase === 'discuss');
+    assert.equal(revealed.topics[0].votes, 1);
+    // The setting survives a save and reload
+    app.flush();
+    const saved = JSON.parse(require('fs').readFileSync(require('path').join(app.dataDir, 'state.json'), 'utf8'));
+    assert.equal(saved.HIDE1.hideVotes, true);
+  });
+});
+
+test('review fixes for the continue vote and hidden totals', async (t) => {
+  await t.test("every tab of one browser sees that browser's votes and answer", async () => {
+    const app = await startApp({ limits: { minPhaseMs: 150 } });
+    t.after(() => app.stop());
+    const { m, admin, startPhase } = await setup(app, 'TABS1');
+    const cookie = await app.participantCookie(m.meetingId);
+    const tab1 = await app.joinWithCookie(m.meetingId, cookie);
+    const tab2 = await app.joinWithCookie(m.meetingId, cookie);
+    await startPhase('create');
+    const { topicId } = await call(tab1, 'submit_topic', { title: 'A' });
+    await startPhase('voting');
+    await call(tab1, 'vote', { topicId });
+    await votesWhere(tab2, (v) => v.topicCounts[topicId] === 1);
+
+    // The facilitator deletes the topic: both tabs get the vote back
+    await call(admin, 'delete_topic', { topicId });
+    await votesWhere(tab1, (v) => Object.keys(v.topicCounts).length === 0);
+    await votesWhere(tab2, (v) => Object.keys(v.topicCounts).length === 0);
+
+    const again = (await call(tab1, 'submit_topic', { title: 'B' })).topicId;
+    assert.equal(again, undefined, 'collecting is over');
+    await call(admin, 'submit_topic', { title: 'B' });
+    const b = (await stateWhere(admin, (x) => x.topics.length === 1)).topics[0].id;
+    await call(admin, 'start_phase', { phase: 'discuss', topicId: b, minutes: 0.001 });
+    await stateWhere(tab1, (x) => !!x.continueVote, 3000);
+    await call(tab2, 'continue_vote', { choice: 'neutral' });
+    await votesWhere(tab1, (v) => v.continueChoice === 'neutral');
+  });
+
+  await t.test('after a restart an expired discussion asks again and hidden totals are still hidden', async () => {
+    const first = await startApp({ keepDataDir: true, limits: { minPhaseMs: 100 } });
+    const { m, p, admin, startPhase, addTopic } = await setup(first, 'RESTORE9');
+    await call(admin, 'set_options', { hideVotes: true });
+    await startPhase('create');
+    const a = await addTopic('A'); await addTopic('B');
+    await startPhase('voting');
+    await call(p, 'vote', { topicId: a.id });
+    await first.stop();
+
+    const second = await startApp({ dataDir: first.dataDir, keepDataDir: true, limits: { minPhaseMs: 100 } });
+    let viewer = await second.joinViewer('RESTORE9');
+    assert.equal(viewer.lastState.config.hideVotes, true);
+    assert.equal(viewer.lastState.votesHidden, true);
+    assert.deepEqual(viewer.lastState.topics.map((x) => x.votes), [null, null]);
+    const admin2 = await second.joinAdmin(m);
+    await call(admin2, 'next_topic', {});
+    assert.equal((await stateWhere(viewer, (x) => x.phase === 'discuss')).votesHidden, false);
+    // Let the discussion run out, then restart while it is waiting on the room
+    await call(admin2, 'start_phase', { phase: 'discuss', topicId: a.id, minutes: 0.001 });
+    await stateWhere(viewer, (x) => !!x.continueVote, 3000);
+    await second.stop();
+
+    const third = await startApp({ dataDir: first.dataDir });
+    t.after(() => third.stop());
+    viewer = await third.joinViewer('RESTORE9');
+    assert.deepEqual(viewer.lastState.continueVote, { up: 0, neutral: 0, down: 0 });
+    assert.equal(viewer.lastState.votesHidden, false);
+  });
+});

@@ -42,6 +42,7 @@ const durDiscuss = document.getElementById('durDiscuss');
 const voteLimitInput = document.getElementById('voteLimit');
 const voteLimitLabel = document.getElementById('voteLimitLabel');
 const votesInfo = document.getElementById('votesInfo');
+const hideVotesInput = document.getElementById('hideVotes');
 const saveBtn = document.getElementById('saveDur');
 const startBtn = document.getElementById('startCreate');
 const openAdminBtn = document.getElementById('openAdmin');
@@ -68,7 +69,7 @@ function renderVoteLimit(limit){
   voteLimitLabel.textContent = label;
   votesInfo.textContent = label;
 }
-for (const input of [durCreate, durVote, durDiscuss, voteLimitInput]) {
+for (const input of [durCreate, durVote, durDiscuss, voteLimitInput, hideVotesInput]) {
   input.addEventListener('input', () => { edited = true; });
 }
 voteLimitInput.addEventListener('input', () => renderVoteLimit(voteLimitInput.value));
@@ -103,6 +104,7 @@ function showState(state){
     voteLimitInput.value = state.config.maxVotesPerParticipant;
     renderVoteLimit(state.config.maxVotesPerParticipant);
   }
+  if (state.config) hideVotesInput.checked = !!state.config.hideVotes;
 }
 
 // Saves every setting on the page. Resolves true when the server accepted them all.
@@ -112,6 +114,8 @@ async function saveSettings(){
   if (!durations.ok) return false;
   const votes = await CafeLean.send(socket, 'set_vote_limit', { maxVotes: voteLimitInput.value });
   if (!votes.ok) return false;
+  const options = await CafeLean.send(socket, 'set_options', { hideVotes: hideVotesInput.checked });
+  if (!options.ok) return false;
   edited = false;
   if (lastState) showState(lastState); // show what the server actually stored
   return true;

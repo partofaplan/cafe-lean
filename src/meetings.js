@@ -11,7 +11,8 @@ const fail = (error) => ({ ok: false, error });
 /**
  * Meeting: { id, adminTokenHash, topics: Topic[], votesByParticipant: Map<participantId, Map<topicId, count>>,
  *            maxVotesPerParticipant, durations, phase, phaseEndsAt, phasePaused, phaseRemainingMs, phaseTotalMs,
- *            currentTopicId, endedAt, createdAt, lastActivityAt }
+ *            currentTopicId, endedAt, createdAt, lastActivityAt,
+ *            hideVotes, continueVote: null | Map<participantId, 'up'|'neutral'|'down'> }
  * Topic:   { id, title, authorId, votes, column: 'todo'|'doing'|'done', createdAt }
  */
 function newMeeting({ id, adminTokenHash, config }) {
@@ -31,6 +32,9 @@ function newMeeting({ id, adminTokenHash, config }) {
     currentTopicId: null,
     endedAt: null, // set when the facilitator ends the meeting
     lastPhase: null, // the most recent phase that ran, kept after it ends
+    hideVotes: false, // keep vote counts secret until voting ends
+    votesRevealed: true, // false from the start of a hidden vote until a discussion starts or the meeting ends
+    continueVote: null, // open while a discussion's time is up: keep going or move on?
     createdAt: now,
     lastActivityAt: now,
   };
@@ -65,6 +69,7 @@ function participantVotes(meeting, participantId) {
   return {
     topicCounts: record ? Object.fromEntries(record) : {},
     max: meeting.maxVotesPerParticipant,
+    continueChoice: (meeting.continueVote && meeting.continueVote.get(participantId)) || null,
   };
 }
 
@@ -186,6 +191,7 @@ function nextTopic(meeting, { from } = {}) {
   meeting.currentTopicId = null;
   if (!next) {
     endPhase(meeting);
+    meeting.votesRevealed = true;
     return ok({ topicId: null });
   }
   startPhase(meeting, { phase: 'discuss', topicId: next.id });
@@ -200,6 +206,7 @@ function reopenMeeting(meeting) {
 }
 
 function endMeeting(meeting) {
+  meeting.votesRevealed = true;
   finishDiscussedTopics(meeting, null);
   meeting.currentTopicId = null;
   endPhase(meeting);
@@ -218,12 +225,13 @@ function deleteTopic(meeting, topicId) {
   const topic = findTopic(meeting, topicId);
   if (!topic) return fail('unknown_topic');
   meeting.topics = meeting.topics.filter((t) => t.id !== topic.id);
+  const voters = []; // participants who get votes back and need to be told
   for (const [participantId, record] of meeting.votesByParticipant) {
-    record.delete(topic.id);
+    if (record.delete(topic.id)) voters.push(participantId);
     if (record.size === 0) meeting.votesByParticipant.delete(participantId);
   }
   if (meeting.currentTopicId === topic.id) clearCurrentTopic(meeting);
-  return ok();
+  return ok({ voters });
 }
 
 function toInt(value) {
@@ -250,7 +258,7 @@ function setVoteLimit(meeting, maxVotes) {
   return ok();
 }
 
-function startPhase(meeting, { phase, minutes, topicId }) {
+function startPhase(meeting, { phase, minutes, topicId }, { minMs = 60_000 } = {}) {
   if (!PHASES.includes(phase)) return fail('invalid_phase');
   if (phase === 'discuss') {
     const topic = findTopic(meeting, topicId) || findTopic(meeting, meeting.currentTopicId);
@@ -260,7 +268,11 @@ function startPhase(meeting, { phase, minutes, topicId }) {
     meeting.currentTopicId = topic.id;
   }
   const durationMin = (typeof minutes === 'number' && Number.isFinite(minutes)) ? minutes : meeting.durations[phase];
-  const ms = Math.max(60_000, Math.min(60 * 60_000, Math.round(durationMin * 60_000)));
+  const ms = Math.max(minMs, Math.min(60 * 60_000, Math.round(durationMin * 60_000)));
+  // Hidden totals stay hidden from the moment voting starts until the group moves on to
+  // discussing: stopping the timer or going back to collecting must not reveal them early.
+  if (phase === 'voting' && meeting.hideVotes) meeting.votesRevealed = false;
+  if (phase === 'discuss') meeting.votesRevealed = true;
   meeting.phase = phase;
   meeting.lastPhase = phase;
   meeting.phaseEndsAt = Date.now() + ms;
@@ -268,6 +280,7 @@ function startPhase(meeting, { phase, minutes, topicId }) {
   meeting.phaseRemainingMs = null;
   meeting.phaseTotalMs = ms;
   meeting.endedAt = null; // starting anything reopens an ended meeting
+  meeting.continueVote = null;
   return ok();
 }
 
@@ -281,6 +294,7 @@ function addMinute(meeting) {
     meeting.phaseEndsAt = now + 60_000;
     meeting.phasePaused = false;
     meeting.phaseRemainingMs = null;
+    meeting.continueVote = null; // the room's answer was "keep going"; ask again next time
   } else if (meeting.phasePaused) {
     meeting.phaseRemainingMs = Math.min(MAX_PHASE_MS, meeting.phaseRemainingMs + 60_000);
   } else {
@@ -298,12 +312,15 @@ function endPhase(meeting) {
   meeting.phasePaused = false;
   meeting.phaseRemainingMs = null;
   meeting.phaseTotalMs = null;
+  meeting.continueVote = null;
   return ok();
 }
 
 function pausePhase(meeting) {
   if (!meeting.phase || meeting.phasePaused) return fail('not_running');
   const now = Date.now();
+  // Time has already run out (the server's own timer is a moment behind): that is an expiry, not a pause
+  if (meeting.phaseEndsAt && meeting.phaseEndsAt <= now) { expirePhase(meeting); return ok(); }
   meeting.phaseRemainingMs = Math.max(0, (meeting.phaseEndsAt || now) - now);
   meeting.phaseEndsAt = null;
   meeting.phasePaused = true;
@@ -324,10 +341,42 @@ function expirePhase(meeting) {
   meeting.phasePaused = true;
   meeting.phaseRemainingMs = 0;
   meeting.phaseEndsAt = null;
+  // When a discussion runs out of time, the room is asked whether to keep going.
+  meeting.continueVote = meeting.phase === 'discuss' ? new Map() : null;
+}
+
+const CONTINUE_CHOICES = ['up', 'neutral', 'down']; // keep going / not sure / move on
+
+// One answer per participant; answering again changes it.
+function castContinueVote(meeting, participantId, choice) {
+  if (!meeting.continueVote) return fail('no_continue_vote');
+  if (!CONTINUE_CHOICES.includes(choice)) return fail('invalid_choice');
+  meeting.continueVote.set(participantId, choice);
+  return ok();
+}
+
+function continueTally(meeting) {
+  if (!meeting.continueVote) return null;
+  const tally = { up: 0, neutral: 0, down: 0 };
+  for (const choice of meeting.continueVote.values()) tally[choice] += 1;
+  return tally;
+}
+
+function setOptions(meeting, { hideVotes }) {
+  if (hideVotes !== undefined) {
+    if (typeof hideVotes !== 'boolean') return fail('invalid_option');
+    // Switching it on while people are voting hides from now on; switching it off is the
+    // facilitator choosing to show the totals.
+    if (hideVotes && !meeting.hideVotes && meeting.phase === 'voting') meeting.votesRevealed = false;
+    if (!hideVotes) meeting.votesRevealed = true;
+    meeting.hideVotes = hideVotes;
+  }
+  return ok();
 }
 
 // What every client in the room may see. No tokens, no participant ids, no authorship.
 function meetingStateForClient(meeting, { participants = 0 } = {}) {
+  const votesHidden = !!meeting.hideVotes && meeting.votesRevealed === false;
   let votesCast = 0;
   for (const record of meeting.votesByParticipant.values()) {
     for (const n of record.values()) votesCast += n;
@@ -337,14 +386,17 @@ function meetingStateForClient(meeting, { participants = 0 } = {}) {
     topics: meeting.topics.map((t) => ({
       id: t.id,
       title: t.title,
-      votes: t.votes,
+      // Hidden counts are withheld here, on the server, so no client can peek.
+      votes: votesHidden ? null : t.votes,
       column: t.column,
       createdAt: t.createdAt,
     })),
     // `voters` is how many different people the votes came from, so a facilitator can spot
     // a tally that does not match the room.
     totals: { participants, votesCast, voters: meeting.votesByParticipant.size },
-    config: { maxVotesPerParticipant: meeting.maxVotesPerParticipant },
+    config: { maxVotesPerParticipant: meeting.maxVotesPerParticipant, hideVotes: !!meeting.hideVotes },
+    votesHidden,
+    continueVote: continueTally(meeting),
     phase: meeting.phase,
     phaseEndsAt: meeting.phaseEndsAt,
     phasePaused: meeting.phasePaused,
@@ -386,5 +438,9 @@ module.exports = {
   pausePhase,
   resumePhase,
   expirePhase,
+  castContinueVote,
+  continueTally,
+  setOptions,
+  CONTINUE_CHOICES,
   meetingStateForClient,
 };

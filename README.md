@@ -90,6 +90,7 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 - `DATA_DIR`: where `state.json` is written (default `./data`)
 - `SESSION_SECRET`: secret used to sign the identity cookie (at least 32 characters). If unset, one is generated and kept in `DATA_DIR/secret.key`
 - `TRUST_PROXY`: number of reverse proxies in front of the app (default `0`, or `1` on Cloud Run). Set it when running behind an ingress or load balancer so limits apply per visitor; Cloud Run behind an external load balancer needs `2`
+- `MIN_PHASE_SECONDS`: shortest timer the server will run (default `60`); only useful for automated tests
 - `MEETING_TTL_HOURS`: meetings untouched for this long are deleted (default `720`, 30 days)
 - `UNUSED_MEETING_TTL_HOURS`: meetings in which nothing ever happened are deleted after this long (default `24`)
 - `MAX_MEETINGS`, `MAX_TOPICS`, `MAX_TOPICS_PER_PARTICIPANT`: caps (defaults `5000`, `200`, `10`). At the meeting cap, the oldest never-used meeting is replaced
@@ -120,7 +121,9 @@ Rules worth knowing:
 - Participants can add topics only while topics are being collected. The facilitator can add a topic at any time.
 - Participants can vote, and take votes back, only while voting is open (3 votes each by default). Only topics still in To Discuss can be voted on.
 - One topic is discussed at a time. Bringing another into Discussing finishes the previous one; finishing or deleting the current topic stops its timer.
-- When a timer reaches zero the meeting waits: the facilitator adds a minute or moves on.
+- When a timer reaches zero the meeting waits: the facilitator adds a minute or moves on. Voting and adding topics are closed while it waits.
+- When a *discussion* timer reaches zero, participants are asked **Keep going / Not sure / Move on**. Each person has one answer and can change it; the facilitator and the board see the tally. Adding a minute or moving on closes the question.
+- **Hide vote totals until voting ends** (in Settings or on the setup page) keeps per-topic totals secret while people vote, so early votes do not sway later ones. The totals are withheld by the server, not just hidden on screen; everyone still sees their own votes and how many votes have been cast overall.
 - Countdowns use the server's clock, and pages reconnect and catch up automatically after losing signal.
 
 ### Getting people in

@@ -71,6 +71,8 @@ function limitsFromEnv(env = process.env) {
     maxPayloadBytes: 16 * 1024,
     // State is sent to a meeting at most this often; changes in between are merged
     broadcastMs: 100,
+    // Shortest timer the server will run. One minute in real use; tests lower it to stay fast.
+    minPhaseMs: intFromEnv(env.MIN_PHASE_SECONDS, 60) * 1000,
   };
 }
 
@@ -394,12 +396,17 @@ function createApp(options = {}) {
       return result;
     }
 
-    const sendYourVotes = (meeting) => socket.emit('your_votes', rules.participantVotes(meeting, session.participantId));
+    // A participant's private view (their votes, their answer) goes to every tab and device
+    // that browser has open, so they never disagree with each other.
+    const participantRoom = (meeting, participantId) => `${meeting.id}:p:${participantId}`;
+    const sendVotesTo = (meeting, participantId) => io.to(participantRoom(meeting, participantId)).emit('your_votes', rules.participantVotes(meeting, participantId));
+    const sendYourVotes = (meeting) => sendVotesTo(meeting, session.participantId);
 
     function leave() {
       const previous = session.meeting;
       if (!previous) return;
       socket.leave(previous.id);
+      if (session.participantId) socket.leave(participantRoom(previous, session.participantId));
       const stillThere = meetings.get(previous.id) === previous;
       if (session.participantId && stillThere && trackParticipant(previous.id, session.participantId, -1)) {
         broadcast(previous);
@@ -432,7 +439,8 @@ function createApp(options = {}) {
       socket.join(meetingId);
       socket.emit('state', stateFor(meeting));
       if (session.participantId) {
-        sendYourVotes(meeting);
+        socket.join(participantRoom(meeting, session.participantId));
+        socket.emit('your_votes', rules.participantVotes(meeting, session.participantId));
         if (trackParticipant(meetingId, session.participantId, 1)) broadcast(meeting);
       }
       return { ok: true, role };
@@ -459,13 +467,27 @@ function createApp(options = {}) {
     });
 
     // Moving or deleting the topic under discussion can end the discussion, hence the timer sync.
+    // Participants answer "keep going or move on?" when a discussion's time is up
+    handle('continue_vote', { participant: true }, (payload, meeting) => {
+      const result = commit(meeting, rules.castContinueVote(meeting, session.participantId, payload.choice));
+      if (result.ok) sendYourVotes(meeting);
+      return result;
+    });
+
+    handle('set_options', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.setOptions(meeting, payload))
+    ));
+
     handle('move_topic', { admin: true }, (payload, meeting) => (
       commit(meeting, rules.moveTopic(meeting, payload.topicId, payload.column), { timer: true })
     ));
 
-    handle('delete_topic', { admin: true }, (payload, meeting) => (
-      commit(meeting, rules.deleteTopic(meeting, payload.topicId), { timer: true })
-    ));
+    handle('delete_topic', { admin: true }, (payload, meeting) => {
+      const { voters, ...result } = commit(meeting, rules.deleteTopic(meeting, payload.topicId), { timer: true });
+      // People who had voted for it get those votes back: tell them, or their count stays wrong
+      for (const participantId of voters || []) sendVotesTo(meeting, participantId);
+      return result;
+    });
 
     // Admin: finish the current topic and start discussing the top remaining one
     handle('next_topic', { admin: true }, (payload, meeting) => {
@@ -492,7 +514,7 @@ function createApp(options = {}) {
 
     // Admin: start a phase with optional minutes override
     handle('start_phase', { admin: true }, (payload, meeting) => (
-      commit(meeting, rules.startPhase(meeting, payload), { timer: true })
+      commit(meeting, rules.startPhase(meeting, payload, { minMs: limits.minPhaseMs }), { timer: true })
     ));
 
     // Admin: add one minute to current phase timer

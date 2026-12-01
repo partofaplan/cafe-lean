@@ -1,10 +1,24 @@
 const startBtn = document.getElementById('startBtn');
 const joinBtn = document.getElementById('joinBtn');
+const notice = document.getElementById('notice');
 
 function norm(code){ return (code || '').toUpperCase().replace(/[^A-Z0-9]/g,''); }
+function hasToken(meetingId){ try { return !!localStorage.getItem(`adminToken:${meetingId}`); } catch { return false; } }
+
+// Arriving here from a link to a meeting that does not exist (or has expired).
+const missing = new URLSearchParams(location.search).get('missing');
+if (missing !== null) {
+  const code = norm(missing).slice(0, 12);
+  notice.textContent = code
+    ? `We could not find a meeting with the code ${code}. It may have been mistyped or the meeting may have ended. Check the link or code and choose Join Meeting to try again.`
+    : 'We could not find that meeting. Check the link or code and choose Join Meeting to try again.';
+  notice.style.display = '';
+  history.replaceState(null, '', '/');
+}
 
 startBtn.addEventListener('click', async () => {
-  const input = prompt('Enter a meeting code (4-12 letters/numbers):');
+  const input = prompt('Choose a code for your new meeting (4-12 letters/numbers). People will use it to join:');
+  if (input === null) return;
   const meetingId = norm(input);
   if (!meetingId || meetingId.length < 4 || meetingId.length > 12) return toast('Invalid code. Use 4-12 letters/numbers.', 'error');
   try {
@@ -14,10 +28,10 @@ startBtn.addEventListener('click', async () => {
       body: JSON.stringify({ meetingId })
     });
     if (!res.ok) {
-      // If meeting already exists, go to setup page (token must already be saved on this device)
       if (res.status === 409) {
-        location.href = `/setup/${meetingId}`;
-        return;
+        // Our own meeting from earlier on this device: go back to it. Otherwise say the code is taken.
+        if (hasToken(meetingId)) { location.href = `/admin/${meetingId}`; return; }
+        return toast(`The code ${meetingId} is already in use. Choose a different code, or use Join Meeting to take part in that meeting.`, 'error', 6000);
       }
       const data = await res.json().catch(()=>({}));
       return toast(data.error || 'Failed to create meeting', 'error');
@@ -31,7 +45,7 @@ startBtn.addEventListener('click', async () => {
 });
 
 joinBtn.addEventListener('click', () => {
-  const input = prompt('Enter meeting code to join:');
+  const input = prompt('Enter the meeting code (the last part of the link you were sent):');
   const meetingId = norm(input);
   if (!meetingId) return;
   location.href = `/join/${meetingId}`;

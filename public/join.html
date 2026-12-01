@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -34,6 +34,11 @@
       .vote-total { font-weight:600; color:var(--accent); min-width:24px; text-align:right; }
       .your-votes { font-size:12px; color:#bfdbfe; background:#10224f; border:1px solid #1d4ed8; border-radius:999px; padding:2px 8px; }
       .muted { color: var(--muted); font-size: 14px; }
+      .hint { margin-top: 8px; }
+      .item-main { flex: 1; }
+      .item-status { margin-top: 4px; }
+      button:disabled { opacity: 0.45; cursor: not-allowed; }
+      .phase-waiting { background: #111a3b; border: 1px solid #2b3a79; color: #c7d2fe; }
       .progress { position: relative; width: 240px; height: 8px; background: #0f1630; border:1px solid #23305f; border-radius: 999px; overflow: hidden; }
       .progress .bar { height: 100%; width: 0%; background: linear-gradient(90deg, #2563eb, #60a5fa); transition: width 0.3s ease; }
       .phase-banner { margin: 12px 0; padding: 10px 12px; border-radius: 10px; font-weight: 600; }
@@ -43,6 +48,7 @@
     </style>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/ui.js"></script>
+    <script src="/js/common.js"></script>
   </head>
   <body>
     <header>
@@ -54,10 +60,10 @@
       <div class="progress" title="Phase progress" style="margin: 8px 16px 0 16px;"><div id="phaseProgressBar" class="bar"></div></div>
     </header>
     <div class="container">
-      <div id="phaseBanner" class="phase-banner" style="display:none;">—</div>
+      <div id="phaseBanner" class="phase-banner" role="status" aria-live="polite" style="display:none;">—</div>
       <div id="createCard" class="card">
         <div class="row">
-          <input id="topicInput" type="text" placeholder="Propose a topic" maxlength="200" />
+          <input id="topicInput" type="text" placeholder="Propose a topic" maxlength="200" aria-label="Propose a topic" />
           <button id="submitBtn">Submit</button>
         </div>
         <div class="muted" id="submitHelp" style="margin-top:6px;">Max 200 characters. Everyone can see your topic title.</div>

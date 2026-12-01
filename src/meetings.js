@@ -10,7 +10,7 @@ const fail = (error) => ({ ok: false, error });
 
 /**
  * Meeting: { id, adminTokenHash, topics: Topic[], votesByParticipant: Map<participantId, Map<topicId, count>>,
- *            maxVotesPerParticipant, durations, phase, phaseEndsAt, phasePaused, phaseRemainingMs,
+ *            maxVotesPerParticipant, durations, phase, phaseEndsAt, phasePaused, phaseRemainingMs, phaseTotalMs,
  *            currentTopicId, createdAt, lastActivityAt }
  * Topic:   { id, title, authorId, votes, column: 'todo'|'doing'|'done', createdAt }
  */
@@ -27,6 +27,7 @@ function newMeeting({ id, adminTokenHash, config }) {
     phaseEndsAt: null,
     phasePaused: false,
     phaseRemainingMs: null,
+    phaseTotalMs: null, // full length of the current timer, for progress bars
     currentTopicId: null,
     createdAt: now,
     lastActivityAt: now,
@@ -70,6 +71,14 @@ function findTopic(meeting, topicId) {
   return meeting.topics.find((t) => t.id === topicId) || null;
 }
 
+// Whether `phase` is the current phase and its time has not run out. A paused timer with time
+// left still counts as open (the clock is stopped, the activity is not); an expired one does not.
+function phaseOpen(meeting, phase) {
+  if (meeting.phase !== phase) return false;
+  if (meeting.phasePaused) return (meeting.phaseRemainingMs || 0) > 0;
+  return !meeting.phaseEndsAt || meeting.phaseEndsAt > Date.now();
+}
+
 // Trims, removes control and invisible characters and caps the length. Returns null if nothing
 // visible is left. Direction overrides and zero-width characters are dropped so a title cannot
 // be blank-looking or visually reordered; the cap counts whole characters, never half an emoji.
@@ -82,7 +91,8 @@ function cleanTitle(raw) {
 }
 
 function addTopic(meeting, participantId, rawTitle, { limits, makeId }) {
-  if (meeting.phase && meeting.phase !== 'create') return fail('not_create_phase');
+  if (meeting.phase !== 'create') return fail('not_create_phase');
+  if (!phaseOpen(meeting, 'create')) return fail('time_up');
   const title = cleanTitle(rawTitle);
   if (!title) return fail('invalid_title');
   if (meeting.topics.length >= limits.maxTopics) return fail('meeting_full');
@@ -95,8 +105,10 @@ function addTopic(meeting, participantId, rawTitle, { limits, makeId }) {
 
 function castVote(meeting, participantId, topicId) {
   if (meeting.phase !== 'voting') return fail('voting_closed');
+  if (!phaseOpen(meeting, 'voting')) return fail('time_up');
   const topic = findTopic(meeting, topicId);
   if (!topic) return fail('unknown_topic');
+  if (topic.column !== 'todo') return fail('topic_closed');
   if (votesUsed(meeting, participantId) >= meeting.maxVotesPerParticipant) return fail('no_votes_left');
   let record = meeting.votesByParticipant.get(participantId);
   if (!record) { record = new Map(); meeting.votesByParticipant.set(participantId, record); }
@@ -106,6 +118,9 @@ function castVote(meeting, participantId, topicId) {
 }
 
 function removeVote(meeting, participantId, topicId) {
+  // Votes are final once voting closes; otherwise they could be pulled mid-discussion and never re-cast.
+  if (meeting.phase !== 'voting') return fail('voting_closed');
+  if (!phaseOpen(meeting, 'voting')) return fail('time_up');
   const topic = findTopic(meeting, topicId);
   if (!topic) return fail('unknown_topic');
   const record = meeting.votesByParticipant.get(participantId);
@@ -123,8 +138,15 @@ function moveTopic(meeting, topicId, column) {
   if (!topic) return fail('unknown_topic');
   topic.column = column;
   if (column === 'doing') meeting.currentTopicId = topic.id;
-  else if (meeting.currentTopicId === topic.id) meeting.currentTopicId = null;
+  else if (meeting.currentTopicId === topic.id) clearCurrentTopic(meeting);
   return ok();
+}
+
+// The topic under discussion is gone (finished, moved back or deleted): a discussion timer
+// with nothing to discuss makes no sense, so the discussion phase ends with it.
+function clearCurrentTopic(meeting) {
+  meeting.currentTopicId = null;
+  if (meeting.phase === 'discuss') endPhase(meeting);
 }
 
 function deleteTopic(meeting, topicId) {
@@ -135,7 +157,7 @@ function deleteTopic(meeting, topicId) {
     record.delete(topic.id);
     if (record.size === 0) meeting.votesByParticipant.delete(participantId);
   }
-  if (meeting.currentTopicId === topic.id) meeting.currentTopicId = null;
+  if (meeting.currentTopicId === topic.id) clearCurrentTopic(meeting);
   return ok();
 }
 
@@ -168,6 +190,7 @@ function startPhase(meeting, { phase, minutes, topicId }) {
   if (phase === 'discuss') {
     const topic = findTopic(meeting, topicId) || findTopic(meeting, meeting.currentTopicId);
     if (!topic) return fail('no_topic');
+    topic.column = 'doing';
     meeting.currentTopicId = topic.id;
   }
   const durationMin = (typeof minutes === 'number' && Number.isFinite(minutes)) ? minutes : meeting.durations[phase];
@@ -176,6 +199,7 @@ function startPhase(meeting, { phase, minutes, topicId }) {
   meeting.phaseEndsAt = Date.now() + ms;
   meeting.phasePaused = false;
   meeting.phaseRemainingMs = null;
+  meeting.phaseTotalMs = ms;
   return ok();
 }
 
@@ -183,11 +207,20 @@ const MAX_PHASE_MS = 6 * 60 * 60_000;
 
 function addMinute(meeting) {
   if (!meeting.phase) return fail('no_phase');
-  if (meeting.phasePaused) {
-    meeting.phaseRemainingMs = Math.min(MAX_PHASE_MS, Math.max(0, meeting.phaseRemainingMs || 0) + 60_000);
-  } else if (meeting.phaseEndsAt) {
-    meeting.phaseEndsAt = Math.min(Date.now() + MAX_PHASE_MS, meeting.phaseEndsAt + 60_000);
+  const now = Date.now();
+  if (meeting.phasePaused && (meeting.phaseRemainingMs || 0) <= 0) {
+    // Time had run out: one more minute means the clock starts again, not a paused minute.
+    meeting.phaseEndsAt = now + 60_000;
+    meeting.phasePaused = false;
+    meeting.phaseRemainingMs = null;
+  } else if (meeting.phasePaused) {
+    meeting.phaseRemainingMs = Math.min(MAX_PHASE_MS, meeting.phaseRemainingMs + 60_000);
+  } else {
+    meeting.phaseEndsAt = Math.min(now + MAX_PHASE_MS, Math.max(now, meeting.phaseEndsAt || now) + 60_000);
   }
+  // State saved by older versions has no total; start from the configured length.
+  const baseTotal = meeting.phaseTotalMs || (meeting.durations[meeting.phase] || 0) * 60_000;
+  meeting.phaseTotalMs = Math.min(MAX_PHASE_MS, baseTotal + 60_000);
   return ok();
 }
 
@@ -196,6 +229,7 @@ function endPhase(meeting) {
   meeting.phaseEndsAt = null;
   meeting.phasePaused = false;
   meeting.phaseRemainingMs = null;
+  meeting.phaseTotalMs = null;
   return ok();
 }
 
@@ -210,6 +244,7 @@ function pausePhase(meeting) {
 
 function resumePhase(meeting) {
   if (!meeting.phase || !meeting.phasePaused) return fail('not_paused');
+  if ((meeting.phaseRemainingMs || 0) <= 0) return fail('time_up'); // nothing left to resume; add a minute instead
   meeting.phaseEndsAt = Date.now() + Math.max(0, meeting.phaseRemainingMs || 0);
   meeting.phaseRemainingMs = null;
   meeting.phasePaused = false;
@@ -246,6 +281,7 @@ function meetingStateForClient(meeting, { participants = 0 } = {}) {
     phaseEndsAt: meeting.phaseEndsAt,
     phasePaused: meeting.phasePaused,
     phaseRemainingMs: meeting.phaseRemainingMs,
+    phaseTotalMs: meeting.phaseTotalMs,
     now: Date.now(),
     durations: meeting.durations,
     currentTopicId: meeting.currentTopicId,
@@ -261,6 +297,7 @@ module.exports = {
   votesUsed,
   participantVotes,
   cleanTitle,
+  phaseOpen,
   addTopic,
   castVote,
   removeVote,

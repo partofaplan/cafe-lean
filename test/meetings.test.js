@@ -6,7 +6,7 @@ const config = { createMin: 5, votingMin: 3, discussMin: 5, maxVotes: 3 };
 const limits = { maxTopics: 5, maxTopicsPerParticipant: 2 };
 let n = 0;
 const makeId = () => `t${++n}`;
-const meeting = () => rules.newMeeting({ id: 'ABCD', adminTokenHash: 'hash-of-token', config });
+const meeting = (phase = 'create') => Object.assign(rules.newMeeting({ id: 'ABCD', adminTokenHash: 'hash-of-token', config }), { phase });
 const add = (m, pid, title) => rules.addTopic(m, pid, title, { limits, makeId });
 
 test('normalizeVoteRecordValue reads every shape older versions stored', () => {
@@ -19,7 +19,7 @@ test('normalizeVoteRecordValue reads every shape older versions stored', () => {
 });
 
 test('newMeeting starts with defaults from config and no phase', () => {
-  const m = meeting();
+  const m = meeting(null);
   assert.equal(m.phase, null);
   assert.deepEqual(m.durations, { create: 5, voting: 3, discuss: 5 });
   assert.equal(m.maxVotesPerParticipant, 3);
@@ -41,8 +41,9 @@ test('addTopic enforces phase, title and caps', () => {
   for (const pid of ['p2', 'p3']) { add(m, pid, 'a'); add(m, pid, 'b'); }
   assert.equal(m.topics.length, 5);
   assert.deepEqual(add(m, 'p4', 'Overflow'), { ok: false, error: 'meeting_full' });
-  m.phase = 'voting';
-  assert.deepEqual(add(m, 'p9', 'Late'), { ok: false, error: 'not_create_phase' });
+  for (const phase of ['voting', 'discuss', null]) {
+    assert.deepEqual(add(meeting(phase), 'p9', 'Not now'), { ok: false, error: 'not_create_phase' });
+  }
 });
 
 test('votes: only while voting, limited per participant, removable, and kept consistent', () => {
@@ -61,6 +62,12 @@ test('votes: only while voting, limited per participant, removable, and kept con
 
   assert.equal(rules.removeVote(m, 'p1', a).ok, true);
   assert.deepEqual(rules.removeVote(m, 'p3', a), { ok: false, error: 'no_vote_to_remove' });
+  m.phase = 'discuss';
+  assert.deepEqual(rules.removeVote(m, 'p1', a), { ok: false, error: 'voting_closed' });
+  m.phase = 'voting';
+  rules.moveTopic(m, a, 'done');
+  assert.deepEqual(rules.castVote(m, 'p1', a), { ok: false, error: 'topic_closed' });
+  rules.moveTopic(m, a, 'todo');
   assert.equal(rules.votesUsed(m, 'p1'), 2);
   assert.equal(m.topics.find((t) => t.id === a).votes, 1);
 
@@ -79,6 +86,13 @@ test('moveTopic tracks the topic under discussion', () => {
   assert.equal(m.currentTopicId, a);
   rules.moveTopic(m, a, 'done');
   assert.equal(m.currentTopicId, null);
+  assert.equal(m.phase, 'create'); // only a discussion ends with its topic
+
+  rules.startPhase(m, { phase: 'discuss', topicId: a });
+  assert.equal(m.topics[0].column, 'doing');
+  rules.moveTopic(m, a, 'todo');
+  assert.equal(m.phase, null);
+  assert.equal(m.phaseEndsAt, null);
 });
 
 test('settings are clamped and reject junk', () => {
@@ -94,7 +108,7 @@ test('settings are clamped and reject junk', () => {
 });
 
 test('phases: start, pause, resume, extend, end', () => {
-  const m = meeting();
+  const m = meeting(null);
   assert.deepEqual(rules.startPhase(m, { phase: 'party' }), { ok: false, error: 'invalid_phase' });
   assert.deepEqual(rules.startPhase(m, { phase: 'discuss' }), { ok: false, error: 'no_topic' });
   assert.equal(rules.startPhase(m, { phase: 'create', minutes: 2 }).ok, true);
@@ -130,4 +144,63 @@ test('client state never includes the admin token hash, participant ids or autho
   assert.ok(!json.includes('participant-one'));
   assert.deepEqual(state.totals, { participants: 4, votesCast: 1, voters: 1 });
   assert.deepEqual(Object.keys(state.topics[0]).sort(), ['column', 'createdAt', 'id', 'title', 'votes']);
+});
+
+// ---- Expired and paused timers ----
+
+test('when time runs out the activity is closed until the facilitator adds time', () => {
+  const m = meeting('create');
+  const a = add(m, 'p1', 'A').topicId;
+  rules.startPhase(m, { phase: 'voting', minutes: 1 });
+  assert.equal(rules.castVote(m, 'p1', a).ok, true);
+
+  rules.expirePhase(m);
+  assert.equal(rules.phaseOpen(m, 'voting'), false);
+  assert.deepEqual(rules.castVote(m, 'p1', a), { ok: false, error: 'time_up' });
+  assert.deepEqual(rules.removeVote(m, 'p1', a), { ok: false, error: 'time_up' });
+  assert.deepEqual(rules.resumePhase(m), { ok: false, error: 'time_up' });
+
+  // One more minute restarts the clock rather than adding a paused minute
+  assert.equal(rules.addMinute(m).ok, true);
+  assert.equal(m.phasePaused, false);
+  assert.ok(m.phaseEndsAt - Date.now() > 59_000 && m.phaseEndsAt - Date.now() <= 60_000);
+  assert.equal(m.phaseTotalMs, 120_000);
+  assert.equal(rules.castVote(m, 'p1', a).ok, true);
+
+  // The same holds for adding topics
+  rules.startPhase(m, { phase: 'create', minutes: 1 });
+  rules.expirePhase(m);
+  assert.deepEqual(add(m, 'p2', 'Late'), { ok: false, error: 'time_up' });
+});
+
+test('a timer whose end has passed counts as expired even before the server notices', () => {
+  const m = meeting('create');
+  const a = add(m, 'p1', 'A').topicId;
+  rules.startPhase(m, { phase: 'voting', minutes: 1 });
+  m.phaseEndsAt = Date.now() - 5;
+  assert.deepEqual(rules.castVote(m, 'p1', a), { ok: false, error: 'time_up' });
+  // Adding a minute counts from now, not from the missed end time
+  rules.addMinute(m);
+  assert.ok(m.phaseEndsAt - Date.now() > 59_000);
+});
+
+test('a manual pause stops the clock but not the activity', () => {
+  const m = meeting('create');
+  const a = add(m, 'p1', 'A').topicId;
+  rules.startPhase(m, { phase: 'voting', minutes: 2 });
+  rules.pausePhase(m);
+  assert.equal(rules.phaseOpen(m, 'voting'), true);
+  assert.equal(rules.castVote(m, 'p1', a).ok, true);
+  const before = m.phaseRemainingMs;
+  rules.addMinute(m);
+  assert.equal(m.phasePaused, true);
+  assert.equal(m.phaseRemainingMs, before + 60_000);
+});
+
+test('adding a minute to state saved without a total starts from the configured length', () => {
+  const m = meeting(null);
+  rules.startPhase(m, { phase: 'create', minutes: 5 });
+  m.phaseTotalMs = null; // as written by an older version
+  rules.addMinute(m);
+  assert.equal(m.phaseTotalMs, 6 * 60_000);
 });

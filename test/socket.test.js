@@ -193,3 +193,129 @@ test('meetings survive a restart', async (t) => {
   admin2.emit('end_phase', auth);
   await stateWhere(admin2, inPhase(null));
 });
+
+// ---- Regression tests for functional bugs ----
+
+test('a timer that was running when the server stopped still fires after restart', async (t) => {
+  const fs = require('fs'); const os = require('os'); const path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cafe-lean-timer-'));
+  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({
+    TIMER1: { id: 'TIMER1', adminToken: 'tok', topics: [], votesByParticipant: [], phase: 'create', phaseEndsAt: Date.now() + 2500, phasePaused: false, createdAt: Date.now() },
+  }));
+  const app = await startApp({ dataDir: dir });
+  t.after(() => app.stop());
+  const viewer = await app.joinViewer('TIMER1');
+  assert.equal(viewer.lastState.phasePaused, false);
+  const expired = await nextEvent(viewer, 'phase_expired', 6000);
+  assert.equal(expired.phase, 'create');
+  const s = await stateWhere(viewer, (x) => x.phasePaused);
+  assert.equal(s.phaseRemainingMs, 0);
+});
+
+test('an empty or corrupt state file does not stop the server from starting', async (t) => {
+  const fs = require('fs'); const os = require('os'); const path = require('path');
+  for (const content of ['', '   ', '{broken', 'null', '[]']) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cafe-lean-empty-'));
+    fs.writeFileSync(path.join(dir, 'state.json'), content);
+    const app = await startApp({ dataDir: dir });
+    assert.equal(app.meetings.size, 0);
+    const m = await app.createMeeting('AFTER1');
+    assert.equal(m.meetingId, 'AFTER1');
+    await app.stop();
+    assert.ok(fs.readFileSync(path.join(dir, 'state.json'), 'utf8').includes('AFTER1'));
+  }
+});
+
+test('state is written atomically and flushed on shutdown', async () => {
+  const fs = require('fs'); const path = require('path');
+  const app = await startApp({ keepDataDir: true, limits: { maxTopicsPerParticipant: 50 } });
+  const { m, startPhase, addTopic } = await setup(app, 'ATOMIC1');
+  await startPhase('create');
+  for (let i = 0; i < 20; i += 1) await addTopic(`Topic ${i}`);
+  await app.stop(); // no explicit wait: close() must flush pending writes
+  const saved = JSON.parse(fs.readFileSync(path.join(app.dataDir, 'state.json'), 'utf8'));
+  assert.equal(saved[m.meetingId].topics.length, 20);
+  assert.deepEqual(fs.readdirSync(app.dataDir).filter((f) => f.includes('.tmp')), []);
+});
+
+test('voting rules', async (t) => {
+  const app = await startApp();
+  t.after(() => app.stop());
+
+  await t.test('votes cannot be removed once voting has closed', async () => {
+    const { p, admin, startPhase, addTopic } = await setup(app, 'UNVOTE1');
+    await startPhase('create');
+    const topic = await addTopic('A');
+    await startPhase('voting');
+    assert.deepEqual(await call(p, 'vote', { topicId: topic.id }), { ok: true });
+    await startPhase('discuss', { topicId: topic.id });
+    assert.deepEqual(await call(p, 'unvote', { topicId: topic.id }), { ok: false, error: 'voting_closed' });
+    await call(admin, 'end_phase', {});
+    assert.deepEqual(await call(p, 'unvote', { topicId: topic.id }), { ok: false, error: 'voting_closed' });
+    assert.equal(admin.lastState.topics[0].votes, 1);
+  });
+
+  await t.test('only topics still waiting to be discussed can receive votes', async () => {
+    const { p, admin, startPhase, addTopic } = await setup(app, 'CLOSED1');
+    await startPhase('create');
+    const done = await addTopic('Already discussed');
+    const open = await addTopic('Open');
+    await call(admin, 'move_topic', { topicId: done.id, column: 'done' });
+    await startPhase('voting');
+    assert.deepEqual(await call(p, 'vote', { topicId: done.id }), { ok: false, error: 'topic_closed' });
+    assert.deepEqual(await call(p, 'vote', { topicId: open.id }), { ok: true });
+  });
+
+  await t.test('topics can be added only while topics are being collected', async () => {
+    const { p, admin, startPhase } = await setup(app, 'STRICT1');
+    assert.deepEqual(await call(p, 'submit_topic', { title: 'Too early' }), { ok: false, error: 'not_create_phase' });
+    await startPhase('create');
+    assert.equal((await call(p, 'submit_topic', { title: 'On time' })).ok, true);
+    await call(admin, 'end_phase', {});
+    assert.deepEqual(await call(p, 'submit_topic', { title: 'Too late' }), { ok: false, error: 'not_create_phase' });
+  });
+});
+
+test('timer details', async (t) => {
+  const app = await startApp();
+  t.after(() => app.stop());
+
+  await t.test('state carries the full length of the running timer, including added minutes', async () => {
+    const { admin, startPhase } = await setup(app, 'TOTAL1');
+    let s = await startPhase('create', { minutes: 2 });
+    assert.equal(s.phaseTotalMs, 120_000);
+    await call(admin, 'add_minute', {});
+    s = await stateWhere(admin, (x) => x.phaseTotalMs === 180_000);
+    await call(admin, 'pause_phase', {});
+    await call(admin, 'add_minute', {});
+    s = await stateWhere(admin, (x) => x.phaseTotalMs === 240_000);
+    await call(admin, 'end_phase', {});
+    s = await stateWhere(admin, (x) => x.phase === null);
+    assert.equal(s.phaseTotalMs, null);
+  });
+
+  await t.test('the discussion ends when its topic is finished or removed', async () => {
+    const { admin, startPhase, addTopic } = await setup(app, 'FINISH1');
+    await startPhase('create');
+    const a = await addTopic('A');
+    const b = await addTopic('B');
+    await startPhase('discuss', { topicId: a.id });
+    await call(admin, 'move_topic', { topicId: a.id, column: 'done' });
+    let s = await stateWhere(admin, (x) => x.topics.find((y) => y.id === a.id).column === 'done');
+    assert.equal(s.phase, null);
+    assert.equal(s.currentTopicId, null);
+
+    await startPhase('discuss', { topicId: b.id });
+    await call(admin, 'delete_topic', { topicId: b.id });
+    s = await stateWhere(admin, (x) => x.topics.length === 1);
+    assert.equal(s.phase, null);
+  });
+
+  await t.test('starting a discussion moves the topic into Discussing', async () => {
+    const { startPhase, addTopic } = await setup(app, 'MOVE1');
+    await startPhase('create');
+    const a = await addTopic('A');
+    const s = await startPhase('discuss', { topicId: a.id });
+    assert.equal(s.topics[0].column, 'doing');
+  });
+});

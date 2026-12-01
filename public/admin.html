@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -28,6 +28,9 @@
       .row { display:flex; gap: 8px; align-items:center; }
       input[type="text"] { font-size: 16px; padding: 8px 10px; border-radius: 8px; border: 1px solid #33407a; background: #0f1630; color: #fff; }
       .muted { color: var(--muted); font-size: 14px; }
+      .hint { margin: 12px 0; }
+      .notice { padding: 10px 16px; border-bottom: 1px solid #b45309; background: #2a1c0a; color: #fde68a; line-height: 1.5; }
+      .view-only .btn:not(#saveToken):not(#helpBtn):not(#copyLink):not(#hClose) { opacity: 0.45; }
       @media (max-width: 900px){ .cols { grid-template-columns: 1fr; } }
       .progress { position: relative; width: 240px; height: 8px; background: #0f1630; border:1px solid #23305f; border-radius: 999px; overflow: hidden; }
       .progress .bar { height: 100%; width: 0%; background: linear-gradient(90deg, #2563eb, #60a5fa); transition: width 0.3s ease; }
@@ -56,17 +59,22 @@
     </style>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/ui.js"></script>
+    <script src="/js/common.js"></script>
   </head>
   <body>
     <div class="wrap">
       <header>
         <div class="title">Admin — <span id="code"></span></div>
         <div class="row">
-          <input id="token" type="text" placeholder="Admin token" />
+          <input id="token" type="text" placeholder="Admin token" aria-label="Admin token" autocomplete="off" />
           <button id="saveToken" class="btn">Save</button>
           <button id="helpBtn" class="btn" title="Lean Coffee rules">?</button>
         </div>
       </header>
+      <div id="viewOnly" class="notice" role="status" style="display:none;">
+        <strong>View only.</strong> This device is not signed in as the facilitator, so the controls below will not work.
+        Paste the admin token from the device that created the meeting into the box above and press Save.
+      </div>
       <div id="phasePrompt" style="display:none; padding:12px; border-bottom:1px solid var(--line); background:#0f1630;">
         <div id="promptText" style="margin-bottom:8px; font-weight:600;"></div>
         <div class="row">
@@ -100,7 +108,7 @@
       </div>
       <div style="padding:12px; border-top:1px solid var(--line);" class="muted">
         <div style="margin-bottom:6px;">Tip: Drag cards between columns to move them.</div>
-        <div>Only admins can move/delete topics. Save the admin token provided when creating the meeting.</div>
+        <div>Only the facilitator can move or delete topics. This device was signed in automatically if you created the meeting here.</div>
         <div style="margin-top:8px;">
           Share this link with participants:
           <div class="row" style="margin-top:6px;">

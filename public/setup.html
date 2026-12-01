@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -12,6 +12,8 @@
       .card { background: var(--panel); border:1px solid var(--line); border-radius: 12px; padding: 16px; margin: 16px 0; }
       .row { display:flex; gap: 12px; align-items:center; flex-wrap: wrap; }
       .muted { color: var(--muted); font-size: 14px; }
+      .notice { border-color: #b45309; background: #2a1c0a; color: #fde68a; line-height: 1.5; }
+      button:disabled { opacity: 0.45; cursor: not-allowed; }
       input[type="number"]{ width:100px; font-size:16px; padding:8px 10px; border-radius:8px; border:1px solid #33407a; background:#0f1630; color:#fff; }
       button { font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #3759a3; background:#13204a; color:#fff; cursor:pointer; }
       a.btn { text-decoration: none; display:inline-block; }
@@ -22,12 +24,17 @@
     </style>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/ui.js"></script>
+    <script src="/js/common.js"></script>
   </head>
   <body>
     <header>
       <div>Setup — <span id="code"></span></div>
     </header>
     <div class="container">
+      <div id="viewOnly" class="card notice" role="status" style="display:none;">
+        <strong>View only.</strong> This meeting was created on another device, so its settings cannot be changed here.
+        Open this page on the device that created the meeting.
+      </div>
       <div class="card">
         <h2>Phase Timers</h2>
         <p class="muted">Set how long each phase should last. You can still adjust and pause timers later in the Admin screen.</p>
@@ -37,7 +44,7 @@
             <div class="muted">Participants propose topics to discuss.</div>
           </div>
           <div class="row">
-            <input id="durCreate" type="number" min="1" max="60" value="3" />
+            <input id="durCreate" type="number" min="1" max="60" value="5" aria-label="Minutes for creating topics" />
             <span class="muted">minutes</span>
           </div>
         </div>
@@ -47,7 +54,7 @@
             <div class="muted">Participants vote (<span id="votesInfo">3 votes</span> each).</div>
           </div>
           <div class="row">
-            <input id="durVote" type="number" min="1" max="60" value="2" />
+            <input id="durVote" type="number" min="1" max="60" value="3" aria-label="Minutes for voting" />
             <span class="muted">minutes</span>
           </div>
         </div>
@@ -57,7 +64,7 @@
             <strong id="voteLimitLabel">3 votes</strong>
           </div>
           <div class="row">
-            <input id="voteLimit" type="number" min="1" max="10" value="3" />
+            <input id="voteLimit" type="number" min="1" max="10" value="3" aria-label="Votes per participant" />
             <span class="muted">votes</span>
           </div>
         </div>
@@ -67,12 +74,12 @@
             <div class="muted">Time to discuss the selected topic.</div>
           </div>
           <div class="row">
-            <input id="durDiscuss" type="number" min="1" max="60" value="5" />
+            <input id="durDiscuss" type="number" min="1" max="60" value="5" aria-label="Minutes for discussing each topic" />
             <span class="muted">minutes</span>
           </div>
         </div>
         <div class="row" style="margin-top:14px;">
-          <button id="saveDur">Save Timers</button>
+          <button id="saveDur">Save Settings</button>
           <button id="startCreate" class="btn">Start Creating Topics</button>
         </div>
       </div>

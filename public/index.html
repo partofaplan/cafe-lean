@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -18,6 +18,7 @@
       .links a:hover { text-decoration: underline; }
       code { background: #0f1630; padding: 4px 6px; border-radius: 6px; }
       .banner { margin: 0 auto 16px; display: block; width: 100%; max-width: 900px; border-radius: 16px; border: 1px solid #253160; }
+      .notice { border-color: #b45309; background: #2a1c0a; color: #fde68a; line-height: 1.5; }
       .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 1, 1); white-space: nowrap; border: 0; }
     </style>
     <script src="/ui.js"></script>
@@ -26,6 +27,7 @@
     <div class="container">
       <img class="banner" src="/assets/cafe-lean-banner.svg" alt="Cafe Lean — fun, collaborative lean coffee" />
       <h1 class="sr-only">Cafe Lean</h1>
+      <div id="notice" class="card notice" role="alert" style="display:none;"></div>
       <div class="card">
         <h2>Welcome</h2>
         <p class="muted">Start a Lean Coffee or join one that’s already running.</p>

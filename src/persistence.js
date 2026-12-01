@@ -4,7 +4,7 @@ const path = require('path');
 const { normalizeVoteRecordValue, COLUMNS, PHASES } = require('./meetings');
 const { hashToken } = require('./security');
 
-function createPersistence({ dataDir, meetings, config }) {
+function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
   const stateFile = path.join(dataDir, 'state.json');
 
   function serialize() {
@@ -24,6 +24,7 @@ function createPersistence({ dataDir, meetings, config }) {
         phaseEndsAt: m.phaseEndsAt,
         phasePaused: m.phasePaused,
         phaseRemainingMs: m.phaseRemainingMs,
+        phaseTotalMs: m.phaseTotalMs,
         currentTopicId: m.currentTopicId,
         createdAt: m.createdAt,
         lastActivityAt: m.lastActivityAt,
@@ -33,13 +34,27 @@ function createPersistence({ dataDir, meetings, config }) {
     return out;
   }
 
-  function persist() {
+  let pending = null;
+
+  // Writes to a temp file and renames it over the old one, so a crash mid-write
+  // can never leave a truncated state file behind.
+  function flush() {
+    if (pending) { clearTimeout(pending); pending = null; }
+    const tmpFile = `${stateFile}.${process.pid}.tmp`;
     try {
-      if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
-      fs.writeFileSync(stateFile, JSON.stringify(serialize()), { mode: 0o600 });
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.writeFileSync(tmpFile, JSON.stringify(serialize()), { mode: 0o600 });
+      fs.renameSync(tmpFile, stateFile);
     } catch (e) {
       console.error('Persist failed:', e);
+      try { fs.unlinkSync(tmpFile); } catch { /* nothing to clean up */ }
     }
+  }
+
+  // Coalesces bursts of changes (a room full of people voting) into one write.
+  function persist() {
+    if (pending) return;
+    pending = setTimeout(flush, debounceMs);
   }
 
   function reviveMeeting(id, m) {
@@ -82,6 +97,7 @@ function createPersistence({ dataDir, meetings, config }) {
       phaseEndsAt: Number(m.phaseEndsAt) || null,
       phasePaused: !!m.phasePaused,
       phaseRemainingMs: Number(m.phaseRemainingMs) || null,
+      phaseTotalMs: Number(m.phaseTotalMs) || null,
       currentTopicId: byId.has(m.currentTopicId) ? m.currentTopicId : null,
       createdAt: Number(m.createdAt) || Date.now(),
       lastActivityAt: Number(m.lastActivityAt) || Number(m.createdAt) || Date.now(),
@@ -96,9 +112,13 @@ function createPersistence({ dataDir, meetings, config }) {
     let raw;
     try {
       if (!fs.existsSync(stateFile)) return false;
-      raw = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      const text = fs.readFileSync(stateFile, 'utf8');
+      if (!text.trim()) return false; // a new, empty file is not an error
+      raw = JSON.parse(text);
     } catch (e) {
       console.error('Restore failed:', e);
+      // Keep the unreadable file for inspection: the next save would otherwise overwrite it.
+      try { fs.copyFileSync(stateFile, `${stateFile}.corrupt-${Date.now()}`); } catch { /* best effort */ }
       return false;
     }
     if (!raw || typeof raw !== 'object') return false;
@@ -108,20 +128,19 @@ function createPersistence({ dataDir, meetings, config }) {
         const meeting = reviveMeeting(id, raw[id]);
         if (meeting.legacyToken) migrated = true;
         delete meeting.legacyToken;
+        // The meeting must be registered before its timer is scheduled: the scheduler looks it up.
+        meetings.set(id, meeting);
         // If a phase was active, reconcile timer
-        if (meeting.phase) {
+        if (meeting.phase && !meeting.phasePaused) {
           const now = Date.now();
-          if (meeting.phasePaused) {
-            // Keep remaining as-is
-          } else if (meeting.phaseEndsAt && meeting.phaseEndsAt > now) {
+          if (meeting.phaseEndsAt && meeting.phaseEndsAt > now) {
             // Continue running
             scheduleTimer(id, meeting.phaseEndsAt - now);
-          } else if (meeting.phaseEndsAt && meeting.phaseEndsAt <= now) {
-            // Expired while down: pause with 0 remaining
+          } else {
+            // Expired while down (or no end time recorded): pause with 0 remaining
             meeting.phasePaused = true; meeting.phaseRemainingMs = 0; meeting.phaseEndsAt = null;
           }
         }
-        meetings.set(id, meeting);
       } catch (e) {
         console.error(`Skipping unreadable meeting ${id}:`, e.message);
       }
@@ -129,7 +148,7 @@ function createPersistence({ dataDir, meetings, config }) {
     return migrated;
   }
 
-  return { serialize, persist, restore, stateFile };
+  return { serialize, persist, flush, restore, stateFile };
 }
 
 module.exports = { createPersistence };

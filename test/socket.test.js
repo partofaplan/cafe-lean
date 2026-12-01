@@ -178,7 +178,7 @@ test('meeting flow over sockets', async (t) => {
 });
 
 test('meetings survive a restart', async (t) => {
-  const first = await startApp();
+  const first = await startApp({ keepDataDir: true });
   const { m, admin, p, auth, startPhase, addTopic } = await setup(first, 'KEEP1');
   await startPhase('create');
   const topic = await addTopic('Persist me');
@@ -187,7 +187,6 @@ test('meetings survive a restart', async (t) => {
   await votesWhere(p, (v) => v.topicCounts[topic.id] === 1);
   admin.emit('set_vote_limit', { ...auth, maxVotes: 5 });
   await stateWhere(admin, (x) => x.config.maxVotesPerParticipant === 5);
-  await sleep(50);
   await first.stop();
 
   const second = await startApp({ dataDir: first.dataDir });

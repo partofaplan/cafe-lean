@@ -1,6 +1,6 @@
 name: Build Docker Image (latest)
 
-# Publishes the deployable image. Runs only for main: pull requests are built
+# Publishes the deployable image, and only ever from main: pull requests are built
 # (without pushing) by the CI workflow, so unreviewed code never replaces the tag.
 on:
   push:
@@ -11,20 +11,16 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm test
+  # The full CI suite (tests, browser tests, container health check) gates publishing.
+  ci:
+    uses: ./.github/workflows/ci.yml
 
   build:
-    needs: test
+    needs: ci
+    # A manual run from any other branch must not publish.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4

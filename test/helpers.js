@@ -6,6 +6,8 @@ const { io: ioClient } = require('socket.io-client');
 const { createApp } = require('../src/app');
 
 async function startApp(options = {}) {
+  // A data dir the test passed in is the test's to keep (restart tests reuse it); ours is removed on stop.
+  const ownsDataDir = !options.dataDir && !options.keepDataDir;
   const dataDir = options.dataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'cafe-lean-test-'));
   const instance = createApp({ ...options, dataDir });
   await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
@@ -24,6 +26,7 @@ async function startApp(options = {}) {
   async function stop() {
     for (const s of sockets) s.close();
     await instance.close();
+    if (ownsDataDir) fs.rmSync(dataDir, { recursive: true, force: true });
   }
 
   async function api(method, pathname, body) {

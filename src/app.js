@@ -105,7 +105,7 @@ function createApp(options = {}) {
   const meetings = new Map(); // meetingId -> meeting (see src/meetings.js)
   const timers = new Map(); // meetingId -> timeout handle
   const live = new Map(); // meetingId -> Map<participantId, open connections>
-  const { persist, restore } = createPersistence({ dataDir, meetings, config });
+  const { persist, flush, restore } = createPersistence({ dataDir, meetings, config, debounceMs: options.persistDebounceMs });
 
   const participantCount = (meetingId) => (live.get(meetingId) ? live.get(meetingId).size : 0);
   const stateFor = (meeting) => rules.meetingStateForClient(meeting, { participants: participantCount(meeting.id) });
@@ -438,12 +438,13 @@ function createApp(options = {}) {
       return result;
     });
 
+    // Moving or deleting the topic under discussion can end the discussion, hence the timer sync.
     handle('move_topic', { admin: true }, (payload, meeting) => (
-      commit(meeting, rules.moveTopic(meeting, payload.topicId, payload.column))
+      commit(meeting, rules.moveTopic(meeting, payload.topicId, payload.column), { timer: true })
     ));
 
     handle('delete_topic', { admin: true }, (payload, meeting) => (
-      commit(meeting, rules.deleteTopic(meeting, payload.topicId))
+      commit(meeting, rules.deleteTopic(meeting, payload.topicId), { timer: true })
     ));
 
     // Admin: set durations in minutes
@@ -544,17 +545,19 @@ function createApp(options = {}) {
   const sweeper = setInterval(sweepExpired, 60 * 60 * 1000);
   sweeper.unref();
 
+  // Stops timers, writes any pending state to disk and closes all connections.
   function close() {
     clearInterval(sweeper);
     for (const id of Array.from(timers.keys())) clearTimer(id);
     for (const pending of broadcasts.values()) clearTimeout(pending.timer);
     broadcasts.clear();
+    flush();
     return new Promise((resolve) => {
       io.close(() => resolve());
     });
   }
 
-  return { app, server, io, meetings, config, limits, sweepExpired, close };
+  return { app, server, io, meetings, config, limits, sweepExpired, flush, close };
 }
 
 module.exports = { createApp, configFromEnv, limitsFromEnv, trustProxyFromEnv, normalizeMeetingId };

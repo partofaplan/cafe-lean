@@ -47,6 +47,12 @@
     meeting_full: 'This meeting has reached its topic limit.',
     no_topic: 'Pick a topic to discuss first.',
     meeting_busy: 'This meeting has reached the number of devices it can hold.',
+    topic_closed: 'That topic is no longer open for votes.',
+    no_vote_to_remove: 'You have no votes on that topic.',
+    no_phase: 'No timer is running.',
+    not_running: 'The timer is not running.',
+    not_paused: 'The timer is not paused.',
+    timeout: 'The server did not answer. Check your connection and try again.',
   };
   window.errorText = function(code){ return ERRORS[code] || 'That did not work. Please try again.'; };
 })();

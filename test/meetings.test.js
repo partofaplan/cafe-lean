@@ -6,7 +6,7 @@ const config = { createMin: 5, votingMin: 3, discussMin: 5, maxVotes: 3 };
 const limits = { maxTopics: 5, maxTopicsPerParticipant: 2 };
 let n = 0;
 const makeId = () => `t${++n}`;
-const meeting = () => rules.newMeeting({ id: 'ABCD', adminTokenHash: 'hash-of-token', config });
+const meeting = (phase = 'create') => Object.assign(rules.newMeeting({ id: 'ABCD', adminTokenHash: 'hash-of-token', config }), { phase });
 const add = (m, pid, title) => rules.addTopic(m, pid, title, { limits, makeId });
 
 test('normalizeVoteRecordValue reads every shape older versions stored', () => {
@@ -19,7 +19,7 @@ test('normalizeVoteRecordValue reads every shape older versions stored', () => {
 });
 
 test('newMeeting starts with defaults from config and no phase', () => {
-  const m = meeting();
+  const m = meeting(null);
   assert.equal(m.phase, null);
   assert.deepEqual(m.durations, { create: 5, voting: 3, discuss: 5 });
   assert.equal(m.maxVotesPerParticipant, 3);
@@ -41,8 +41,9 @@ test('addTopic enforces phase, title and caps', () => {
   for (const pid of ['p2', 'p3']) { add(m, pid, 'a'); add(m, pid, 'b'); }
   assert.equal(m.topics.length, 5);
   assert.deepEqual(add(m, 'p4', 'Overflow'), { ok: false, error: 'meeting_full' });
-  m.phase = 'voting';
-  assert.deepEqual(add(m, 'p9', 'Late'), { ok: false, error: 'not_create_phase' });
+  for (const phase of ['voting', 'discuss', null]) {
+    assert.deepEqual(add(meeting(phase), 'p9', 'Not now'), { ok: false, error: 'not_create_phase' });
+  }
 });
 
 test('votes: only while voting, limited per participant, removable, and kept consistent', () => {
@@ -61,6 +62,12 @@ test('votes: only while voting, limited per participant, removable, and kept con
 
   assert.equal(rules.removeVote(m, 'p1', a).ok, true);
   assert.deepEqual(rules.removeVote(m, 'p3', a), { ok: false, error: 'no_vote_to_remove' });
+  m.phase = 'discuss';
+  assert.deepEqual(rules.removeVote(m, 'p1', a), { ok: false, error: 'voting_closed' });
+  m.phase = 'voting';
+  rules.moveTopic(m, a, 'done');
+  assert.deepEqual(rules.castVote(m, 'p1', a), { ok: false, error: 'topic_closed' });
+  rules.moveTopic(m, a, 'todo');
   assert.equal(rules.votesUsed(m, 'p1'), 2);
   assert.equal(m.topics.find((t) => t.id === a).votes, 1);
 
@@ -79,6 +86,13 @@ test('moveTopic tracks the topic under discussion', () => {
   assert.equal(m.currentTopicId, a);
   rules.moveTopic(m, a, 'done');
   assert.equal(m.currentTopicId, null);
+  assert.equal(m.phase, 'create'); // only a discussion ends with its topic
+
+  rules.startPhase(m, { phase: 'discuss', topicId: a });
+  assert.equal(m.topics[0].column, 'doing');
+  rules.moveTopic(m, a, 'todo');
+  assert.equal(m.phase, null);
+  assert.equal(m.phaseEndsAt, null);
 });
 
 test('settings are clamped and reject junk', () => {
@@ -94,7 +108,7 @@ test('settings are clamped and reject junk', () => {
 });
 
 test('phases: start, pause, resume, extend, end', () => {
-  const m = meeting();
+  const m = meeting(null);
   assert.deepEqual(rules.startPhase(m, { phase: 'party' }), { ok: false, error: 'invalid_phase' });
   assert.deepEqual(rules.startPhase(m, { phase: 'discuss' }), { ok: false, error: 'no_topic' });
   assert.equal(rules.startPhase(m, { phase: 'create', minutes: 2 }).ok, true);

@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -17,6 +17,8 @@
       .list { padding: 0 12px 12px; overflow-y:auto; }
       .card { background: #111a3b; border:1px solid #2b3a79; border-radius:10px; padding:10px 12px; margin: 10px 0; }
       .votes { color: var(--accent); font-weight: 600; }
+      .muted { color: var(--muted); font-size: 14px; }
+      .hint { margin: 12px 0; }
       .footer { padding: 8px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
       @media (max-width: 900px){ .cols { grid-template-columns: 1fr; } }
       .progress { position: relative; width: 240px; height: 8px; background: #0f1630; border:1px solid #23305f; border-radius: 999px; overflow: hidden; }
@@ -24,6 +26,7 @@
     </style>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/ui.js"></script>
+    <script src="/js/common.js"></script>
   </head>
   <body>
     <div class="wrap">

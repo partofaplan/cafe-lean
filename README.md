@@ -1,4 +1,4 @@
-# Cafe Lean — Lean Coffee Webapp - Testing
+# Cafe Lean — Lean Coffee Webapp
 
 A minimal Lean Coffee board with a shared display, admin controls, and participant voting.
 
@@ -105,7 +105,7 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 - All socket messages are validated; malformed input is rejected, never thrown. Events are rate limited per connection and per address, connections are capped per address and per meeting, and state updates to a meeting are merged to a few per second, so load from one source stays bounded. These are application-level limits; a public deployment should still sit behind a platform that limits connections and bandwidth.
 - Responses carry a Content-Security-Policy that only allows same-origin scripts, plus the standard hardening headers.
 
-Data is in-memory for this MVP; a restart clears meetings. For production, add a backing store (Redis/Postgres) and persist sessions.
+Meetings are kept in memory and saved to `DATA_DIR/state.json`, so they survive a restart as long as that directory does (see Persistence below). The app is designed to run as a single instance.
 
 ## Meeting Phases and Timers
 
@@ -115,8 +115,9 @@ Data is in-memory for this MVP; a restart clears meetings. For production, add a
   - Start Create/Voting phases, start discussion for a selected topic, add +1 minute, or end current phase.
 - Participants:
   - Can submit topics only during Create phase.
-  - Can vote only during Voting phase (3 votes per participant).
-  - See the current phase and countdown.
+  - Can vote, and take votes back, only during Voting phase (3 votes each by default; the facilitator can change this). Only topics still in To Discuss can be voted on.
+  - See the current phase and countdown. Countdowns use the server's clock, so a device with a wrong clock still shows the right time.
+  - Reconnect automatically after losing signal and catch up with the meeting.
 
 ### Timer Enhancements
 - When a timer reaches zero, admins receive an on-screen prompt with contextual actions:
@@ -125,11 +126,12 @@ Data is in-memory for this MVP; a restart clears meetings. For production, add a
   - Discuss: +1 minute & resume, or complete the topic and pick another.
 - Admin can pause and resume any phase.
 
-### Persistence
-- Meetings and timers persist to `data/state.json` on the server.
-- In Docker/Kubernetes, mount `/app/data` to keep state across restarts.
+- Finishing or deleting the topic under discussion ends the discussion timer.
 
-## Helm (Kubernetes)
+### Persistence
+- Meetings and timers persist to `data/state.json` on the server (written atomically, and flushed on shutdown).
+- Timers that were running when the server stopped resume, or show as expired, after a restart.
+- In Docker/Kubernetes, mount `/app/data` to keep state across restarts.
 
 ## Helm (Kubernetes)
 

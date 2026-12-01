@@ -10,7 +10,7 @@ const fail = (error) => ({ ok: false, error });
 
 /**
  * Meeting: { id, adminTokenHash, topics: Topic[], votesByParticipant: Map<participantId, Map<topicId, count>>,
- *            maxVotesPerParticipant, durations, phase, phaseEndsAt, phasePaused, phaseRemainingMs,
+ *            maxVotesPerParticipant, durations, phase, phaseEndsAt, phasePaused, phaseRemainingMs, phaseTotalMs,
  *            currentTopicId, createdAt, lastActivityAt }
  * Topic:   { id, title, authorId, votes, column: 'todo'|'doing'|'done', createdAt }
  */
@@ -27,6 +27,7 @@ function newMeeting({ id, adminTokenHash, config }) {
     phaseEndsAt: null,
     phasePaused: false,
     phaseRemainingMs: null,
+    phaseTotalMs: null, // full length of the current timer, for progress bars
     currentTopicId: null,
     createdAt: now,
     lastActivityAt: now,
@@ -82,7 +83,7 @@ function cleanTitle(raw) {
 }
 
 function addTopic(meeting, participantId, rawTitle, { limits, makeId }) {
-  if (meeting.phase && meeting.phase !== 'create') return fail('not_create_phase');
+  if (meeting.phase !== 'create') return fail('not_create_phase');
   const title = cleanTitle(rawTitle);
   if (!title) return fail('invalid_title');
   if (meeting.topics.length >= limits.maxTopics) return fail('meeting_full');
@@ -97,6 +98,7 @@ function castVote(meeting, participantId, topicId) {
   if (meeting.phase !== 'voting') return fail('voting_closed');
   const topic = findTopic(meeting, topicId);
   if (!topic) return fail('unknown_topic');
+  if (topic.column !== 'todo') return fail('topic_closed');
   if (votesUsed(meeting, participantId) >= meeting.maxVotesPerParticipant) return fail('no_votes_left');
   let record = meeting.votesByParticipant.get(participantId);
   if (!record) { record = new Map(); meeting.votesByParticipant.set(participantId, record); }
@@ -106,6 +108,8 @@ function castVote(meeting, participantId, topicId) {
 }
 
 function removeVote(meeting, participantId, topicId) {
+  // Votes are final once voting closes; otherwise they could be pulled mid-discussion and never re-cast.
+  if (meeting.phase !== 'voting') return fail('voting_closed');
   const topic = findTopic(meeting, topicId);
   if (!topic) return fail('unknown_topic');
   const record = meeting.votesByParticipant.get(participantId);
@@ -123,8 +127,15 @@ function moveTopic(meeting, topicId, column) {
   if (!topic) return fail('unknown_topic');
   topic.column = column;
   if (column === 'doing') meeting.currentTopicId = topic.id;
-  else if (meeting.currentTopicId === topic.id) meeting.currentTopicId = null;
+  else if (meeting.currentTopicId === topic.id) clearCurrentTopic(meeting);
   return ok();
+}
+
+// The topic under discussion is gone (finished, moved back or deleted): a discussion timer
+// with nothing to discuss makes no sense, so the discussion phase ends with it.
+function clearCurrentTopic(meeting) {
+  meeting.currentTopicId = null;
+  if (meeting.phase === 'discuss') endPhase(meeting);
 }
 
 function deleteTopic(meeting, topicId) {
@@ -135,7 +146,7 @@ function deleteTopic(meeting, topicId) {
     record.delete(topic.id);
     if (record.size === 0) meeting.votesByParticipant.delete(participantId);
   }
-  if (meeting.currentTopicId === topic.id) meeting.currentTopicId = null;
+  if (meeting.currentTopicId === topic.id) clearCurrentTopic(meeting);
   return ok();
 }
 
@@ -168,6 +179,7 @@ function startPhase(meeting, { phase, minutes, topicId }) {
   if (phase === 'discuss') {
     const topic = findTopic(meeting, topicId) || findTopic(meeting, meeting.currentTopicId);
     if (!topic) return fail('no_topic');
+    topic.column = 'doing';
     meeting.currentTopicId = topic.id;
   }
   const durationMin = (typeof minutes === 'number' && Number.isFinite(minutes)) ? minutes : meeting.durations[phase];
@@ -176,6 +188,7 @@ function startPhase(meeting, { phase, minutes, topicId }) {
   meeting.phaseEndsAt = Date.now() + ms;
   meeting.phasePaused = false;
   meeting.phaseRemainingMs = null;
+  meeting.phaseTotalMs = ms;
   return ok();
 }
 
@@ -188,6 +201,7 @@ function addMinute(meeting) {
   } else if (meeting.phaseEndsAt) {
     meeting.phaseEndsAt = Math.min(Date.now() + MAX_PHASE_MS, meeting.phaseEndsAt + 60_000);
   }
+  meeting.phaseTotalMs = Math.min(MAX_PHASE_MS, (meeting.phaseTotalMs || 0) + 60_000);
   return ok();
 }
 
@@ -196,6 +210,7 @@ function endPhase(meeting) {
   meeting.phaseEndsAt = null;
   meeting.phasePaused = false;
   meeting.phaseRemainingMs = null;
+  meeting.phaseTotalMs = null;
   return ok();
 }
 
@@ -246,6 +261,7 @@ function meetingStateForClient(meeting, { participants = 0 } = {}) {
     phaseEndsAt: meeting.phaseEndsAt,
     phasePaused: meeting.phasePaused,
     phaseRemainingMs: meeting.phaseRemainingMs,
+    phaseTotalMs: meeting.phaseTotalMs,
     now: Date.now(),
     durations: meeting.durations,
     currentTopicId: meeting.currentTopicId,

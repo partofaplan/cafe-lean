@@ -1,118 +1,98 @@
-const meetingId = location.pathname.split('/').pop().toUpperCase();
+const { meetingId, timerView, sortTopics, plural } = CafeLean;
 document.getElementById('code').textContent = meetingId;
-const socket = io();
 const tokenInput = document.getElementById('token');
-const saved = localStorage.getItem(`adminToken:${meetingId}`);
-if (saved) tokenInput.value = saved;
+const viewOnly = document.getElementById('viewOnly');
+const tokenKey = `adminToken:${meetingId}`;
+try { const saved = localStorage.getItem(tokenKey); if (saved) tokenInput.value = saved; } catch {}
 
 // The admin token is checked once, when joining. After that the server remembers this
 // connection is the facilitator, so the token is not sent with every action.
-function join(announce){
-  socket.emit('join', { meetingId, role: 'admin', adminToken: tokenInput.value.trim() || null }, (res) => {
-    if (!res || !res.ok) return;
-    if (res.role === 'admin') { if (announce) toast('Signed in as facilitator on this device.', 'success'); }
-    else toast(announce ? 'That admin token does not match this meeting.' : 'View only. Enter the admin token for this meeting to control it.', announce ? 'error' : 'info', 5000);
-  });
-}
-socket.on('connect', () => join(false));
+let announceJoin = false;
+let isFacilitator = false;
+const socket = CafeLean.connect({
+  role: 'admin',
+  getToken: () => tokenInput.value.trim(),
+  onJoined: (res) => {
+    isFacilitator = !!res.ok && res.role === 'admin';
+    viewOnly.style.display = isFacilitator ? 'none' : '';
+    document.body.classList.toggle('view-only', !isFacilitator);
+    if (announceJoin) {
+      if (isFacilitator) toast('Signed in as facilitator on this device.', 'success');
+      else toast('That admin token does not match this meeting.', 'error', 5000);
+      announceJoin = false;
+    }
+  },
+});
 document.getElementById('saveToken').onclick = () => {
-  localStorage.setItem(`adminToken:${meetingId}`, tokenInput.value.trim());
-  join(true);
+  try { localStorage.setItem(tokenKey, tokenInput.value.trim()); } catch {}
+  announceJoin = true;
+  socket.rejoin();
 };
+tokenInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') document.getElementById('saveToken').click(); });
 
-// Sends a facilitator action and shows the reason if the server refuses it.
-function send(event, payload){
-  socket.emit(event, { meetingId, ...(payload || {}) }, (res) => {
-    if (res && !res.ok) toast(errorText(res.error), 'error');
-  });
-}
+const send = (event, payload) => CafeLean.send(socket, event, payload);
 
 // Share link setup
 const shareLinkEl = document.getElementById('shareLink');
 const shareUrl = `${location.origin}/join/${meetingId}`;
 shareLinkEl.value = shareUrl;
 document.getElementById('copyLink').onclick = async () => {
-  try { await navigator.clipboard.writeText(shareUrl); toast('Link copied', 'success'); }
-  catch { shareLinkEl.select(); document.execCommand('copy'); toast('Link copied', 'success'); }
+  try { await navigator.clipboard.writeText(shareUrl); }
+  catch { shareLinkEl.select(); document.execCommand('copy'); }
+  toast('Link copied', 'success');
 };
 
+let state = null;
 const cols = { todo: document.getElementById('todo'), doing: document.getElementById('doing'), done: document.getElementById('done') };
+const topicById = (id) => (state ? state.topics.find((t) => t.id === id) : null);
+
 // Enable drag-and-drop between columns
 for (const [colName, listEl] of Object.entries(cols)){
   listEl.addEventListener('dragover', (e) => { e.preventDefault(); listEl.classList.add('drop-target'); });
   listEl.addEventListener('dragleave', () => listEl.classList.remove('drop-target'));
-  listEl.addEventListener('drop', (e) => {
+  listEl.addEventListener('drop', async (e) => {
     e.preventDefault(); listEl.classList.remove('drop-target');
     const topicId = e.dataTransfer && e.dataTransfer.getData('text/plain');
-    if (topicId) move(topicId, colName);
-    if (colName === 'doing' && topicId) {
-      if (currentPhase !== 'discuss') { showStartDiscussPrompt(topicId); toast('Moved to Discussing — press D to start timer', 'info', 3500); }
-    }
+    const topic = topicById(topicId);
+    if (!topic || topic.column === colName) return;
+    const res = await send('move_topic', { topicId, column: colName });
+    if (res.ok && colName === 'doing' && !(state && state.phase === 'discuss')) showStartDiscussPrompt(topicId);
   });
 }
 function el({ tag='div', text, className }){ const e = document.createElement(tag); if(text) e.textContent=text; if(className) e.className=className; return e; }
-function move(topicId, column){ send('move_topic', { topicId, column }); }
-function startDiscuss(topicId){ const mins = (durations && durations.discuss) ? Number(durations.discuss) : undefined; send('start_phase', { phase:'discuss', topicId, minutes: mins }); }
+function startDiscuss(topicId){ return send('start_phase', { phase:'discuss', topicId }); }
 function del(topicId){ if(!confirm('Delete topic?')) return; send('delete_topic', { topicId }); }
 
 // Phase controls
 const phaseLabel = document.getElementById('phaseLabel');
 const phaseTime = document.getElementById('phaseTime');
+const progressBar = document.getElementById('phaseProgressBar');
+const voteLimitEl = document.getElementById('voteLimit');
 let durations = { create: 5, voting: 3, discuss: 5 };
 let voteLimit = 3;
-const voteLimitEl = document.getElementById('voteLimit');
 function updateVoteLimitUI(){
   if (voteLimitEl) voteLimitEl.textContent = voteLimit;
   const allowance = document.getElementById('adminVoteAllowance');
-  if (allowance) allowance.textContent = voteLimit === 1 ? '1 vote' : `${voteLimit} votes`;
+  if (allowance) allowance.textContent = plural(voteLimit, 'vote');
 }
-// Adjust timers modal
-const adjustBtn = document.getElementById('adjustTimers');
-adjustBtn.onclick = () => { openTimersModal(); };
-document.getElementById('startCreate').onclick = () => {
-  const mins = durations && durations.create ? Number(durations.create) : undefined;
-  send('start_phase', { phase:'create', minutes: mins });
-};
-document.getElementById('startVote').onclick = () => {
-  const mins = durations && durations.voting ? Number(durations.voting) : undefined;
-  send('start_phase', { phase:'voting', minutes: mins });
-};
-document.getElementById('addMin').onclick = () => {
-  send('add_minute');
-};
-document.getElementById('endPhase').onclick = () => {
-  send('end_phase');
-};
-document.getElementById('pausePhase').onclick = () => {
-  send('pause_phase');
-};
-document.getElementById('resumePhase').onclick = () => {
-  send('resume_phase');
-};
+document.getElementById('adjustTimers').onclick = () => { openTimersModal(); };
+document.getElementById('startCreate').onclick = () => send('start_phase', { phase:'create' });
+document.getElementById('startVote').onclick = () => send('start_phase', { phase:'voting' });
+document.getElementById('addMin').onclick = () => send('add_minute');
+document.getElementById('endPhase').onclick = () => send('end_phase');
+document.getElementById('pausePhase').onclick = () => send('pause_phase');
+document.getElementById('resumePhase').onclick = () => send('resume_phase');
 
-let phaseTicker = null; let lastNow = 0; let endsAt = 0; let currentPhase = null; let currentTopicId = null; let topicsIdx = new Map(); let paused = false; let remainingMs = 0;
-const progressBar = document.getElementById('phaseProgressBar');
 function updatePhaseUI(){
-  if (!currentPhase){ phaseLabel.textContent = '—'; phaseTime.textContent = '—'; return; }
-  let label = currentPhase;
-  if (currentPhase === 'discuss' && currentTopicId && topicsIdx.get(currentTopicId)){
-    label = `Discussing: ${topicsIdx.get(currentTopicId).title}`;
-  } else if (currentPhase === 'create') label = 'Creating topics';
-  else if (currentPhase === 'voting') label = 'Voting';
-  if (paused) label += ' (Paused)';
+  const view = timerView(state);
+  let label = view.label;
+  const current = state && topicById(state.currentTopicId);
+  if (view.phase === 'discuss' && current) label = `Discussing: ${current.title}${view.status ? ` (${view.status})` : ''}`;
   phaseLabel.textContent = label;
-  const now = Date.now();
-  const base = paused ? Math.max(0, Math.floor((remainingMs)/1000)) : Math.max(0, Math.floor((endsAt - now)/1000));
-  const rem = base;
-  const m = Math.floor(rem/60), s = rem%60;
-  phaseTime.textContent = `${m}:${String(s).padStart(2,'0')}`;
-  const totalMin = (durations && durations[currentPhase]) ? Number(durations[currentPhase]) : null;
-  if (totalMin && totalMin > 0){
-    const pct = Math.max(0, Math.min(100, Math.round((1 - (rem / (totalMin*60))) * 100)));
-    progressBar.style.width = `${pct}%`;
-  } else { progressBar.style.width = '0%'; }
+  phaseTime.textContent = view.clock;
+  progressBar.style.width = `${view.percent}%`;
 }
-function startTicker(){ if (phaseTicker) clearInterval(phaseTicker); phaseTicker = setInterval(updatePhaseUI, 500); }
+setInterval(updatePhaseUI, 500);
 
 // Phase expired prompt
 const phasePrompt = document.getElementById('phasePrompt');
@@ -121,57 +101,52 @@ const promptAddMinResume = document.getElementById('promptAddMinResume');
 const promptAdvance = document.getElementById('promptAdvance');
 const promptDismiss = document.getElementById('promptDismiss');
 function hidePrompt(){ phasePrompt.style.display = 'none'; }
-function showPrompt(text){ promptText.textContent = text; phasePrompt.style.display = 'block'; }
-promptDismiss.onclick = hidePrompt;
-promptAddMinResume.onclick = () => { send('add_minute'); send('resume_phase'); hidePrompt(); };
-promptAdvance.onclick = () => {
-  if (currentPhase === 'create') { send('start_phase', { phase:'voting' }); }
-  else if (currentPhase === 'voting') { toast('Drag a topic to Discussing, then click Start Timer.', 'info'); }
-  else if (currentPhase === 'discuss') {
-    if (currentTopicId) { send('move_topic', { topicId: currentTopicId, column:'done' }); }
-    send('end_phase');
-  }
-  hidePrompt();
-};
-const defaultAdvanceHandler = promptAdvance.onclick;
-function showStartDiscussPrompt(topicId){
-  promptText.textContent = 'Start the discussion timer now?';
+// Shows the bar under the header with one main action.
+function showPrompt(text, { advanceLabel = 'Advance', onAdvance, allowExtend = true }){
+  promptText.textContent = text;
+  promptAdvance.textContent = advanceLabel;
+  promptAdvance.onclick = () => { hidePrompt(); onAdvance(); };
+  promptAddMinResume.style.display = allowExtend ? '' : 'none';
   phasePrompt.style.display = 'block';
-  promptAddMinResume.style.display = 'none';
-  const oldText = promptAdvance.textContent;
-  promptAdvance.textContent = 'Start Timer';
-  promptAdvance.onclick = () => { startDiscuss(topicId); promptAdvance.onclick = defaultAdvanceHandler; promptAdvance.textContent = oldText; promptAddMinResume.style.display = ''; hidePrompt(); };
-  promptDismiss.onclick = () => { promptAdvance.onclick = defaultAdvanceHandler; promptAdvance.textContent = oldText; promptAddMinResume.style.display = ''; hidePrompt(); };
+}
+promptDismiss.onclick = hidePrompt;
+promptAddMinResume.onclick = async () => { hidePrompt(); const res = await send('add_minute'); if (res.ok) send('resume_phase'); };
+function showStartDiscussPrompt(topicId){
+  showPrompt('Start the discussion timer now?', { advanceLabel: 'Start Timer', allowExtend: false, onAdvance: () => startDiscuss(topicId) });
+}
+function showExpiredPrompt(phase){
+  if (!isFacilitator) return;
+  if (phase === 'create') showPrompt('Time is up for adding topics. Add 1 minute or go to voting?', { advanceLabel: 'Start voting', onAdvance: () => send('start_phase', { phase:'voting' }) });
+  else if (phase === 'voting') showPrompt('Voting time is up. Add 1 minute, or close voting and pick a topic to discuss.', { advanceLabel: 'Close voting', onAdvance: async () => { const res = await send('end_phase'); if (res.ok) toast('Drag a topic to Discussing to start.', 'info', 4000); } });
+  else if (phase === 'discuss') showPrompt('Time is up. Keep discussing for 1 more minute, or finish this topic?', { advanceLabel: 'Finish topic', onAdvance: () => { if (state && state.currentTopicId) send('move_topic', { topicId: state.currentTopicId, column:'done' }); else send('end_phase'); } });
 }
 
-socket.on('state', (state) => {
-  // Durations & vote limit
-  if (state.durations){ durations = state.durations; }
-  if (state.config && typeof state.config.maxVotesPerParticipant === 'number') {
-    voteLimit = state.config.maxVotesPerParticipant;
-  }
+function emptyHint(col){
+  if (col === 'doing') return 'Drag a topic here to start discussing it.';
+  if (col === 'done') return 'Completed discussions appear here.';
+  if (state.phase === 'create') return 'Waiting for participants to add topics…';
+  if (state.topics.length === 0) return 'No topics yet. Start collecting topics so participants can add them.';
+  return 'Nothing left to discuss.';
+}
+
+socket.on('state', (next) => {
+  state = next;
+  if (state.durations) durations = state.durations;
+  if (state.config && typeof state.config.maxVotesPerParticipant === 'number') voteLimit = state.config.maxVotesPerParticipant;
   preloadTimersModal(durations);
   updateVoteLimitUI();
-  // Phase
-  currentPhase = state.phase || null; endsAt = state.phaseEndsAt || 0; lastNow = state.now || Date.now(); currentTopicId = state.currentTopicId || null; paused = !!state.phasePaused; remainingMs = state.phaseRemainingMs || 0;
-  updatePhaseUI(); startTicker();
-  if (!currentPhase || (!paused && endsAt && endsAt > Date.now())) hidePrompt();
+  updatePhaseUI();
+  const view = timerView(state);
+  if (!view.phase || !view.expired) { if (promptAdvance.textContent !== 'Start Timer' || view.phase === 'discuss') hidePrompt(); }
   for (const k of Object.keys(cols)) cols[k].innerHTML = '';
   const byCol = { todo: [], doing: [], done: [] };
-  topicsIdx = new Map();
-  for (const t of state.topics){ byCol[t.column||'todo'].push(t); topicsIdx.set(t.id, t); }
-  const sort = arr => arr.sort((a,b)=> b.votes - a.votes || a.createdAt - b.createdAt);
+  for (const t of state.topics) (byCol[t.column] || byCol.todo).push(t);
   for (const col of ['todo','doing','done']){
     if (byCol[col].length === 0) {
-      const hint = document.createElement('div');
-      hint.className = 'muted';
-      hint.style.margin = '12px 0';
-      hint.textContent = col === 'todo' ? 'No topics yet. Start the Create phase so participants can add topics.'
-                        : col === 'doing' ? 'Drag a topic here to start discussing it.'
-                        : 'Completed discussions appear here.';
+      const hint = el({ className: 'muted hint', text: emptyHint(col) });
       cols[col].appendChild(hint);
     }
-    for (const t of sort(byCol[col])){
+    for (const t of sortTopics(byCol[col])){
       const c = el({ className: 'card' });
       // Make cards draggable and focusable for drag-and-drop moves
       c.setAttribute('draggable', 'true');
@@ -181,44 +156,43 @@ socket.on('state', (state) => {
       left.appendChild(el({ text: t.title }));
       left.appendChild(el({ className:'votes', text: `▲ ${t.votes || 0}` }));
       const bar = el({ className:'btnbar' });
-      if (t.column === 'doing') bar.appendChild(Object.assign(el({ tag:'button', className:'btn primary', text:'Start Timer'}), { onclick: () => startDiscuss(t.id) }));
+      // The timer button is only useful when this topic's timer is not already running.
+      const timerRunning = view.phase === 'discuss' && state.currentTopicId === t.id && !view.expired;
+      if (t.column === 'doing' && !timerRunning) bar.appendChild(Object.assign(el({ tag:'button', className:'btn primary', text:'Start Timer'}), { onclick: () => startDiscuss(t.id) }));
       bar.appendChild(Object.assign(el({ tag:'button', className:'btn danger', text:'Delete'}), { onclick: () => del(t.id) }));
       c.appendChild(left); c.appendChild(bar);
       cols[col].appendChild(c);
     }
   }
+  // Arriving (or reconnecting) after the timer ran out: offer the same choices.
+  if (view.phase && view.expired && phasePrompt.style.display === 'none') showExpiredPrompt(view.phase);
 });
 
 // Server signals when a phase timer expires
-socket.on('phase_expired', ({ phase }) => {
-  if (phase === 'create') showPrompt('Create phase ended. Add 1 minute or go to Voting?');
-  else if (phase === 'voting') showPrompt('Voting ended. Add 1 minute or pick a topic to discuss.');
-  else if (phase === 'discuss') showPrompt('Continue discussion? Add 1 minute or complete the topic and pick another.');
-});
+socket.on('phase_expired', ({ phase }) => showExpiredPrompt(phase));
 
 // ----- Timers modal -----
 const modalHtml = `
   <div id="timersOverlay" style="position:fixed;inset:0;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center;z-index:9999;">
     <div style="background:#0f1630;border:1px solid #23305f;border-radius:12px;max-width:520px;width:92%;padding:16px;">
       <h3 style="margin-top:0;margin-bottom:8px;">Adjust Phase Timers</h3>
-      <div class="muted">Set timer lengths in minutes. Applies immediately.</div>
+      <div class="muted">Set timer lengths in minutes. New lengths apply the next time each timer starts.</div>
       <div class="row" style="margin-top:12px;">
-        <label style="min-width:110px;">Create Topics</label>
+        <label for="mDurCreate" style="min-width:110px;">Create Topics</label>
         <input id="mDurCreate" type="number" min="1" max="60" style="width:100px;" />
       </div>
       <div class="row" style="margin-top:8px;">
-        <label style="min-width:110px;">Voting</label>
+        <label for="mDurVote" style="min-width:110px;">Voting</label>
         <input id="mDurVote" type="number" min="1" max="60" style="width:100px;" />
       </div>
       <div class="row" style="margin-top:8px;">
-        <label style="min-width:110px;">Discuss</label>
+        <label for="mDurDiscuss" style="min-width:110px;">Discuss</label>
         <input id="mDurDiscuss" type="number" min="1" max="60" style="width:100px;" />
       </div>
       <div class="row" style="margin-top:8px;">
-        <label style="min-width:110px;">Votes per person</label>
+        <label for="mVoteLimit" style="min-width:110px;">Votes per person</label>
         <input id="mVoteLimit" type="number" min="1" max="10" style="width:100px;" />
       </div>
-      <div class="muted" style="margin-top:6px;">Changes apply immediately for everyone.</div>
       <div class="row" style="margin-top:12px;justify-content:flex-end;">
         <button id="mCancel" class="btn">Cancel</button>
         <button id="mSave" class="btn primary">Save</button>
@@ -227,28 +201,28 @@ const modalHtml = `
   </div>`;
 document.body.insertAdjacentHTML('beforeend', modalHtml);
 const overlay = document.getElementById('timersOverlay');
+const modalOpen = () => overlay.style.display === 'flex';
 function preloadTimersModal(d){
-  if (!d) d = durations;
-  const c=document.getElementById('mDurCreate'); const v=document.getElementById('mDurVote'); const s=document.getElementById('mDurDiscuss'); const mv=document.getElementById('mVoteLimit');
-  if (c && d.create != null) c.value = d.create;
-  if (v && d.voting != null) v.value = d.voting;
-  if (s && d.discuss != null) s.value = d.discuss;
-  if (mv) mv.value = voteLimit;
+  if (modalOpen()) return; // do not overwrite what the facilitator is typing
+  document.getElementById('mDurCreate').value = d.create;
+  document.getElementById('mDurVote').value = d.voting;
+  document.getElementById('mDurDiscuss').value = d.discuss;
+  document.getElementById('mVoteLimit').value = voteLimit;
 }
-function openTimersModal(){ overlay.style.display='flex'; preloadTimersModal(durations); }
+function openTimersModal(){ preloadTimersModal(durations); overlay.style.display='flex'; }
 function closeTimersModal(){ overlay.style.display='none'; }
 overlay.addEventListener('click', (e)=>{ if(e.target===overlay) closeTimersModal(); });
 document.getElementById('mCancel').onclick = closeTimersModal;
-document.getElementById('mSave').onclick = () => {
+document.getElementById('mSave').onclick = async () => {
   const c = Number(document.getElementById('mDurCreate').value)||durations.create;
   const v = Number(document.getElementById('mDurVote').value)||durations.voting;
   const s = Number(document.getElementById('mDurDiscuss').value)||durations.discuss;
-  send('set_durations', { create: c, voting: v, discuss: s });
   const votesVal = Number(document.getElementById('mVoteLimit').value);
-  if (Number.isFinite(votesVal) && votesVal >= 1 && votesVal !== voteLimit){
-    send('set_vote_limit', { maxVotes: votesVal });
-  }
   closeTimersModal();
+  const res = await send('set_durations', { create: c, voting: v, discuss: s });
+  if (!res.ok) return;
+  if (Number.isFinite(votesVal) && votesVal >= 1 && votesVal !== voteLimit) await send('set_vote_limit', { maxVotes: votesVal });
+  toast('Settings saved', 'success');
 };
 
 // ----- Help modal -----
@@ -286,21 +260,20 @@ try {
 } catch {}
 
 // Keyboard shortcuts
-document.addEventListener('keydown', (e) => {
+document.addEventListener('keydown', async (e) => {
   const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
-  if (tag === 'input' || tag === 'textarea' || e.isComposing) return;
+  if (tag === 'input' || tag === 'textarea' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!state || modalOpen() || helpOverlay.style.display === 'flex') return;
   if (e.key === 'p' || e.key === 'P'){
-      if (paused) send('resume_phase'); else send('pause_phase');
+    send(state.phasePaused ? 'resume_phase' : 'pause_phase');
   } else if (e.key === '+' || e.key === '='){
-    send('add_minute'); toast('+1 minute', 'success');
+    const res = await send('add_minute'); if (res.ok) toast('+1 minute', 'success');
   } else if (e.key === 'v' || e.key === 'V'){
-    send('start_phase', { phase: 'voting', minutes: durations && durations.voting ? Number(durations.voting) : undefined });
+    send('start_phase', { phase: 'voting' });
   } else if (e.key === 'd' || e.key === 'D'){
-    if (currentTopicId) { startDiscuss(currentTopicId); }
-    else {
-      const doing = Array.from(topicsIdx.values()).filter(t => t.column === 'doing');
-      if (doing.length === 1) startDiscuss(doing[0].id);
-      else toast('Drag a topic to Discussing, then press D to start.', 'info');
-    }
+    const doing = state.topics.filter(t => t.column === 'doing');
+    if (state.currentTopicId) startDiscuss(state.currentTopicId);
+    else if (doing.length === 1) startDiscuss(doing[0].id);
+    else toast('Drag a topic to Discussing, then press D to start.', 'info');
   }
 });

@@ -248,6 +248,7 @@ test('admin token handling', async (t) => {
 
   await t.test('only the hash is written to disk and nothing secret reaches clients', async () => {
     const m = await app.createMeeting('TOKEN1');
+    app.flush();
     const onDisk = fs.readFileSync(path.join(app.dataDir, 'state.json'), 'utf8');
     assert.ok(!onDisk.includes(m.adminToken));
     assert.equal(JSON.parse(onDisk).TOKEN1.adminTokenHash, security.hashToken(m.adminToken));
@@ -310,6 +311,7 @@ test('admin token handling', async (t) => {
     assert.equal(admin.lastState.topics[0].votes, 2);
     assert.equal(admin.lastState.config.maxVotesPerParticipant, 4);
     assert.deepEqual(await call(admin, 'start_phase', { phase: 'create' }), { ok: true });
+    legacy.flush();
     assert.ok(!fs.readFileSync(path.join(dir, 'state.json'), 'utf8').includes('ABC123DEF456'));
   });
 });
@@ -515,6 +517,7 @@ test('limits', async (t) => {
     assert.equal(app.sweepExpired(), 1);
     assert.deepEqual(Array.from(app.meetings.keys()), ['FRESH1']);
     assert.equal((await app.api('GET', '/board/OLD1')).status, 302);
+    app.flush();
     assert.ok(!fs.readFileSync(path.join(app.dataDir, 'state.json'), 'utf8').includes('OLD1'));
   });
 });

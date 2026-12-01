@@ -59,7 +59,7 @@ services:
     ports:
       - "3000:3000"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/healthz || exit 1"]
       interval: 30s
       timeout: 3s
       retries: 3
@@ -88,6 +88,19 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 - `PORT`: server port (default `3000`)
 - `MAX_VOTES`: votes per participant (default `3`)
 - `DATA_DIR`: where `state.json` is written (default `./data`)
+- `SESSION_SECRET`: secret used to sign participant cookies. If unset, one is generated and kept in `DATA_DIR/secret.key`
+- `TRUST_PROXY`: number of reverse proxies in front of the app (default `0`, or `1` on Cloud Run). Set it when running behind an ingress or load balancer so rate limits apply per visitor
+- `MEETING_TTL_HOURS`: meetings untouched for this long are deleted (default `720`, 30 days)
+- `MAX_MEETINGS`, `MAX_TOPICS`, `MAX_TOPICS_PER_PARTICIPANT`: caps (defaults `5000`, `200`, `25`)
+- `RATE_CREATE`, `RATE_IDENTITIES`: meetings created and new participants admitted per IP per 10 minutes (defaults `20`, `300`)
+
+## Security model
+
+- **Facilitator:** creating a meeting returns an admin token once. Only its SHA-256 hash is stored. A browser proves it holds the token when it connects; after that the connection is the facilitator and the token is not sent again.
+- **Participants:** opening `/join/:MEETING_ID` sets a signed, HttpOnly cookie for that meeting. That cookie is the only source of participant identity, so one browser has one ballot however many tabs or connections it opens. Voting is anonymous by design; someone who clears cookies gets a new ballot, and the per-IP limit on new identities bounds how far that goes. Preventing it entirely would need sign-in.
+- **Everyone else** (the board, or a facilitator page without the token) is read-only.
+- All socket messages are validated and rate limited; malformed input is rejected, never thrown.
+- Responses carry a Content-Security-Policy that only allows same-origin scripts, plus the standard hardening headers.
 
 Data is in-memory for this MVP; a restart clears meetings. For production, add a backing store (Redis/Postgres) and persist sessions.
 

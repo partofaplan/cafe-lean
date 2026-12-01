@@ -2,63 +2,138 @@
 const express = require('express');
 const http = require('http');
 const path = require('path');
+const helmet = require('helmet');
+const { rateLimit } = require('express-rate-limit');
 const { Server } = require('socket.io');
 const { customAlphabet } = require('nanoid');
-const {
-  normalizeVoteRecordValue,
-  normalizeParticipantVotes,
-  ensureParticipantVotes,
-  votesRecordToPlainObject,
-  newMeeting,
-  meetingStateForClient,
-} = require('./meetings');
+const rules = require('./meetings');
 const { createPersistence } = require('./persistence');
+const {
+  generateAdminToken,
+  hashToken,
+  tokenMatches,
+  loadSecret,
+  signParticipant,
+  verifyParticipant,
+  parseCookie,
+  createBucket,
+} = require('./security');
 
 const ROOT = path.join(__dirname, '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const ID = customAlphabet('123456789ABCDEFGHJKLMNPQRSTUVWXYZ', 6);
 const TOPIC_ID = customAlphabet('0123456789abcdefghijklmnopqrstuvwxyz', 10);
+const PARTICIPANT_ID = customAlphabet('0123456789abcdefghijklmnopqrstuvwxyz', 16);
+const MEETING_ID_RE = /^[A-Z0-9]{4,12}$/;
+
+const fail = (error) => ({ ok: false, error });
+
+function intFromEnv(value, fallback, { min = 1, max = Number.MAX_SAFE_INTEGER } = {}) {
+  const n = parseInt(value, 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
 
 function configFromEnv(env = process.env) {
   return {
-    createMin: parseInt(env.DEFAULT_CREATE_MIN || '5', 10),
-    votingMin: parseInt(env.DEFAULT_VOTING_MIN || '3', 10),
-    discussMin: parseInt(env.DEFAULT_DISCUSS_MIN || '5', 10),
-    maxVotes: parseInt(env.MAX_VOTES || '3', 10),
+    createMin: intFromEnv(env.DEFAULT_CREATE_MIN, 5, { max: 60 }),
+    votingMin: intFromEnv(env.DEFAULT_VOTING_MIN, 3, { max: 60 }),
+    discussMin: intFromEnv(env.DEFAULT_DISCUSS_MIN, 5, { max: 60 }),
+    maxVotes: intFromEnv(env.MAX_VOTES, 3, { max: 10 }),
   };
 }
 
-// Minimal cookie parser
-function parseCookie(str) {
-  const out = {};
-  if (!str) return out;
-  str.split(';').forEach(p => {
-    const i = p.indexOf('=');
-    if (i === -1) return;
-    const k = p.slice(0, i).trim();
-    const v = p.slice(i + 1).trim();
-    out[k] = decodeURIComponent(v);
-  });
-  return out;
+function limitsFromEnv(env = process.env) {
+  return {
+    maxMeetings: intFromEnv(env.MAX_MEETINGS, 5000),
+    meetingTtlMs: intFromEnv(env.MEETING_TTL_HOURS, 24 * 30) * 60 * 60 * 1000,
+    maxTopics: intFromEnv(env.MAX_TOPICS, 200),
+    maxTopicsPerParticipant: intFromEnv(env.MAX_TOPICS_PER_PARTICIPANT, 25),
+    // HTTP: meetings created, and new participant identities issued, per IP per window
+    createPerWindow: intFromEnv(env.RATE_CREATE, 20),
+    identitiesPerWindow: intFromEnv(env.RATE_IDENTITIES, 300),
+    windowMs: 10 * 60 * 1000,
+    // Sockets: burst size and sustained events per second, per connection
+    socketBurst: 40,
+    socketPerSecond: 10,
+    socketStrikes: 200,
+    maxPayloadBytes: 16 * 1024,
+  };
+}
+
+// Number of proxies in front of the app, so rate limits see the real client address.
+// Cloud Run always has exactly one (K_SERVICE is set there).
+function trustProxyFromEnv(env = process.env) {
+  if (env.TRUST_PROXY != null && env.TRUST_PROXY !== '') {
+    const n = parseInt(env.TRUST_PROXY, 10);
+    return Number.isFinite(n) ? n : false;
+  }
+  return env.K_SERVICE ? 1 : false;
+}
+
+function normalizeMeetingId(value) {
+  if (typeof value !== 'string') return '';
+  return value.slice(0, 64).toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function createApp(options = {}) {
   const config = { ...configFromEnv(), ...(options.config || {}) };
+  const limits = { ...limitsFromEnv(), ...(options.limits || {}) };
   const dataDir = options.dataDir || process.env.DATA_DIR || path.join(ROOT, 'data');
+  const secret = loadSecret(dataDir, options.sessionSecret || process.env.SESSION_SECRET);
+  const trustProxy = options.trustProxy !== undefined ? options.trustProxy : trustProxyFromEnv();
 
   const app = express();
   const server = http.createServer(app);
-  const io = new Server(server);
+  const io = new Server(server, { maxHttpBufferSize: limits.maxPayloadBytes });
 
-  // meetings: { [meetingId]: { id, adminToken, topics: Topic[], participants: Set<string>, votesByParticipant: Map<participantId, VoteRecord> } }
-  const meetings = new Map();
+  const meetings = new Map(); // meetingId -> meeting (see src/meetings.js)
   const timers = new Map(); // meetingId -> timeout handle
+  const live = new Map(); // meetingId -> Map<participantId, open connections>
   const { persist, restore } = createPersistence({ dataDir, meetings, config });
-  const stateFor = (meeting) => meetingStateForClient(meeting, config);
 
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
-  app.use(express.static(PUBLIC_DIR));
+  const participantCount = (meetingId) => (live.get(meetingId) ? live.get(meetingId).size : 0);
+  const stateFor = (meeting) => rules.meetingStateForClient(meeting, { participants: participantCount(meeting.id) });
+  const broadcast = (meeting) => io.to(meeting.id).emit('state', stateFor(meeting));
+
+  // ---------------- HTTP ----------------
+  app.set('trust proxy', trustProxy);
+  app.use(helmet({
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        // Inline style attributes remain until the stylesheet refactor.
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'"],
+        fontSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+  }));
+  app.use(express.json({ limit: '10kb' }));
+  app.use(express.static(PUBLIC_DIR, { index: false }));
+
+  const limiter = (max, extra = {}) => rateLimit({
+    windowMs: limits.windowMs,
+    limit: max,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    validate: { xForwardedForHeader: false, trustProxy: false },
+    message: { error: 'Too many requests. Please wait a few minutes and try again.' },
+    ...extra,
+  });
+  const createLimiter = limiter(limits.createPerWindow);
 
   // Simple landing page to create/join
   app.get('/', (req, res) => {
@@ -71,10 +146,11 @@ function createApp(options = {}) {
   });
 
   function createMeeting(meetingId) {
-    const adminToken = ID() + ID(); // 12 chars
-    const meeting = newMeeting({ id: meetingId, adminToken, config });
+    const adminToken = generateAdminToken();
+    const meeting = rules.newMeeting({ id: meetingId, adminTokenHash: hashToken(adminToken), config });
     meetings.set(meetingId, meeting);
     persist();
+    // The token is returned once here and never stored or sent again.
     return {
       meetingId,
       adminToken,
@@ -84,31 +160,40 @@ function createApp(options = {}) {
     };
   }
 
-  // Create a meeting
-  app.post('/api/create', (req, res) => {
-    res.json(createMeeting(ID()));
+  const hasRoom = (res) => {
+    if (meetings.size < limits.maxMeetings) return true;
+    res.status(503).json({ error: 'The server is hosting too many meetings right now. Try again later.' });
+    return false;
+  };
+
+  // Create a meeting with a generated code
+  app.post('/api/create', createLimiter, (req, res) => {
+    if (!hasRoom(res)) return;
+    let meetingId = ID();
+    while (meetings.has(meetingId)) meetingId = ID();
+    res.json(createMeeting(meetingId));
   });
 
-  // Create a meeting with a user-provided ID
-  app.post('/api/create-with-id', (req, res) => {
-    const raw = ((req.body && req.body.meetingId) || '').toString();
-    // Normalize: uppercase alphanumeric only
-    const normalized = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (!normalized || normalized.length < 4 || normalized.length > 12) {
+  // Create a meeting with a user-provided code
+  app.post('/api/create-with-id', createLimiter, (req, res) => {
+    const normalized = normalizeMeetingId(isPlainObject(req.body) ? req.body.meetingId : '');
+    if (!MEETING_ID_RE.test(normalized)) {
       return res.status(400).json({ error: 'Code must be 4-12 letters/numbers' });
     }
     if (meetings.has(normalized)) {
       return res.status(409).json({ error: 'Meeting code already exists' });
     }
+    if (!hasRoom(res)) return;
     res.json(createMeeting(normalized));
   });
 
   // Basic route guards to ensure meeting exists
   app.get(['/board/:id', '/admin/:id', '/join/:id', '/setup/:id'], (req, res, next) => {
-    const id = req.params.id.toUpperCase();
+    const id = normalizeMeetingId(req.params.id);
     if (!meetings.has(id)) {
-      return res.redirect(`/?missing=${id}`);
+      return res.redirect(`/?missing=${encodeURIComponent(id.slice(0, 12))}`);
     }
+    req.meetingId = id;
     next();
   });
 
@@ -121,329 +206,199 @@ function createApp(options = {}) {
   app.get('/setup/:id', (req, res) => {
     res.sendFile(path.join(PUBLIC_DIR, 'setup.html'));
   });
-  app.get('/join/:id', (req, res) => {
-    const id = (req.params.id || '').toUpperCase();
-    const cookieName = `clid_${id}`;
-    const cookies = parseCookie(req.headers.cookie || '');
-    if (!cookies[cookieName]) {
-      const pid = TOPIC_ID();
-      const cookie = `${cookieName}=${encodeURIComponent(pid)}; Path=/; Max-Age=31536000; SameSite=Lax`;
-      res.setHeader('Set-Cookie', cookie);
+
+  const cookieName = (meetingId) => `clid_${meetingId}`;
+  const participantFromCookies = (cookies, meetingId) => verifyParticipant(secret, meetingId, cookies[cookieName(meetingId)]);
+  const hasIdentity = (req) => !!participantFromCookies(parseCookie(req.headers.cookie), req.meetingId);
+  // Only requests that would mint a new identity count towards the limit.
+  const identityLimiter = limiter(limits.identitiesPerWindow, {
+    skip: hasIdentity,
+    message: 'Too many people joined from this network in a short time. Please wait a few minutes and reload.',
+  });
+
+  // The participant page issues a signed, per-meeting identity cookie. It is the only
+  // source of participant identity: scripts cannot read it and clients cannot choose it.
+  app.get('/join/:id', identityLimiter, (req, res) => {
+    if (!hasIdentity(req)) {
+      const value = signParticipant(secret, req.meetingId, PARTICIPANT_ID());
+      const attrs = ['Path=/', 'Max-Age=31536000', 'HttpOnly', 'SameSite=Lax'];
+      if (req.secure) attrs.push('Secure');
+      res.setHeader('Set-Cookie', `${cookieName(req.meetingId)}=${encodeURIComponent(value)}; ${attrs.join('; ')}`);
     }
+    res.setHeader('Cache-Control', 'no-store');
     res.sendFile(path.join(PUBLIC_DIR, 'join.html'));
   });
 
-  io.on('connection', (socket) => {
-    let joinedMeetingId = null;
-    let participantId = null;
-    let isAdmin = false;
+  app.use((req, res) => {
+    res.status(404).type('text/plain').send('Not found');
+  });
 
-    // Client joins a meeting room
-    socket.on('join', ({ meetingId, role, id, adminToken }) => {
-      const mid = (meetingId || '').toUpperCase();
-      const meeting = meetings.get(mid);
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    const status = err && err.status >= 400 && err.status < 500 ? err.status : 500;
+    if (status === 500) console.error('Request failed:', err);
+    res.status(status).json({ error: status === 500 ? 'Something went wrong' : 'Bad request' });
+  });
+
+  // ---------------- Sockets ----------------
+  function trackParticipant(meetingId, participantId, delta) {
+    let room = live.get(meetingId);
+    if (!room) {
+      if (delta < 0) return false;
+      room = new Map();
+      live.set(meetingId, room);
+    }
+    const before = room.size;
+    const next = (room.get(participantId) || 0) + delta;
+    if (next > 0) room.set(participantId, next); else room.delete(participantId);
+    if (room.size === 0) live.delete(meetingId);
+    return room.size !== before;
+  }
+
+  io.on('connection', (socket) => {
+    const bucket = createBucket(limits.socketBurst, limits.socketPerSecond);
+    const cookies = parseCookie(socket.handshake.headers.cookie);
+    // What this connection is allowed to do. Set only by a successful `join`.
+    const session = { meetingId: null, participantId: null, isAdmin: false };
+    let strikes = 0;
+
+    // Registers a handler that can never throw into the server: payloads are checked,
+    // the caller's role is enforced, and the outcome is returned through the ack.
+    function handle(event, { admin = false, participant = false, joined = true }, fn) {
+      socket.on(event, (...args) => {
+        const last = args[args.length - 1];
+        const ack = typeof last === 'function' ? last : null;
+        const reply = (result) => { if (ack) { try { ack(result); } catch { /* client went away */ } } };
+        try {
+          if (!bucket.take()) {
+            strikes += 1;
+            if (strikes > limits.socketStrikes) socket.disconnect(true);
+            return reply(fail('rate_limited'));
+          }
+          const payload = args[0];
+          if (!isPlainObject(payload)) return reply(fail('bad_request'));
+          let meeting = null;
+          if (joined) {
+            meeting = session.meetingId ? meetings.get(session.meetingId) : null;
+            if (!meeting) return reply(fail('not_joined'));
+            if (admin && !session.isAdmin) return reply(fail('not_authorized'));
+            if (participant && !session.participantId) return reply(fail('not_participant'));
+          }
+          reply(fn(payload, meeting) || { ok: true });
+        } catch (e) {
+          console.error(`Socket handler "${event}" failed:`, e);
+          reply(fail('server_error'));
+        }
+      });
+    }
+
+    // Applies a rule result: on success, record activity, tell the room and save.
+    function commit(meeting, result, { timer = false } = {}) {
+      if (!result.ok) return result;
+      meeting.lastActivityAt = Date.now();
+      broadcast(meeting);
+      if (timer) syncTimer(meeting);
+      persist();
+      return result;
+    }
+
+    const sendYourVotes = (meeting) => socket.emit('your_votes', rules.participantVotes(meeting, session.participantId));
+
+    function leave() {
+      if (!session.meetingId) return;
+      const previous = meetings.get(session.meetingId);
+      socket.leave(session.meetingId);
+      if (session.participantId && trackParticipant(session.meetingId, session.participantId, -1) && previous) {
+        broadcast(previous);
+      }
+      session.meetingId = null; session.participantId = null; session.isAdmin = false;
+    }
+
+    // Client joins a meeting room. Roles are granted here and nowhere else:
+    //  - admin needs the meeting's admin token
+    //  - participant needs the signed cookie issued by GET /join/:id
+    //  - anything else is a read-only viewer
+    handle('join', { joined: false }, (payload) => {
+      const meetingId = normalizeMeetingId(payload.meetingId);
+      const meeting = meetings.get(meetingId);
       if (!meeting) {
         socket.emit('error_msg', 'Meeting not found');
-        return;
+        return fail('not_found');
       }
-      joinedMeetingId = mid;
-      // Prefer server-issued cookie per meeting for participant identity
-      const cookies = parseCookie(socket.handshake?.headers?.cookie || '');
-      const cookiePid = cookies[`clid_${mid}`];
-      participantId = role === 'participant' ? (cookiePid || id || socket.id) : (id || socket.id);
-      isAdmin = role === 'admin' && adminToken === meeting.adminToken;
-      meeting.participants.add(participantId);
-      socket.join(mid);
-      socket.emit('state', stateFor(meeting));
-      if (role === 'participant') {
-        const yourVotes = normalizeParticipantVotes(meeting, participantId);
-        socket.emit('your_votes', {
-          topicCounts: votesRecordToPlainObject(yourVotes),
-          max: meeting.maxVotesPerParticipant || config.maxVotes,
-        });
+      leave();
+      session.meetingId = meetingId;
+      let role = 'viewer';
+      if (payload.role === 'admin') {
+        if (tokenMatches(payload.adminToken, meeting.adminTokenHash)) { session.isAdmin = true; role = 'admin'; }
+      } else if (payload.role === 'participant') {
+        const participantId = participantFromCookies(cookies, meetingId);
+        if (participantId) { session.participantId = participantId; role = 'participant'; }
       }
+      socket.join(meetingId);
+      const countChanged = session.participantId ? trackParticipant(meetingId, session.participantId, 1) : false;
+      if (countChanged) broadcast(meeting); else socket.emit('state', stateFor(meeting));
+      if (session.participantId) sendYourVotes(meeting);
+      return { ok: true, role };
     });
 
-    socket.on('submit_topic', ({ meetingId, title, authorId }) => {
-      const mid = (meetingId || '').toUpperCase();
-      const meeting = meetings.get(mid);
-      if (!meeting || !title || !authorId) return;
-      if (meeting.phase && meeting.phase !== 'create') return; // only during create phase
-      const topic = {
-        id: TOPIC_ID(),
-        title: String(title).slice(0, 200),
-        authorId,
-        votes: 0,
-        voters: new Map(),
-        column: 'todo',
-        createdAt: Date.now(),
-      };
-      meeting.topics.push(topic);
-      io.to(mid).emit('state', stateFor(meeting));
-      io.to(mid).emit('topic_added', { topicId: topic.id });
-      persist();
+    handle('submit_topic', { participant: true }, (payload, meeting) => (
+      commit(meeting, rules.addTopic(meeting, session.participantId, payload.title, { limits, makeId: TOPIC_ID }))
+    ));
+
+    handle('vote', { participant: true }, (payload, meeting) => {
+      const result = commit(meeting, rules.castVote(meeting, session.participantId, payload.topicId));
+      if (result.ok) sendYourVotes(meeting);
+      return result;
     });
 
-    socket.on('vote', ({ meetingId, participantId: pid, topicId }) => {
-      const mid = (meetingId || '').toUpperCase();
-      const meeting = meetings.get(mid);
-      if (!meeting) return;
-      if (meeting.phase !== 'voting') return; // only during voting phase
-      const topic = meeting.topics.find(t => t.id === topicId);
-      if (!topic) return;
-      // Use server-known participant if available
-      const actualPid = (joinedMeetingId === mid && participantId) ? participantId : pid;
-      const record = ensureParticipantVotes(meeting, actualPid);
-      const maxVotes = meeting.maxVotesPerParticipant || config.maxVotes;
-      if (record.total >= maxVotes) return; // limit reached
-
-      const currentCount = record.topics.get(topicId) || 0;
-      record.topics.set(topicId, currentCount + 1);
-      if (record.topics instanceof Map) {
-        let sum = 0;
-        for (const n of record.topics.values()) sum += Number(n) || 0;
-        record.total = sum;
-      } else {
-        record.total = Math.max(0, Number(record.total) || 0) + 1;
-      }
-      meeting.votesByParticipant.set(actualPid, record);
-      topic.votes = (topic.votes || 0) + 1;
-      if (!(topic.voters instanceof Map)) topic.voters = new Map();
-      topic.voters.set(actualPid, (topic.voters.get(actualPid) || 0) + 1);
-      io.to(mid).emit('state', stateFor(meeting));
-      persist();
-      if (actualPid) {
-        const yourVotes = normalizeParticipantVotes(meeting, actualPid);
-        socket.emit('your_votes', {
-          topicCounts: votesRecordToPlainObject(yourVotes),
-          max: meeting.maxVotesPerParticipant || config.maxVotes,
-        });
-      }
+    handle('unvote', { participant: true }, (payload, meeting) => {
+      const result = commit(meeting, rules.removeVote(meeting, session.participantId, payload.topicId));
+      if (result.ok) sendYourVotes(meeting);
+      return result;
     });
 
-    socket.on('unvote', ({ meetingId, participantId: pid, topicId }) => {
-      const mid = (meetingId || '').toUpperCase();
-      const meeting = meetings.get(mid);
-      if (!meeting) return;
-      const topic = meeting.topics.find(t => t.id === topicId);
-      if (!topic) return;
-      const actualPid = (joinedMeetingId === mid && participantId) ? participantId : pid;
-      const record = normalizeParticipantVotes(meeting, actualPid);
-      if (!record) return;
-      let currentCount = record.topics.get(topicId) || 0;
-      if (currentCount <= 0 && topic.voters instanceof Map) {
-        const known = Number(topic.voters.get(actualPid)) || 0;
-        if (known > 0) {
-          currentCount = known;
-          record.topics.set(topicId, known);
-        }
-      }
-      if (currentCount <= 0) return;
-      if (currentCount === 1) {
-        record.topics.delete(topicId);
-      } else {
-        record.topics.set(topicId, currentCount - 1);
-      }
-      if (record.topics instanceof Map) {
-        let sum = 0;
-        for (const n of record.topics.values()) sum += Number(n) || 0;
-        record.total = sum;
-      } else {
-        record.total = Math.max(0, record.total - 1);
-      }
-      if (record.total === 0) {
-        meeting.votesByParticipant.delete(actualPid);
-      } else {
-        meeting.votesByParticipant.set(actualPid, record);
-      }
-      topic.votes = Math.max(0, (topic.votes || 0) - 1);
-      if (topic.voters instanceof Map) {
-        if (currentCount <= 1) topic.voters.delete(actualPid);
-        else topic.voters.set(actualPid, currentCount - 1);
-      }
-      io.to(mid).emit('state', stateFor(meeting));
-      persist();
-      if (actualPid) {
-        const yourVotes = normalizeParticipantVotes(meeting, actualPid);
-        socket.emit('your_votes', {
-          topicCounts: votesRecordToPlainObject(yourVotes),
-          max: meeting.maxVotesPerParticipant || config.maxVotes,
-        });
-      }
-    });
+    handle('move_topic', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.moveTopic(meeting, payload.topicId, payload.column))
+    ));
 
-    socket.on('move_topic', ({ meetingId, topicId, column, adminToken }) => {
-      const mid = (meetingId || '').toUpperCase();
-      const meeting = meetings.get(mid);
-      if (!meeting) return;
-      const authorized = adminToken && adminToken === meeting.adminToken;
-      if (!authorized) return; // only admin can move topics
-      if (!['todo', 'doing', 'done'].includes(column)) return;
-      const topic = meeting.topics.find(t => t.id === topicId);
-      if (!topic) return;
-      topic.column = column;
-      if (column === 'doing') {
-        meeting.currentTopicId = topic.id;
-      } else if (meeting.currentTopicId === topic.id) {
-        meeting.currentTopicId = null;
-      }
-      io.to(mid).emit('state', stateFor(meeting));
-      persist();
-    });
-
-    socket.on('delete_topic', ({ meetingId, topicId, adminToken }) => {
-      const mid = (meetingId || '').toUpperCase();
-      const meeting = meetings.get(mid);
-      if (!meeting) return;
-      const authorized = adminToken && adminToken === meeting.adminToken;
-      if (!authorized) return;
-      meeting.topics = meeting.topics.filter(t => t.id !== topicId);
-      // Remove votes pointing to this topic
-      for (const [pid, record] of meeting.votesByParticipant.entries()) {
-        const normalized = normalizeVoteRecordValue(record);
-        const count = normalized.topics.get(topicId) || 0;
-        if (count > 0) {
-          normalized.topics.delete(topicId);
-          normalized.total = Math.max(0, normalized.total - count);
-          if (normalized.total === 0) meeting.votesByParticipant.delete(pid);
-          else meeting.votesByParticipant.set(pid, normalized);
-        }
-      }
-      if (meeting.currentTopicId === topicId) {
-        meeting.currentTopicId = null;
-      }
-      io.to(mid).emit('state', stateFor(meeting));
-      persist();
-    });
-
-    socket.on('disconnect', () => {
-      // We keep participant counts simple and do not prune on disconnect for MVP
-    });
+    handle('delete_topic', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.deleteTopic(meeting, payload.topicId))
+    ));
 
     // Admin: set durations in minutes
-    socket.on('set_durations', ({ meetingId, adminToken, create, voting, discuss }) => {
-      const mid = (meetingId || '').toUpperCase();
-      const meeting = meetings.get(mid);
-      if (!meeting) return;
-      const authorized = adminToken && adminToken === meeting.adminToken;
-      if (!authorized) return;
-      function toMin(v, fallback) {
-        const n = parseInt(v, 10);
-        if (!Number.isFinite(n)) return fallback;
-        return Math.max(1, Math.min(60, n));
-      }
-      const d = meeting.durations;
-      if (create != null) d.create = toMin(create, d.create);
-      if (voting != null) d.voting = toMin(voting, d.voting);
-      if (discuss != null) d.discuss = toMin(discuss, d.discuss);
-      io.to(mid).emit('state', stateFor(meeting));
-      persist();
-    });
+    handle('set_durations', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.setDurations(meeting, payload))
+    ));
 
-    socket.on('set_vote_limit', ({ meetingId, adminToken, maxVotes }) => {
-      const mid = (meetingId || '').toUpperCase();
-      const meeting = meetings.get(mid);
-      if (!meeting) return;
-      const authorized = adminToken && adminToken === meeting.adminToken;
-      if (!authorized) return;
-      const n = parseInt(maxVotes, 10);
-      if (!Number.isFinite(n)) return;
-      const clamped = Math.max(1, Math.min(10, n));
-      meeting.maxVotesPerParticipant = clamped;
-      io.to(mid).emit('state', stateFor(meeting));
-      persist();
-    });
+    handle('set_vote_limit', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.setVoteLimit(meeting, payload.maxVotes))
+    ));
 
     // Admin: start a phase with optional minutes override
-    socket.on('start_phase', ({ meetingId, adminToken, phase, minutes, topicId }) => {
-      const mid = (meetingId || '').toUpperCase();
-      const meeting = meetings.get(mid);
-      if (!meeting) return;
-      const authorized = adminToken && adminToken === meeting.adminToken;
-      if (!authorized) return;
-      if (!['create', 'voting', 'discuss'].includes(phase)) return;
-      if (phase === 'discuss') {
-        const topic = meeting.topics.find(t => t.id === topicId) || (meeting.currentTopicId && meeting.topics.find(t => t.id === meeting.currentTopicId));
-        if (!topic) return;
-        meeting.currentTopicId = topic.id;
-      }
-      const durMin = Number.isFinite(minutes) ? minutes : meeting.durations[phase];
-      const ms = Math.max(60000, Math.min(60 * 60000, durMin * 60000));
-      meeting.phase = phase;
-      meeting.phaseEndsAt = Date.now() + ms;
-      meeting.phasePaused = false;
-      meeting.phaseRemainingMs = null;
-      io.to(mid).emit('state', stateFor(meeting));
-      scheduleTimer(mid);
-      persist();
-    });
+    handle('start_phase', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.startPhase(meeting, payload), { timer: true })
+    ));
 
     // Admin: add one minute to current phase timer
-    socket.on('add_minute', ({ meetingId, adminToken }) => {
-      const mid = (meetingId || '').toUpperCase();
-      const meeting = meetings.get(mid);
-      if (!meeting) return;
-      const authorized = adminToken && adminToken === meeting.adminToken;
-      if (!authorized) return;
-      if (!meeting.phase) return;
-      if (meeting.phasePaused) {
-        meeting.phaseRemainingMs = Math.max(0, (meeting.phaseRemainingMs || 0) + 60000);
-      } else if (meeting.phaseEndsAt) {
-        meeting.phaseEndsAt += 60000;
-      }
-      io.to(mid).emit('state', stateFor(meeting));
-      scheduleTimer(mid);
-      persist();
-    });
+    handle('add_minute', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.addMinute(meeting), { timer: true })
+    ));
 
     // Admin: end current phase without advancing
-    socket.on('end_phase', ({ meetingId, adminToken }) => {
-      const mid = (meetingId || '').toUpperCase();
-      const meeting = meetings.get(mid);
-      if (!meeting) return;
-      const authorized = adminToken && adminToken === meeting.adminToken;
-      if (!authorized) return;
-      meeting.phase = null;
-      meeting.phaseEndsAt = null;
-      meeting.phasePaused = false;
-      meeting.phaseRemainingMs = null;
-      io.to(mid).emit('state', stateFor(meeting));
-      clearTimer(mid);
-      persist();
-    });
+    handle('end_phase', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.endPhase(meeting), { timer: true })
+    ));
 
     // Admin: pause/resume controls
-    socket.on('pause_phase', ({ meetingId, adminToken }) => {
-      const mid = (meetingId || '').toUpperCase();
-      const meeting = meetings.get(mid);
-      if (!meeting) return;
-      const authorized = adminToken && adminToken === meeting.adminToken;
-      if (!authorized) return;
-      if (!meeting.phase || meeting.phasePaused) return;
-      const now = Date.now();
-      meeting.phaseRemainingMs = Math.max(0, (meeting.phaseEndsAt || now) - now);
-      meeting.phaseEndsAt = null;
-      meeting.phasePaused = true;
-      io.to(mid).emit('state', stateFor(meeting));
-      clearTimer(mid);
-      persist();
-    });
+    handle('pause_phase', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.pausePhase(meeting), { timer: true })
+    ));
 
-    socket.on('resume_phase', ({ meetingId, adminToken }) => {
-      const mid = (meetingId || '').toUpperCase();
-      const meeting = meetings.get(mid);
-      if (!meeting) return;
-      const authorized = adminToken && adminToken === meeting.adminToken;
-      if (!authorized) return;
-      if (!meeting.phase || !meeting.phasePaused) return;
-      const ms = Math.max(0, meeting.phaseRemainingMs || 0);
-      meeting.phaseEndsAt = Date.now() + ms;
-      meeting.phaseRemainingMs = null;
-      meeting.phasePaused = false;
-      io.to(mid).emit('state', stateFor(meeting));
-      scheduleTimer(mid);
-      persist();
-    });
+    handle('resume_phase', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.resumePhase(meeting), { timer: true })
+    ));
+
+    socket.on('disconnect', leave);
   });
 
   // ---------------- Timers ----------------
@@ -461,10 +416,8 @@ function createApp(options = {}) {
     if (!meeting.phase || ms <= 0) return;
     const handle = setTimeout(() => {
       // Phase expired: pause and notify admins
-      meeting.phasePaused = true;
-      meeting.phaseRemainingMs = 0;
-      meeting.phaseEndsAt = null;
-      io.to(meetingId).emit('state', stateFor(meeting));
+      rules.expirePhase(meeting);
+      broadcast(meeting);
       io.to(meetingId).emit('phase_expired', { phase: meeting.phase, meetingId });
       persist();
       clearTimer(meetingId);
@@ -472,17 +425,44 @@ function createApp(options = {}) {
     timers.set(meetingId, handle);
   }
 
+  // Makes the server-side timer match the meeting: running phases get one, anything else gets none.
+  function syncTimer(meeting) {
+    if (meeting.phase && !meeting.phasePaused && meeting.phaseEndsAt) scheduleTimer(meeting.id);
+    else clearTimer(meeting.id);
+  }
+
+  // ---------------- Housekeeping ----------------
+  // Meetings nobody has touched for the TTL are removed so memory and disk cannot grow forever.
+  function sweepExpired(now = Date.now()) {
+    let removed = 0;
+    for (const [id, meeting] of meetings) {
+      if (now - (meeting.lastActivityAt || meeting.createdAt || 0) <= limits.meetingTtlMs) continue;
+      clearTimer(id);
+      meetings.delete(id);
+      live.delete(id);
+      io.to(id).emit('error_msg', 'This meeting has expired');
+      io.in(id).socketsLeave(id);
+      removed += 1;
+    }
+    if (removed > 0) persist();
+    return removed;
+  }
+
   // Restore persisted state at boot
   restore(scheduleTimer);
+  sweepExpired();
+  const sweeper = setInterval(sweepExpired, 60 * 60 * 1000);
+  sweeper.unref();
 
   function close() {
+    clearInterval(sweeper);
     for (const id of Array.from(timers.keys())) clearTimer(id);
     return new Promise((resolve) => {
       io.close(() => resolve());
     });
   }
 
-  return { app, server, io, meetings, config, close };
+  return { app, server, io, meetings, config, limits, sweepExpired, close };
 }
 
-module.exports = { createApp, configFromEnv, parseCookie };
+module.exports = { createApp, configFromEnv, limitsFromEnv, trustProxyFromEnv, normalizeMeetingId };

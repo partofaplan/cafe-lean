@@ -1,128 +1,25 @@
-// Meeting state helpers: vote records, meeting creation and the client-facing view.
+// Meeting state and rules. Every rule function takes a meeting, changes it in place and
+// returns { ok: true, ... } or { ok: false, error } so callers can report why nothing happened.
 
-function normalizeVoteRecordValue(value) {
-  if (!value) return { total: 0, topics: new Map() };
-  if (value instanceof Map) {
-    // Map of topic -> count but no total yet
-    const total = Array.from(value.values()).reduce((acc, n) => acc + (Number(n) || 0), 0);
-    return { total, topics: new Map(value) };
-  }
-  if (value instanceof Set) {
-    const topics = new Map();
-    for (const topicId of value) {
-      topics.set(topicId, (topics.get(topicId) || 0) + 1);
-    }
-    return { total: value.size, topics };
-  }
-  if (value?.topics instanceof Map) {
-    const sum = Array.from(value.topics.values()).reduce((acc, n) => acc + (Number(n) || 0), 0);
-    return { total: sum, topics: new Map(value.topics) };
-  }
-  if (Array.isArray(value?.topics)) {
-    const topics = new Map();
-    for (const [topicId, count] of value.topics) {
-      const n = Number(count) || 0;
-      if (n > 0 && typeof topicId === 'string') {
-        topics.set(topicId, n);
-      }
-    }
-    const sum = Array.from(topics.values()).reduce((acc, n) => acc + n, 0);
-    return { total: sum, topics };
-  }
-  if (value && typeof value === 'object' && value.topics && typeof value.topics === 'object') {
-    const topics = new Map();
-    for (const key of Object.keys(value.topics)) {
-      const n = Number(value.topics[key]) || 0;
-      if (n > 0) topics.set(key, n);
-    }
-    const sum = Array.from(topics.values()).reduce((acc, n) => acc + n, 0);
-    return { total: sum, topics };
-  }
-  if (Array.isArray(value)) {
-    const topics = new Map();
-    for (const topicId of value) {
-      if (typeof topicId === 'string') {
-        topics.set(topicId, (topics.get(topicId) || 0) + 1);
-      }
-    }
-    return { total: value.length, topics };
-  }
-  return { total: 0, topics: new Map() };
-}
+const COLUMNS = ['todo', 'doing', 'done'];
+const PHASES = ['create', 'voting', 'discuss'];
+const TITLE_MAX = 200;
 
-function normalizeParticipantVotes(meeting, participantId) {
-  if (!participantId) return null;
-  const existing = meeting.votesByParticipant.get(participantId);
-  if (!existing) return null;
-  const normalized = normalizeVoteRecordValue(existing);
-  if (
-    meeting &&
-    Array.isArray(meeting.topics) &&
-    normalized &&
-    normalized.total > 0 &&
-    normalized.topics instanceof Map &&
-    normalized.topics.size === 0
-  ) {
-    let recovered = 0;
-    for (const topic of meeting.topics) {
-      if (topic && topic.voters instanceof Map) {
-        const count = Number(topic.voters.get(participantId)) || 0;
-        if (count > 0 && typeof topic.id === 'string') {
-          normalized.topics.set(topic.id, count);
-          recovered += count;
-        }
-      }
-    }
-    if (recovered > 0) normalized.total = recovered;
-  }
-  meeting.votesByParticipant.set(participantId, normalized);
-  return normalized;
-}
-
-function ensureParticipantVotes(meeting, participantId) {
-  if (!participantId) return { total: 0, topics: new Map() };
-  const existing = normalizeParticipantVotes(meeting, participantId);
-  if (existing) return existing;
-  const created = { total: 0, topics: new Map() };
-  meeting.votesByParticipant.set(participantId, created);
-  return created;
-}
-
-function votesRecordToPlainObject(record) {
-  if (!record) return {};
-  if (record.topics instanceof Map) {
-    return Object.fromEntries(record.topics.entries());
-  }
-  if (Array.isArray(record.topics)) {
-    const out = {};
-    for (const [topicId, count] of record.topics) {
-      const n = Number(count) || 0;
-      if (n > 0 && typeof topicId === 'string') out[topicId] = n;
-    }
-    return out;
-  }
-  if (record.topics && typeof record.topics === 'object') {
-    const out = {};
-    for (const key of Object.keys(record.topics)) {
-      const n = Number(record.topics[key]) || 0;
-      if (n > 0) out[key] = n;
-    }
-    return out;
-  }
-  return {};
-}
+const ok = (extra) => ({ ok: true, ...extra });
+const fail = (error) => ({ ok: false, error });
 
 /**
- * Topic shape:
- * { id, title, authorId, votes: number, voters: Map<participantId, number>, column: 'todo'|'doing'|'done', createdAt }
+ * Meeting: { id, adminTokenHash, topics: Topic[], votesByParticipant: Map<participantId, Map<topicId, count>>,
+ *            maxVotesPerParticipant, durations, phase, phaseEndsAt, phasePaused, phaseRemainingMs,
+ *            currentTopicId, createdAt, lastActivityAt }
+ * Topic:   { id, title, authorId, votes, column: 'todo'|'doing'|'done', createdAt }
  */
-
-function newMeeting({ id, adminToken, config }) {
+function newMeeting({ id, adminTokenHash, config }) {
+  const now = Date.now();
   return {
     id,
-    adminToken,
+    adminTokenHash,
     topics: [],
-    participants: new Set(),
     votesByParticipant: new Map(),
     maxVotesPerParticipant: config.maxVotes,
     durations: { create: config.createMin, voting: config.votingMin, discuss: config.discussMin }, // minutes
@@ -131,32 +28,215 @@ function newMeeting({ id, adminToken, config }) {
     phasePaused: false,
     phaseRemainingMs: null,
     currentTopicId: null,
-    createdAt: Date.now(),
+    createdAt: now,
+    lastActivityAt: now,
   };
 }
 
-function meetingStateForClient(meeting, config) {
-  const totalVotesCast = Array.from(meeting.votesByParticipant.values()).reduce((acc, rec) => {
-    if (!rec) return acc;
-    if (rec.total != null) return acc + rec.total;
-    if (rec.size != null) return acc + rec.size; // legacy set support
-    return acc;
-  }, 0);
+// Reads vote records in any shape earlier versions wrote to disk and returns Map<topicId, count>.
+function normalizeVoteRecordValue(value) {
+  const topics = new Map();
+  const add = (topicId, count) => {
+    const n = Math.floor(Number(count)) || 0;
+    if (typeof topicId === 'string' && n > 0) topics.set(topicId, (topics.get(topicId) || 0) + n);
+  };
+  if (!value) return topics;
+  if (value instanceof Map) { for (const [k, v] of value) add(k, v); return topics; }
+  if (value instanceof Set || Array.isArray(value)) { for (const k of value) add(k, 1); return topics; }
+  const inner = value.topics;
+  if (inner instanceof Map || Array.isArray(inner)) { for (const [k, v] of inner) add(k, v); return topics; }
+  if (inner && typeof inner === 'object') { for (const k of Object.keys(inner)) add(k, inner[k]); }
+  return topics;
+}
+
+function votesUsed(meeting, participantId) {
+  const record = meeting.votesByParticipant.get(participantId);
+  if (!record) return 0;
+  let total = 0;
+  for (const n of record.values()) total += n;
+  return total;
+}
+
+function participantVotes(meeting, participantId) {
+  const record = meeting.votesByParticipant.get(participantId);
+  return {
+    topicCounts: record ? Object.fromEntries(record) : {},
+    max: meeting.maxVotesPerParticipant,
+  };
+}
+
+function findTopic(meeting, topicId) {
+  if (typeof topicId !== 'string') return null;
+  return meeting.topics.find((t) => t.id === topicId) || null;
+}
+
+// Trims, removes control characters and caps the length. Returns null if nothing is left.
+function cleanTitle(raw) {
+  if (typeof raw !== 'string') return null;
+  // eslint-disable-next-line no-control-regex
+  const title = raw.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX).trim();
+  return title || null;
+}
+
+function addTopic(meeting, participantId, rawTitle, { limits, makeId }) {
+  if (meeting.phase && meeting.phase !== 'create') return fail('not_create_phase');
+  const title = cleanTitle(rawTitle);
+  if (!title) return fail('invalid_title');
+  if (meeting.topics.length >= limits.maxTopics) return fail('meeting_full');
+  const mine = meeting.topics.filter((t) => t.authorId === participantId).length;
+  if (mine >= limits.maxTopicsPerParticipant) return fail('too_many_topics');
+  const topic = { id: makeId(), title, authorId: participantId, votes: 0, column: 'todo', createdAt: Date.now() };
+  meeting.topics.push(topic);
+  return ok({ topicId: topic.id });
+}
+
+function castVote(meeting, participantId, topicId) {
+  if (meeting.phase !== 'voting') return fail('voting_closed');
+  const topic = findTopic(meeting, topicId);
+  if (!topic) return fail('unknown_topic');
+  if (votesUsed(meeting, participantId) >= meeting.maxVotesPerParticipant) return fail('no_votes_left');
+  let record = meeting.votesByParticipant.get(participantId);
+  if (!record) { record = new Map(); meeting.votesByParticipant.set(participantId, record); }
+  record.set(topic.id, (record.get(topic.id) || 0) + 1);
+  topic.votes += 1;
+  return ok();
+}
+
+function removeVote(meeting, participantId, topicId) {
+  const topic = findTopic(meeting, topicId);
+  if (!topic) return fail('unknown_topic');
+  const record = meeting.votesByParticipant.get(participantId);
+  const count = record ? record.get(topic.id) || 0 : 0;
+  if (count <= 0) return fail('no_vote_to_remove');
+  if (count === 1) record.delete(topic.id); else record.set(topic.id, count - 1);
+  if (record.size === 0) meeting.votesByParticipant.delete(participantId);
+  topic.votes = Math.max(0, topic.votes - 1);
+  return ok();
+}
+
+function moveTopic(meeting, topicId, column) {
+  if (!COLUMNS.includes(column)) return fail('invalid_column');
+  const topic = findTopic(meeting, topicId);
+  if (!topic) return fail('unknown_topic');
+  topic.column = column;
+  if (column === 'doing') meeting.currentTopicId = topic.id;
+  else if (meeting.currentTopicId === topic.id) meeting.currentTopicId = null;
+  return ok();
+}
+
+function deleteTopic(meeting, topicId) {
+  const topic = findTopic(meeting, topicId);
+  if (!topic) return fail('unknown_topic');
+  meeting.topics = meeting.topics.filter((t) => t.id !== topic.id);
+  for (const [participantId, record] of meeting.votesByParticipant) {
+    record.delete(topic.id);
+    if (record.size === 0) meeting.votesByParticipant.delete(participantId);
+  }
+  if (meeting.currentTopicId === topic.id) meeting.currentTopicId = null;
+  return ok();
+}
+
+function toInt(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return NaN;
+  return parseInt(value, 10);
+}
+
+function setDurations(meeting, { create, voting, discuss }) {
+  const clamp = (value, fallback) => {
+    const n = toInt(value);
+    return Number.isFinite(n) ? Math.max(1, Math.min(60, n)) : fallback;
+  };
+  const d = meeting.durations;
+  if (create != null) d.create = clamp(create, d.create);
+  if (voting != null) d.voting = clamp(voting, d.voting);
+  if (discuss != null) d.discuss = clamp(discuss, d.discuss);
+  return ok();
+}
+
+function setVoteLimit(meeting, maxVotes) {
+  const n = toInt(maxVotes);
+  if (!Number.isFinite(n)) return fail('invalid_number');
+  meeting.maxVotesPerParticipant = Math.max(1, Math.min(10, n));
+  return ok();
+}
+
+function startPhase(meeting, { phase, minutes, topicId }) {
+  if (!PHASES.includes(phase)) return fail('invalid_phase');
+  if (phase === 'discuss') {
+    const topic = findTopic(meeting, topicId) || findTopic(meeting, meeting.currentTopicId);
+    if (!topic) return fail('no_topic');
+    meeting.currentTopicId = topic.id;
+  }
+  const durationMin = (typeof minutes === 'number' && Number.isFinite(minutes)) ? minutes : meeting.durations[phase];
+  const ms = Math.max(60_000, Math.min(60 * 60_000, Math.round(durationMin * 60_000)));
+  meeting.phase = phase;
+  meeting.phaseEndsAt = Date.now() + ms;
+  meeting.phasePaused = false;
+  meeting.phaseRemainingMs = null;
+  return ok();
+}
+
+const MAX_PHASE_MS = 6 * 60 * 60_000;
+
+function addMinute(meeting) {
+  if (!meeting.phase) return fail('no_phase');
+  if (meeting.phasePaused) {
+    meeting.phaseRemainingMs = Math.min(MAX_PHASE_MS, Math.max(0, meeting.phaseRemainingMs || 0) + 60_000);
+  } else if (meeting.phaseEndsAt) {
+    meeting.phaseEndsAt = Math.min(Date.now() + MAX_PHASE_MS, meeting.phaseEndsAt + 60_000);
+  }
+  return ok();
+}
+
+function endPhase(meeting) {
+  meeting.phase = null;
+  meeting.phaseEndsAt = null;
+  meeting.phasePaused = false;
+  meeting.phaseRemainingMs = null;
+  return ok();
+}
+
+function pausePhase(meeting) {
+  if (!meeting.phase || meeting.phasePaused) return fail('not_running');
+  const now = Date.now();
+  meeting.phaseRemainingMs = Math.max(0, (meeting.phaseEndsAt || now) - now);
+  meeting.phaseEndsAt = null;
+  meeting.phasePaused = true;
+  return ok();
+}
+
+function resumePhase(meeting) {
+  if (!meeting.phase || !meeting.phasePaused) return fail('not_paused');
+  meeting.phaseEndsAt = Date.now() + Math.max(0, meeting.phaseRemainingMs || 0);
+  meeting.phaseRemainingMs = null;
+  meeting.phasePaused = false;
+  return ok();
+}
+
+// The timer ran out: the phase stays current but is paused at zero until the facilitator decides.
+function expirePhase(meeting) {
+  meeting.phasePaused = true;
+  meeting.phaseRemainingMs = 0;
+  meeting.phaseEndsAt = null;
+}
+
+// What every client in the room may see. No tokens, no participant ids, no authorship.
+function meetingStateForClient(meeting, { participants = 0 } = {}) {
+  let votesCast = 0;
+  for (const record of meeting.votesByParticipant.values()) {
+    for (const n of record.values()) votesCast += n;
+  }
   return {
     id: meeting.id,
-    topics: meeting.topics.map(t => ({
+    topics: meeting.topics.map((t) => ({
       id: t.id,
       title: t.title,
       votes: t.votes,
       column: t.column,
       createdAt: t.createdAt,
     })),
-    // Provide only counts for privacy
-    totals: {
-      participants: meeting.participants.size,
-      votesCast: totalVotesCast,
-    },
-    config: { maxVotesPerParticipant: meeting.maxVotesPerParticipant || config.maxVotes },
+    totals: { participants, votesCast },
+    config: { maxVotesPerParticipant: meeting.maxVotesPerParticipant },
     phase: meeting.phase,
     phaseEndsAt: meeting.phaseEndsAt,
     phasePaused: meeting.phasePaused,
@@ -168,10 +248,26 @@ function meetingStateForClient(meeting, config) {
 }
 
 module.exports = {
-  normalizeVoteRecordValue,
-  normalizeParticipantVotes,
-  ensureParticipantVotes,
-  votesRecordToPlainObject,
+  COLUMNS,
+  PHASES,
+  TITLE_MAX,
   newMeeting,
+  normalizeVoteRecordValue,
+  votesUsed,
+  participantVotes,
+  cleanTitle,
+  addTopic,
+  castVote,
+  removeVote,
+  moveTopic,
+  deleteTopic,
+  setDurations,
+  setVoteLimit,
+  startPhase,
+  addMinute,
+  endPhase,
+  pausePhase,
+  resumePhase,
+  expirePhase,
   meetingStateForClient,
 };

@@ -528,7 +528,7 @@ test('http hardening', async (t) => {
   await app.createMeeting('HEAD1');
 
   await t.test('security headers are set on pages', async () => {
-    for (const pathname of ['/', '/board/HEAD1', '/join/HEAD1', '/admin/HEAD1']) {
+    for (const pathname of ['/', '/board/HEAD1', '/join/HEAD1', '/admin/HEAD1', '/setup/HEAD1', '/summary/HEAD1']) {
       const res = await app.api('GET', pathname);
       const csp = res.headers.get('content-security-policy');
       assert.match(csp, /default-src 'self'/);
@@ -543,7 +543,7 @@ test('http hardening', async (t) => {
   });
 
   await t.test('pages contain no inline scripts, so the policy holds', () => {
-    for (const page of ['index', 'setup', 'admin', 'board', 'join']) {
+    for (const page of ['index', 'setup', 'admin', 'board', 'join', 'summary']) {
       const html = fs.readFileSync(path.join(__dirname, '..', 'public', `${page}.html`), 'utf8');
       const inline = html.match(/<script(?![^>]*\bsrc=)[^>]*>/g);
       assert.equal(inline, null, `${page}.html has an inline script`);

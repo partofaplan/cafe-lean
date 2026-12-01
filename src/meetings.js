@@ -4,6 +4,7 @@
 const COLUMNS = ['todo', 'doing', 'done'];
 const PHASES = ['create', 'voting', 'discuss'];
 const TITLE_MAX = 200;
+const NOTES_MAX = 2000;
 
 const ok = (extra) => ({ ok: true, ...extra });
 const fail = (error) => ({ ok: false, error });
@@ -13,7 +14,8 @@ const fail = (error) => ({ ok: false, error });
  *            maxVotesPerParticipant, durations, phase, phaseEndsAt, phasePaused, phaseRemainingMs, phaseTotalMs,
  *            currentTopicId, endedAt, createdAt, lastActivityAt,
  *            hideVotes, continueVote: null | Map<participantId, 'up'|'neutral'|'down'> }
- * Topic:   { id, title, authorId, votes, column: 'todo'|'doing'|'done', createdAt }
+ * Topic:   { id, title, authorId, votes, column: 'todo'|'doing'|'done', createdAt, notes, discussedMs }
+ * discussingSince: when the current topic's discussion clock last started running (null if stopped)
  */
 function newMeeting({ id, adminTokenHash, config }) {
   const now = Date.now();
@@ -35,6 +37,7 @@ function newMeeting({ id, adminTokenHash, config }) {
     hideVotes: false, // keep vote counts secret until voting ends
     votesRevealed: true, // false from the start of a hidden vote until a discussion starts or the meeting ends
     continueVote: null, // open while a discussion's time is up: keep going or move on?
+    discussingSince: null,
     createdAt: now,
     lastActivityAt: now,
   };
@@ -70,6 +73,9 @@ function participantVotes(meeting, participantId) {
     topicCounts: record ? Object.fromEntries(record) : {},
     max: meeting.maxVotesPerParticipant,
     continueChoice: (meeting.continueVote && meeting.continueVote.get(participantId)) || null,
+    // Which topics this participant wrote, so their own screen can offer edit and delete.
+    // Authorship is never sent to anyone else.
+    myTopicIds: meeting.topics.filter((t) => t.authorId === participantId).map((t) => t.id),
   };
 }
 
@@ -89,12 +95,84 @@ function phaseOpen(meeting, phase) {
 // Trims, removes control and invisible characters and caps the length. Returns null if nothing
 // visible is left. Direction overrides and zero-width characters are dropped so a title cannot
 // be blank-looking or visually reordered; the cap counts whole characters, never half an emoji.
+// Zero-width joiners stay: family and flag emoji, Persian and Indic text depend on them.
 function cleanTitle(raw) {
   if (typeof raw !== 'string') return null;
   // eslint-disable-next-line no-control-regex
-  const visible = raw.slice(0, 4000).replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
+  const visible = raw.slice(0, 4000).replace(/[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
   const title = Array.from(visible.replace(/\s+/g, ' ').trim()).slice(0, TITLE_MAX).join('').trim();
-  return title || null;
+  // Joiners are kept (emoji sequences and several scripts need them), but they are not content
+  return title.replace(/[\u200c\u200d]/g, '').trim() ? title : null;
+}
+
+// ----- Time spent per topic -----
+// The discussion clock for the current topic runs only while the discuss timer is running.
+// Every rule that stops, restarts or re-targets that timer settles the time first.
+function settleDiscussionTime(meeting, now = Date.now()) {
+  if (meeting.discussingSince) {
+    const topic = findTopic(meeting, meeting.currentTopicId);
+    // Time after the timer's end does not count: the room was waiting, not discussing.
+    const until = meeting.phaseEndsAt ? Math.min(now, meeting.phaseEndsAt) : now;
+    if (topic) topic.discussedMs = (topic.discussedMs || 0) + Math.max(0, until - meeting.discussingSince);
+  }
+  meeting.discussingSince = null;
+}
+
+function startDiscussionClock(meeting, now = Date.now()) {
+  meeting.discussingSince = meeting.phase === 'discuss' && !meeting.phasePaused ? now : null;
+}
+
+// Notes may span lines; otherwise cleaned like titles.
+function cleanNotes(raw) {
+  if (typeof raw !== 'string') return null;
+  // eslint-disable-next-line no-control-regex
+  const text = raw.slice(0, 20000).replace(/[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/g, ' ')
+    .replace(/[ \t\u00a0]+/g, ' ').replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return Array.from(text).slice(0, NOTES_MAX).join('').trim();
+}
+
+// A topic the group has already acted on (voted for, discussed, annotated or moved) is no longer
+// only its author's: in a second round of collecting, the author cannot rewrite or remove it.
+function topicInUse(topic) {
+  return topic.column !== 'todo' || topic.votes > 0 || !!topic.notes || (topic.discussedMs || 0) > 0;
+}
+
+// Participants may reword their own topic while topics are being collected; the facilitator
+// may reword any topic at any time.
+function editTopic(meeting, topicId, rawTitle, { participantId = null, byFacilitator = false } = {}) {
+  const topic = findTopic(meeting, topicId);
+  if (!topic) return fail('unknown_topic');
+  if (!byFacilitator) {
+    if (!participantId || topic.authorId !== participantId) return fail('not_yours');
+    if (meeting.phase !== 'create') return fail('not_create_phase');
+    if (!phaseOpen(meeting, 'create')) return fail('time_up');
+    if (topicInUse(topic)) return fail('topic_locked');
+  }
+  const title = cleanTitle(rawTitle);
+  if (!title) return fail('invalid_title');
+  topic.title = title;
+  return ok();
+}
+
+// The same rule for taking a topic back.
+function withdrawTopic(meeting, topicId, participantId) {
+  const topic = findTopic(meeting, topicId);
+  if (!topic) return fail('unknown_topic');
+  if (!participantId || topic.authorId !== participantId) return fail('not_yours');
+  if (meeting.phase !== 'create') return fail('not_create_phase');
+  if (!phaseOpen(meeting, 'create')) return fail('time_up');
+  if (topicInUse(topic)) return fail('topic_locked');
+  return deleteTopic(meeting, topicId);
+}
+
+// Facilitator's notes and action items for a topic. An empty string clears them.
+function setNotes(meeting, topicId, rawNotes) {
+  const topic = findTopic(meeting, topicId);
+  if (!topic) return fail('unknown_topic');
+  const notes = cleanNotes(rawNotes);
+  if (notes === null) return fail('invalid_notes');
+  topic.notes = notes;
+  return ok();
 }
 
 const FACILITATOR = 'facilitator'; // authorId for topics the facilitator adds
@@ -111,7 +189,7 @@ function addTopic(meeting, authorId, rawTitle, { limits, makeId, byFacilitator =
     const mine = meeting.topics.filter((t) => t.authorId === authorId).length;
     if (mine >= limits.maxTopicsPerParticipant) return fail('too_many_topics');
   }
-  const topic = { id: makeId(), title, authorId: byFacilitator ? FACILITATOR : authorId, votes: 0, column: 'todo', createdAt: Date.now() };
+  const topic = { id: makeId(), title, authorId: byFacilitator ? FACILITATOR : authorId, votes: 0, column: 'todo', createdAt: Date.now(), notes: '', discussedMs: 0 };
   meeting.topics.push(topic);
   return ok({ topicId: topic.id });
 }
@@ -150,23 +228,32 @@ function moveTopic(meeting, topicId, column) {
   const topic = findTopic(meeting, topicId);
   if (!topic) return fail('unknown_topic');
   meeting.endedAt = null; // a facilitator who is still moving topics has not finished
+  settleDiscussionTime(meeting);
   if (column === 'doing') {
     // One topic is discussed at a time: bringing in another finishes the previous one.
     finishDiscussedTopics(meeting, topic.id);
     if (meeting.phase === 'discuss' && meeting.currentTopicId !== topic.id) endPhase(meeting);
-    topic.column = 'doing';
+    setColumn(topic, 'doing');
     meeting.currentTopicId = topic.id;
   } else {
-    topic.column = column;
+    setColumn(topic, column);
     if (meeting.currentTopicId === topic.id) clearCurrentTopic(meeting);
   }
+  startDiscussionClock(meeting); // a move that left the discussion running keeps the clock going
   return ok();
 }
 
 function finishDiscussedTopics(meeting, exceptId) {
   for (const t of meeting.topics) {
-    if (t.column === 'doing' && t.id !== exceptId) t.column = 'done';
+    if (t.column === 'doing' && t.id !== exceptId) setColumn(t, 'done');
   }
+}
+
+// Changes a topic's column and records when it was finished, so a summary can list topics
+// in the order the meeting got through them.
+function setColumn(topic, column) {
+  topic.column = column;
+  topic.doneAt = column === 'done' ? (topic.doneAt || Date.now()) : null;
 }
 
 // The topic that should be discussed next: most votes first, then the oldest.
@@ -182,6 +269,7 @@ function topTopic(meeting) {
 // at the same moment, the second request is stale and must not skip a topic.
 function nextTopic(meeting, { from } = {}) {
   if (from !== undefined && (from || null) !== (meeting.currentTopicId || null)) return fail('stale');
+  settleDiscussionTime(meeting);
   const next = topTopic(meeting);
   const discussing = meeting.phase === 'discuss' || meeting.topics.some((t) => t.column === 'doing');
   // With nothing to move on to and nothing being discussed there is no "next": do not end
@@ -207,6 +295,7 @@ function reopenMeeting(meeting) {
 
 function endMeeting(meeting) {
   meeting.votesRevealed = true;
+  settleDiscussionTime(meeting);
   finishDiscussedTopics(meeting, null);
   meeting.currentTopicId = null;
   endPhase(meeting);
@@ -224,6 +313,7 @@ function clearCurrentTopic(meeting) {
 function deleteTopic(meeting, topicId) {
   const topic = findTopic(meeting, topicId);
   if (!topic) return fail('unknown_topic');
+  settleDiscussionTime(meeting);
   meeting.topics = meeting.topics.filter((t) => t.id !== topic.id);
   const voters = []; // participants who get votes back and need to be told
   for (const [participantId, record] of meeting.votesByParticipant) {
@@ -231,6 +321,7 @@ function deleteTopic(meeting, topicId) {
     if (record.size === 0) meeting.votesByParticipant.delete(participantId);
   }
   if (meeting.currentTopicId === topic.id) clearCurrentTopic(meeting);
+  startDiscussionClock(meeting);
   return ok({ voters });
 }
 
@@ -260,11 +351,12 @@ function setVoteLimit(meeting, maxVotes) {
 
 function startPhase(meeting, { phase, minutes, topicId }, { minMs = 60_000 } = {}) {
   if (!PHASES.includes(phase)) return fail('invalid_phase');
+  settleDiscussionTime(meeting);
   if (phase === 'discuss') {
     const topic = findTopic(meeting, topicId) || findTopic(meeting, meeting.currentTopicId);
     if (!topic) return fail('no_topic');
     finishDiscussedTopics(meeting, topic.id);
-    topic.column = 'doing';
+    setColumn(topic, 'doing');
     meeting.currentTopicId = topic.id;
   }
   const durationMin = (typeof minutes === 'number' && Number.isFinite(minutes)) ? minutes : meeting.durations[phase];
@@ -281,6 +373,7 @@ function startPhase(meeting, { phase, minutes, topicId }, { minMs = 60_000 } = {
   meeting.phaseTotalMs = ms;
   meeting.endedAt = null; // starting anything reopens an ended meeting
   meeting.continueVote = null;
+  startDiscussionClock(meeting);
   return ok();
 }
 
@@ -295,10 +388,15 @@ function addMinute(meeting) {
     meeting.phasePaused = false;
     meeting.phaseRemainingMs = null;
     meeting.continueVote = null; // the room's answer was "keep going"; ask again next time
+    startDiscussionClock(meeting, now);
   } else if (meeting.phasePaused) {
     meeting.phaseRemainingMs = Math.min(MAX_PHASE_MS, meeting.phaseRemainingMs + 60_000);
   } else {
+    // If the end has just passed and the server has not noticed yet, the gap is not discussion time
+    const missedEnd = !!meeting.phaseEndsAt && meeting.phaseEndsAt <= now;
+    if (missedEnd) settleDiscussionTime(meeting, now);
     meeting.phaseEndsAt = Math.min(now + MAX_PHASE_MS, Math.max(now, meeting.phaseEndsAt || now) + 60_000);
+    if (missedEnd) startDiscussionClock(meeting, now);
   }
   // State saved by older versions has no total; start from the configured length.
   const baseTotal = meeting.phaseTotalMs || (meeting.durations[meeting.phase] || 0) * 60_000;
@@ -307,6 +405,7 @@ function addMinute(meeting) {
 }
 
 function endPhase(meeting) {
+  settleDiscussionTime(meeting);
   meeting.phase = null;
   meeting.phaseEndsAt = null;
   meeting.phasePaused = false;
@@ -318,6 +417,7 @@ function endPhase(meeting) {
 
 function pausePhase(meeting) {
   if (!meeting.phase || meeting.phasePaused) return fail('not_running');
+  settleDiscussionTime(meeting);
   const now = Date.now();
   // Time has already run out (the server's own timer is a moment behind): that is an expiry, not a pause
   if (meeting.phaseEndsAt && meeting.phaseEndsAt <= now) { expirePhase(meeting); return ok(); }
@@ -333,11 +433,13 @@ function resumePhase(meeting) {
   meeting.phaseEndsAt = Date.now() + Math.max(0, meeting.phaseRemainingMs || 0);
   meeting.phaseRemainingMs = null;
   meeting.phasePaused = false;
+  startDiscussionClock(meeting);
   return ok();
 }
 
 // The timer ran out: the phase stays current but is paused at zero until the facilitator decides.
 function expirePhase(meeting) {
+  settleDiscussionTime(meeting);
   meeting.phasePaused = true;
   meeting.phaseRemainingMs = 0;
   meeting.phaseEndsAt = null;
@@ -390,6 +492,9 @@ function meetingStateForClient(meeting, { participants = 0 } = {}) {
       votes: votesHidden ? null : t.votes,
       column: t.column,
       createdAt: t.createdAt,
+      notes: t.notes || '',
+      discussedMs: t.discussedMs || 0,
+      doneAt: t.doneAt || null,
     })),
     // `voters` is how many different people the votes came from, so a facilitator can spot
     // a tally that does not match the room.
@@ -407,6 +512,9 @@ function meetingStateForClient(meeting, { participants = 0 } = {}) {
     currentTopicId: meeting.currentTopicId,
     ended: !!meeting.endedAt,
     lastPhase: meeting.lastPhase || null,
+    // Lets screens show time spent on the current topic as it grows
+    discussingSince: meeting.discussingSince,
+    createdAt: meeting.createdAt,
   };
 }
 
@@ -419,6 +527,13 @@ module.exports = {
   votesUsed,
   participantVotes,
   cleanTitle,
+  cleanNotes,
+  editTopic,
+  withdrawTopic,
+  setNotes,
+  settleDiscussionTime,
+  topicInUse,
+  NOTES_MAX,
   phaseOpen,
   addTopic,
   castVote,

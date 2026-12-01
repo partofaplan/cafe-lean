@@ -44,6 +44,13 @@
       .choice { padding: 14px 6px; }
       .choice[aria-pressed="true"] { background:#1d4ed8; border-color:#93c5fd; font-weight: 600; }
       @media (max-width: 420px){ .choices { grid-template-columns: 1fr; } }
+      .status-pill.yours { border-color:#7c3aed; color:#c4b5fd; margin-left: 6px; }
+      .link-btn { background:none; border:none; color:#93c5fd; text-decoration: underline; min-height: 40px; min-width: 44px; padding: 6px 10px; font-size: 14px; cursor:pointer; }
+      .edit-form { display:flex; gap: 6px; flex-wrap: wrap; }
+      .edit-form input { flex: 1; min-width: 140px; }
+      .item-title, .item-notes { overflow-wrap: anywhere; }
+      .item-notes { margin-top: 6px; color: var(--muted); font-size: 14px; white-space: pre-wrap; }
+      .summary-link { display:block; margin: 0 0 12px; color:#93c5fd; font-weight: 600; }
       .phase-waiting { background: #111a3b; border: 1px solid #2b3a79; color: #c7d2fe; }
       .progress { position: relative; width: 240px; height: 8px; background: #0f1630; border:1px solid #23305f; border-radius: 999px; overflow: hidden; }
       .progress .bar { height: 100%; width: 0%; background: linear-gradient(90deg, #2563eb, #60a5fa); transition: width 0.3s ease; }
@@ -67,6 +74,7 @@
     </header>
     <div class="container">
       <div id="phaseBanner" class="phase-banner" role="status" aria-live="polite" style="display:none;">—</div>
+      <a id="summaryLink" class="summary-link" style="display:none;">See the meeting summary</a>
       <div id="continueCard" class="card continue" style="display:none;">
         <h3 id="continueTitle">Time is up. Keep discussing this topic?</h3>
         <div class="choices" role="group" aria-labelledby="continueTitle">

@@ -8,6 +8,7 @@ document.getElementById('joinUrl').textContent = CafeLean.shortUrl(CafeLean.join
 document.getElementById('joinCode').textContent = meetingId;
 // A board opened as "localhost" would show people an address their phones cannot reach
 document.getElementById('joinLocal').hidden = !/^(localhost|127\.|\[::1\])/.test(location.hostname);
+document.getElementById('summaryLink').href = `/summary/${meetingId}`;
 
 function el({ tag='div', text, className }){ const e = document.createElement(tag); if(text) e.textContent=text; if(className) e.className=className; return e; }
 
@@ -20,6 +21,9 @@ function updatePhase(){
   progressBar.style.width = `${view.percent}%`;
 }
 setInterval(updatePhase, 500);
+
+const spentText = (ms) => `discussed ${CafeLean.formatDuration(ms)}`;
+CafeLean.tickTimeSpent(() => state, spentText);
 
 function emptyHint(col){
   if (col === 'doing') return 'The topic being discussed appears here.';
@@ -45,6 +49,13 @@ socket.on('state', (next) => {
       const c = el({ className: 'card' });
       c.appendChild(el({ text: t.title }));
       c.appendChild(el({ className: 'votes', text: CafeLean.votesText(t) }));
+      const spent = CafeLean.timeSpent(state, t);
+      if (col !== 'todo' && (spent >= 1000 || (col === 'doing' && state.currentTopicId === t.id))) {
+        const time = el({ className: 'spent muted', text: spentText(spent) });
+        time.dataset.liveSpent = t.id;
+        c.appendChild(time);
+      }
+      if (t.notes) c.appendChild(el({ className: 'notes', text: t.notes }));
       cols[col].appendChild(c);
     }
   }

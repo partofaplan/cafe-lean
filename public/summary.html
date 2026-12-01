@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Meeting summary — Cafe Lean</title>
+    <style>
+      :root { --bg: #0b1020; --panel: #0f1630; --line: #23305f; --text: #f2f5ff; --muted:#a3b0d4; --accent: #60a5fa; }
+      body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+      .container { max-width: 800px; margin: 0 auto; padding: 16px; }
+      header { display:flex; justify-content:space-between; align-items:flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+      h1 { margin: 0; font-size: 26px; }
+      h2 { font-size: 18px; color: var(--muted); margin: 24px 0 8px; }
+      .muted { color: var(--muted); font-size: 14px; }
+      .row { display:flex; gap: 8px; flex-wrap: wrap; }
+      button { font: inherit; font-size: 15px; padding: 8px 12px; border-radius: 8px; border: 1px solid #3759a3; background:#13204a; color:#fff; cursor:pointer; }
+      ol, ul { padding-left: 22px; margin: 0; }
+      li { margin: 0 0 12px; }
+      .topic { font-weight: 600; overflow-wrap: anywhere; }
+      .meta { color: var(--muted); font-size: 14px; }
+      .notes { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid #2b3a79; padding-left: 10px; }
+      .live { padding: 10px 12px; border-radius: 10px; border: 1px solid #1e3a8a; background: #0b2a4d; color: #bfdbfe; margin: 12px 0; }
+      @media print {
+        body { background: #fff; color: #000; }
+        .no-print { display: none; }
+        h2, .muted, .meta { color: #444; }
+        .notes { border-color: #999; }
+        li { break-inside: avoid; }
+      }
+    </style>
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/ui.js"></script>
+    <script src="/js/common.js"></script>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <div>
+          <h1>Lean Coffee summary</h1>
+          <div class="muted">Meeting <span id="code"></span> · <span id="date"></span></div>
+        </div>
+        <div class="row no-print">
+          <button id="copyMd" type="button">Copy as Markdown</button>
+          <button id="downloadMd" type="button">Download</button>
+          <button id="print" type="button">Print</button>
+        </div>
+      </header>
+      <div id="live" class="live no-print" role="status" style="display:none;">This meeting is still going. The summary updates as it goes.</div>
+      <div id="totals" class="muted"></div>
+      <div id="content"><p class="muted">Loading…</p></div>
+    </div>
+    <script src="/js/summary.js"></script>
+  </body>
+</html>

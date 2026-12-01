@@ -220,7 +220,38 @@ window.CafeLean = (function(){
   // How a topic's vote count is shown; hidden counts are never sent by the server.
   const votesText = (topic) => (topic.votes === null || topic.votes === undefined ? 'votes hidden' : `▲ ${topic.votes}`);
 
+  // "45 s", "4 min", "4 min 30 s"
+  function formatDuration(ms){
+    const secs = Math.round(Math.max(0, ms) / 1000);
+    if (secs < 60) return `${secs} s`;
+    const rest = secs % 60;
+    return `${Math.floor(secs / 60)} min${rest ? ` ${rest} s` : ''}`;
+  }
+  // Time spent discussing a topic so far, including the stretch that is running right now.
+  function timeSpent(state, topic){
+    let ms = topic.discussedMs || 0;
+    if (state.discussingSince && state.currentTopicId === topic.id) {
+      const until = state.phaseEndsAt ? Math.min(now(), state.phaseEndsAt) : now();
+      ms += Math.max(0, until - state.discussingSince);
+    }
+    return ms;
+  }
+
+  // Keeps the time shown for the topic under discussion moving between server messages.
+  // Elements carry data-live-spent="<topic id>"; `format` turns milliseconds into their text.
+  function tickTimeSpent(getState, format){
+    setInterval(() => {
+      const state = getState();
+      if (!state || !state.discussingSince) return;
+      const topic = state.topics.find((t) => t.id === state.currentTopicId);
+      if (!topic) return;
+      for (const node of document.querySelectorAll('[data-live-spent]')) {
+        if (node.dataset.liveSpent === topic.id) node.textContent = format(timeSpent(state, topic));
+      }
+    }, 1000);
+  }
+
   function plural(n, word){ return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
-  return { meetingId, joinUrl, shortUrl, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, CONTINUE_LABELS, PHASE_NAMES };
+  return { meetingId, joinUrl, shortUrl, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, CONTINUE_LABELS, PHASE_NAMES };
 })();

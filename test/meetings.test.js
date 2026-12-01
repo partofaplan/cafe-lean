@@ -57,7 +57,8 @@ test('votes: only while voting, limited per participant, removable, and kept con
   for (const id of [a, a, b]) assert.equal(rules.castVote(m, 'p1', id).ok, true);
   assert.deepEqual(rules.castVote(m, 'p1', b), { ok: false, error: 'no_votes_left' });
   assert.equal(rules.castVote(m, 'p2', b).ok, true);
-  assert.deepEqual(rules.participantVotes(m, 'p1'), { topicCounts: { [a]: 2, [b]: 1 }, max: 3, continueChoice: null });
+  assert.deepEqual(rules.participantVotes(m, 'p1'), { topicCounts: { [a]: 2, [b]: 1 }, max: 3, continueChoice: null, myTopicIds: [a, b] });
+  assert.deepEqual(rules.participantVotes(m, 'p2').myTopicIds, []);
   assert.equal(m.topics.find((t) => t.id === b).votes, 2);
 
   assert.equal(rules.removeVote(m, 'p1', a).ok, true);
@@ -143,7 +144,7 @@ test('client state never includes the admin token hash, participant ids or autho
   assert.ok(!json.includes('hash-of-token'));
   assert.ok(!json.includes('participant-one'));
   assert.deepEqual(state.totals, { participants: 4, votesCast: 1, voters: 1 });
-  assert.deepEqual(Object.keys(state.topics[0]).sort(), ['column', 'createdAt', 'id', 'title', 'votes']);
+  assert.deepEqual(Object.keys(state.topics[0]).sort(), ['column', 'createdAt', 'discussedMs', 'doneAt', 'id', 'notes', 'title', 'votes']);
 });
 
 // ---- Expired and paused timers ----
@@ -469,4 +470,184 @@ test('the shortest timer can be lowered for tests but is a minute by default', (
   assert.equal(m.phaseTotalMs, 60_000);
   rules.startPhase(m, { phase: 'create', minutes: 0.05 }, { minMs: 2000 });
   assert.equal(m.phaseTotalMs, 3000);
+});
+
+// ---- Own topics, notes and time spent ----
+
+test('participants can reword or withdraw their own topics only while collecting', () => {
+  const m = meeting('create');
+  const mine = add(m, 'p1', 'Frist topic').topicId;
+  const theirs = add(m, 'p2', 'Other').topicId;
+  assert.equal(rules.editTopic(m, mine, '  First topic ', { participantId: 'p1' }).ok, true);
+  assert.equal(m.topics[0].title, 'First topic');
+  assert.deepEqual(rules.editTopic(m, theirs, 'x', { participantId: 'p1' }), { ok: false, error: 'not_yours' });
+  assert.deepEqual(rules.editTopic(m, mine, '   ', { participantId: 'p1' }), { ok: false, error: 'invalid_title' });
+  assert.deepEqual(rules.editTopic(m, 'nope', 'x', { participantId: 'p1' }), { ok: false, error: 'unknown_topic' });
+  assert.deepEqual(rules.editTopic(m, mine, 'x', {}), { ok: false, error: 'not_yours' });
+  assert.deepEqual(rules.withdrawTopic(m, theirs, 'p1'), { ok: false, error: 'not_yours' });
+  // A topic the facilitator added belongs to no participant, whatever id a client holds
+  const fromFacilitator = rules.addTopic(m, null, 'Facilitator topic', { limits, makeId, byFacilitator: true }).topicId;
+  assert.deepEqual(rules.withdrawTopic(m, fromFacilitator, 'p1'), { ok: false, error: 'not_yours' });
+  rules.deleteTopic(m, fromFacilitator);
+
+  m.phase = 'voting';
+  assert.deepEqual(rules.editTopic(m, mine, 'Too late', { participantId: 'p1' }), { ok: false, error: 'not_create_phase' });
+  assert.deepEqual(rules.withdrawTopic(m, mine, 'p1'), { ok: false, error: 'not_create_phase' });
+  // The facilitator can still fix a typo at any time
+  assert.equal(rules.editTopic(m, mine, 'Fixed by facilitator', { byFacilitator: true }).ok, true);
+
+  m.phase = 'create';
+  assert.equal(rules.withdrawTopic(m, mine, 'p1').ok, true);
+  assert.deepEqual(m.topics.map((t) => t.title), ['Other']);
+});
+
+test('notes keep line breaks, drop invisible characters and are capped', () => {
+  const m = meeting('create');
+  const a = add(m, 'p1', 'A').topicId;
+  assert.equal(rules.setNotes(m, a, '  Decided: ship it \n\n\n\n- Action: Sam to write up\t \n').ok, true);
+  assert.equal(m.topics[0].notes, 'Decided: ship it\n\n- Action: Sam to write up');
+  rules.setNotes(m, a, `x​‮y\u0000z`);
+  assert.equal(m.topics[0].notes, 'xy z');
+  rules.setNotes(m, a, 'n'.repeat(5000));
+  assert.equal(m.topics[0].notes.length, rules.NOTES_MAX);
+  assert.equal(rules.setNotes(m, a, '').ok, true);
+  assert.equal(m.topics[0].notes, '');
+  for (const bad of [null, undefined, 5, {}, ['x']]) assert.deepEqual(rules.setNotes(m, a, bad), { ok: false, error: 'invalid_notes' });
+  assert.deepEqual(rules.setNotes(m, 'nope', 'x'), { ok: false, error: 'unknown_topic' });
+  assert.equal(rules.meetingStateForClient(m).topics[0].notes, '');
+});
+
+test('time spent on a topic counts only while its discussion clock is running', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const tick = (ms) => t.mock.timers.tick(ms);
+  const { m, ids } = meetingWithTopics([2, 1]);
+  const spent = () => m.topics.map((x) => x.discussedMs);
+
+  rules.startPhase(m, { phase: 'voting' });
+  tick(30_000);
+  assert.deepEqual(spent(), [0, 0], 'voting time is not discussion time');
+
+  rules.nextTopic(m);                 // discussing topic 0
+  tick(60_000);
+  rules.pausePhase(m);
+  tick(45_000);                       // paused: not counted
+  rules.resumePhase(m);
+  tick(20_000);
+  rules.addMinute(m);                 // extending a running timer changes nothing about time spent
+  tick(10_000);
+  rules.nextTopic(m);                 // topic 0 done after 90 s, discussing topic 1
+  assert.deepEqual(spent(), [90_000, 0]);
+
+  tick(5 * 60_000 + 40_000);          // the 5 minute timer ran out 40 s ago
+  rules.expirePhase(m);
+  assert.deepEqual(spent(), [90_000, 300_000], 'waiting after time is up is not counted');
+  tick(15_000);
+  rules.addMinute(m);                 // keep going: clock restarts
+  tick(25_000);
+  rules.moveTopic(m, ids[1], 'done'); // finishing the topic settles its time
+  assert.deepEqual(spent(), [90_000, 325_000]);
+  assert.equal(m.discussingSince, null);
+
+  // Reopening and discussing again adds to the same total
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });
+  tick(10_000);
+  rules.endMeeting(m);
+  assert.deepEqual(spent(), [100_000, 325_000]);
+  assert.deepEqual(rules.meetingStateForClient(m).topics.map((x) => x.discussedMs), [100_000, 325_000]);
+});
+
+test('deleting the topic under discussion does not leave a clock running', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 5_000_000 });
+  const { m, ids } = meetingWithTopics([1, 0]);
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });
+  t.mock.timers.tick(10_000);
+  rules.deleteTopic(m, ids[0]);
+  assert.equal(m.discussingSince, null);
+  assert.equal(m.phase, null);
+  assert.deepEqual(m.topics.map((x) => x.discussedMs), [0]);
+});
+
+// ---- Review fixes: locked topics, restart accounting, finish order, joiners ----
+
+test('an author cannot rewrite or remove a topic the group has already acted on', () => {
+  const m = meeting('create');
+  const voted = add(m, 'p1', 'Voted on').topicId;
+  const noted = add(m, 'p1', 'Has notes').topicId;
+  const discussed = add(m, 'p2', 'Was discussed').topicId;
+  const fresh = add(m, 'p2', 'Untouched').topicId;
+  rules.startPhase(m, { phase: 'voting' });
+  rules.castVote(m, 'p9', voted);
+  rules.setNotes(m, noted, 'Decision: do X');
+  rules.startPhase(m, { phase: 'discuss', topicId: discussed });
+  rules.moveTopic(m, discussed, 'done');
+  // The facilitator opens a second round of collecting
+  rules.startPhase(m, { phase: 'create' });
+  for (const [id, owner] of [[voted, 'p1'], [noted, 'p1'], [discussed, 'p2']]) {
+    assert.deepEqual(rules.editTopic(m, id, 'Free beer', { participantId: owner }), { ok: false, error: 'topic_locked' });
+    assert.deepEqual(rules.withdrawTopic(m, id, owner), { ok: false, error: 'topic_locked' });
+  }
+  assert.equal(m.topics.find((t) => t.id === noted).notes, 'Decision: do X');
+  assert.equal(rules.editTopic(m, fresh, 'Still mine', { participantId: 'p2' }).ok, true);
+  assert.equal(rules.withdrawTopic(m, fresh, 'p2').ok, true);
+  // The facilitator is not restricted
+  assert.equal(rules.editTopic(m, voted, 'Tidied', { byFacilitator: true }).ok, true);
+});
+
+test('rewording and withdrawing are refused once collecting time is up', () => {
+  const m = meeting(null);
+  rules.startPhase(m, { phase: 'create', minutes: 1 });
+  const mine = add(m, 'p1', 'Mine').topicId;
+  rules.expirePhase(m);
+  assert.deepEqual(rules.editTopic(m, mine, 'Late', { participantId: 'p1' }), { ok: false, error: 'time_up' });
+  assert.deepEqual(rules.withdrawTopic(m, mine, 'p1'), { ok: false, error: 'time_up' });
+});
+
+test('moving or deleting another topic leaves the current discussion clock running', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 9_000_000 });
+  const { m, ids } = meetingWithTopics([3, 2, 1]);
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });
+  t.mock.timers.tick(10_000);
+  rules.moveTopic(m, ids[1], 'done');   // some other topic is moved
+  t.mock.timers.tick(10_000);
+  rules.deleteTopic(m, ids[2]);         // some other topic is deleted
+  t.mock.timers.tick(10_000);
+  assert.ok(m.discussingSince, 'the clock must still be running');
+  rules.endPhase(m);
+  assert.equal(m.topics.find((x) => x.id === ids[0]).discussedMs, 30_000);
+});
+
+test('adding a minute just after the end time passed does not count the gap as discussion', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 20_000_000 });
+  const { m, ids } = meetingWithTopics([1]);
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });  // 5 minutes
+  t.mock.timers.tick(5 * 60_000 + 30_000);                     // the server timer is 30 s late
+  rules.addMinute(m);
+  t.mock.timers.tick(20_000);
+  rules.endPhase(m);
+  assert.equal(m.topics[0].discussedMs, 5 * 60_000 + 20_000);
+});
+
+test('finished topics remember the order they were finished in', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 30_000_000 });
+  const { m, ids } = meetingWithTopics([1, 5, 3]);
+  rules.moveTopic(m, ids[0], 'done');
+  t.mock.timers.tick(1000);
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[2] });
+  t.mock.timers.tick(1000);
+  rules.nextTopic(m);                       // finishes ids[2], starts ids[1]
+  t.mock.timers.tick(1000);
+  rules.nextTopic(m);                       // finishes ids[1]
+  const done = rules.meetingStateForClient(m).topics.slice().sort((a, b) => a.doneAt - b.doneAt).map((x) => x.id);
+  assert.deepEqual(done, [ids[0], ids[2], ids[1]]);
+  rules.moveTopic(m, ids[0], 'todo');       // reopening clears it
+  assert.equal(m.topics[0].doneAt, null);
+});
+
+test('joined emoji and scripts that need joiners survive cleaning; joiner-only text is still empty', () => {
+  assert.equal(rules.cleanTitle('👨‍💻 pairing 🏳️‍🌈'), '👨‍💻 pairing 🏳️‍🌈');
+  assert.equal(rules.cleanTitle('می‌خواهم'), 'می‌خواهم');
+  assert.equal(rules.cleanTitle('‍‌ ‍'), null);
+  assert.equal(rules.cleanNotes('👨‍💻 owns it'), '👨‍💻 owns it');
+  // Lines made only of non-breaking spaces collapse like any other blank line
+  assert.equal(rules.cleanNotes(`a${'\n '.repeat(50)}\nb`), 'a\n\nb');
 });

@@ -68,6 +68,11 @@
       .qr.qr-missing { width: auto; max-width: 280px; padding: 10px 12px; background: transparent; border: 1px dashed #5b6aa5; color: #a3b0d4; font-size: 14px; line-height: 1.4; }
       .check { display:flex; gap: 8px; align-items:flex-start; margin-top: 12px; line-height: 1.4; cursor: pointer; }
       .check input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+      .spent { color: var(--muted); font-size: 14px; }
+      .card .notes { color: var(--muted); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .dialog label.block { display:block; margin: 12px 0 6px; font-weight: 600; }
+      .dialog input.wide, .dialog textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 8px 10px; border-radius: 8px; border: 1px solid #33407a; background: #0b1020; color: #fff; }
+      .dialog textarea { min-height: 140px; resize: vertical; }
       kbd { background:#111a3b; border:1px solid #2b3a79; border-radius:4px; padding:1px 6px; font-size: 13px; }
       @media (max-width: 900px){
         .cols { grid-template-columns: 1fr; }
@@ -130,6 +135,7 @@
               <button id="startCreate" class="btn">Collect topics</button>
               <button id="startVote" class="btn">Start voting</button>
               <button id="endPhase" class="btn">Stop the timer</button>
+              <a id="summaryLink" class="btn" target="_blank" rel="noopener">Meeting summary ↗</a>
               <button id="endMeeting" class="btn danger">End meeting</button>
             </div>
           </details>

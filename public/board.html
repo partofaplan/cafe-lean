@@ -36,6 +36,9 @@
       .invite .join-url { font-size: clamp(22px, 3.2vw, 46px); }
       @media (max-width: 600px){ .join-panel, .invite .join-panel { flex-direction: column; text-align:center; } }
       .tally { margin: 12px 12px 0; padding: 12px 16px; border-radius: 12px; border:1px solid #92400e; background:#1f1a0e; color:#fde68a; font-size: clamp(18px, 2vw, 28px); font-weight: 600; text-align:center; }
+      .card { overflow-wrap: anywhere; }
+      .notes { margin-top: 6px; color: var(--muted); font-size: 14px; white-space: pre-wrap; }
+      .footer a { color: #93c5fd; }
       .footer { padding: 8px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
       @media (max-width: 900px){ .cols { grid-template-columns: 1fr; } }
       .progress { position: relative; width: 240px; height: 8px; background: #0f1630; border:1px solid #23305f; border-radius: 999px; overflow: hidden; }
@@ -70,7 +73,7 @@
         <div class="col"><h2>Done</h2><div id="done" class="list"></div></div>
       </div>
       <div class="footer">
-        Participants: <span id="participants">0</span> • Votes cast: <span id="votes">0</span> • Tip: Facilitator drags topics between columns
+        Participants: <span id="participants">0</span> • Votes cast: <span id="votes">0</span> • <a id="summaryLink">Meeting summary</a>
       </div>
     </div>
 

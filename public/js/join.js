@@ -64,7 +64,7 @@ function refreshRemaining(view){
   $('voteAllowance').textContent = plural(maxVotes, 'vote');
   const tokens = $('voteTokens');
   tokens.textContent = '';
-  for (let i = 0; i < maxVotes; i += 1) tokens.appendChild(el('span', `token${i < left ? '' : ' spent'}`));
+  for (let i = 0; i < maxVotes; i += 1) tokens.appendChild(el('span', `token${i < left ? '' : ' used'}`));
   $('votesLeft').hidden = !(state && state.phase === 'voting' && canTakePart && !(view && view.expired));
 }
 
@@ -189,9 +189,10 @@ function render(){
       const total = el('span', 'vote-total');
       const hidden = t.votes === null || t.votes === undefined;
       total.textContent = hidden ? '?' : t.votes;
-      if (hidden) { total.title = 'Totals are hidden until voting ends'; total.setAttribute('aria-label', 'Total hidden until voting ends'); }
-      else total.setAttribute('aria-label', plural(t.votes, 'vote'));
+      if (hidden) total.title = 'Totals are hidden until voting ends';
       box.appendChild(total);
+      // While voting only the number is shown; screen readers get the words too
+      if (votingStep) box.appendChild(el('span', 'sr-only', hidden ? ' votes, hidden until voting ends' : (t.votes === 1 ? ' vote' : ' votes')));
       if (!votingStep) box.appendChild(el('span', 'muted small', hidden ? 'votes' : (t.votes === 1 ? 'vote' : 'votes')));
       if (votingStep) box.appendChild(voteButton('up', t, {
         enabled: canAdd, selected: yourCount > 0, label: 'Add a vote to',
@@ -212,7 +213,9 @@ function render(){
   // Re-drawing the list must not throw keyboard users back to the top of the page
   if (focused) {
     const again = Array.from(list.querySelectorAll('[data-vote-key]')).find((b) => b.dataset.voteKey === focused);
-    if (again && !again.disabled) again.focus();
+    // Spending the last vote disables the + that was pressed: focus moves to its − rather than nowhere
+    const fallback = again && again.disabled ? again.parentElement.querySelector('.vote-arrow:not(:disabled)') : null;
+    if (again && !again.disabled) again.focus(); else if (fallback) fallback.focus();
   }
 }
 
@@ -241,12 +244,13 @@ function editForm(topic){
 
 // The "keep going or move on?" question, shown while a discussion's time is up
 const continueCard = $('continueCard');
+const reducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 let questionOpen = false;
 function renderContinue(){
   const open = !!(state && state.continueVote) && canTakePart;
   continueCard.hidden = !open;
   // A new question: bring it into view for someone scrolled down the list
-  if (open && !questionOpen) continueCard.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if (open && !questionOpen) continueCard.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
   questionOpen = open;
   if (!open) return;
   const current = state.topics.find((t) => t.id === state.currentTopicId);
@@ -286,9 +290,6 @@ socket.on('your_votes', ({ topicCounts, max, continueChoice: choice, myTopicIds 
 // ----- Help -----
 // Opened from the ? button. It is not shown automatically: people arriving mid-meeting
 // dismissed it unread, and the status line already says what to do at each step.
-const helpOverlay = $('helpOverlay');
-const closeHelp = () => { helpOverlay.classList.remove('open'); $('helpBtn').focus(); };
-$('helpBtn').onclick = () => { helpOverlay.classList.add('open'); $('hClose').focus(); };
-$('hClose').onclick = closeHelp;
-helpOverlay.addEventListener('click', (e) => { if (e.target === helpOverlay) closeHelp(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && helpOverlay.classList.contains('open')) closeHelp(); });
+const helpDialog = CafeLean.dialog($('helpOverlay')); // keeps Tab inside, closes on Escape, returns focus
+$('helpBtn').onclick = () => helpDialog.open($('hClose'));
+$('hClose').onclick = () => helpDialog.close();

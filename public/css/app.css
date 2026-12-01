@@ -91,7 +91,6 @@ strong { font-weight: 700; }
 .small { font-size: 14px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .break { overflow-wrap: anywhere; }
-.num { font-variant-numeric: tabular-nums; }
 
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 
@@ -102,14 +101,12 @@ strong { font-weight: 700; }
 .container-wide { max-width: 1100px; }
 .stack > * + * { margin-top: 16px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.row-end { justify-content: flex-end; }
-.grow { flex: 1; min-width: 0; }
 
 .topbar {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line);
 }
-.brand { display: inline-flex; align-items: center; gap: 8px; font: 700 18px/1 var(--font-display); color: var(--text); text-decoration: none; }
+.brand { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); min-width: var(--tap); font: 700 18px/1 var(--font-display); color: var(--text); text-decoration: none; }
 .brand .icon { width: 24px; height: 24px; color: var(--accent); }
 .code-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: 14px; color: var(--text-muted); }
 .code-chip strong { color: var(--text); letter-spacing: 0.06em; }
@@ -130,13 +127,11 @@ strong { font-weight: 700; }
 .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn-danger { color: var(--danger); border-color: var(--danger); background: transparent; }
 .btn-danger:hover { background: var(--danger-soft); }
-.btn-ghost { background: transparent; border-color: transparent; color: var(--link); }
-.btn-ghost:hover { background: var(--accent-soft); }
 .btn-lg { min-height: 52px; padding: 12px 22px; font-size: 17px; }
 .btn-sm { min-height: 36px; padding: 6px 12px; font-size: 14px; }
 .btn-block { width: 100%; }
 .icon-btn { width: var(--tap); min-width: var(--tap); padding: 0; }
-@media (pointer: coarse) { .btn-sm { min-height: 40px; } }
+@media (pointer: coarse) { .btn-sm { min-height: var(--tap); } }
 
 /* ---------- Forms ---------- */
 label { font-weight: 600; }
@@ -187,7 +182,9 @@ textarea { min-height: 140px; resize: vertical; }
 .stepper li + li::before { content: ""; width: 14px; height: 2px; background: var(--line-strong); margin: 0 4px 0 -6px; border-radius: 2px; }
 .step-num { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--surface-3); color: var(--text-muted); font-size: 13px; font-weight: 700; flex: none; }
 .stepper li.done { color: var(--text); }
-.stepper li.done .step-num { background: var(--success); color: var(--surface); }
+/* A finished step shows a tick in place of its number, so it does not rely on colour */
+.stepper li.done .step-num { background: var(--success); color: var(--surface); font-size: 0; }
+.stepper li.done .step-num::before { content: "\2713"; font-size: 14px; }
 .stepper li[aria-current="step"] { color: var(--text); font-weight: 700; }
 .stepper li[aria-current="step"][data-step="create"] .step-num { background: var(--create); color: var(--surface); }
 .stepper li[aria-current="step"][data-step="voting"] .step-num { background: var(--voting); color: var(--surface); }
@@ -215,7 +212,7 @@ textarea { min-height: 140px; resize: vertical; }
 .topic-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .spent { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
 .votes { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
-.link-btn { min-height: 40px; min-width: 44px; padding: 6px 10px; font: 600 14px/1.2 var(--font); color: var(--link); background: none; border: 0; border-radius: 6px; text-decoration: underline; cursor: pointer; }
+.link-btn { min-height: var(--tap); min-width: var(--tap); padding: 6px 10px; font: 600 14px/1.2 var(--font); color: var(--link); background: none; border: 0; border-radius: 6px; text-decoration: underline; cursor: pointer; }
 .empty { padding: 20px 12px; text-align: center; color: var(--text-muted); border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); }
 
 /* Voting control on a participant's topic: add above, total in the middle, take back below */
@@ -238,7 +235,7 @@ textarea { min-height: 140px; resize: vertical; }
 .votes-left { display: flex; align-items: center; gap: 10px; font-size: 15px; }
 .tokens { display: inline-flex; gap: 5px; }
 .token { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid var(--accent); }
-.token.spent { background: transparent; border-color: var(--line-strong); }
+.token.used { background: transparent; border-color: var(--line-strong); }
 
 /* ---------- Participant status bar ---------- */
 .statusbar { position: sticky; top: 0; z-index: 30; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: var(--shadow-1); }
@@ -246,7 +243,12 @@ textarea { min-height: 140px; resize: vertical; }
 .statusbar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
 .statusbar-top .stepper { min-width: 0; }
 .statusbar .timer-clock { font-size: 26px; line-height: 1; display: inline-flex; align-items: center; gap: 6px; }
-.status-text { font-size: 17px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+/* Two lines at most: a long topic title must not let the bar swallow the screen (the full title is in the list below) */
+.status-text { font-size: 17px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* Anything scrolled to (keyboard focus, the time-is-up question) stops below the sticky bar, not under it */
+html:has(.statusbar) { scroll-padding-top: 190px; }
+/* On a very short screen (a phone on its side, or heavy zoom) the bar scrolls with the page */
+@media (max-height: 480px) { .statusbar { position: static; } html:has(.statusbar) { scroll-padding-top: 0; } }
 [data-phase="create"] .status-text { color: var(--create); }
 [data-phase="voting"] .status-text { color: var(--voting); }
 [data-phase="discuss"] .status-text { color: var(--discuss); }
@@ -265,7 +267,6 @@ textarea { min-height: 140px; resize: vertical; }
 .column .list.drop-target { outline: 3px dashed var(--accent); outline-offset: 4px; }
 .column .topic { flex-direction: column; align-items: stretch; gap: 0; }
 .topic[draggable="true"] { cursor: grab; }
-.topic-row { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
 @media (max-width: 900px) { .columns { grid-template-columns: 1fr; } }
 
 .footer { padding: 12px 16px; color: var(--text-muted); font-size: 14px; border-top: 1px solid var(--line); }
@@ -296,7 +297,13 @@ textarea { min-height: 140px; resize: vertical; }
 .page-board .columns { flex: 1; align-content: start; }
 .page-board .footer { order: 6; }
 /* Once there are topics, how-to-join becomes a strip under them instead of pushing them down */
-.page-board:not(.invite) .join-panel { order: 5; margin: 0 16px 12px; padding: 8px 14px; }
+.page-board:not(.invite) .join-panel { order: 5; margin: 0 16px 12px; padding: 8px 14px; position: sticky; bottom: 8px; z-index: 5; box-shadow: var(--shadow-2); }
+/* The list still to discuss is the long one: it gets half the width and flows into as many columns as fit */
+@media (min-width: 901px) {
+  .page-board .columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .page-board #todo { column-width: 300px; column-gap: 8px; }
+  .page-board #todo > * { break-inside: avoid; }
+}
 .page-board:not(.invite) .qr { width: 104px; padding: 4px; }
 .page-board .topic { padding: 9px 12px; margin-bottom: 8px; }
 .page-board .topic-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
@@ -332,6 +339,7 @@ textarea { min-height: 140px; resize: vertical; }
 /* ---------- Dialogs, toasts, connection bar ---------- */
 .overlay { position: fixed; inset: 0; z-index: 100; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(30, 20, 12, 0.55); }
 .overlay.open { display: flex; }
+body.dialog-open { overflow: hidden; } /* the page behind a dialog does not scroll */
 .dialog { width: 100%; max-width: 540px; max-height: 90vh; max-height: 90dvh; overflow: auto; padding: 20px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-2); }
 .dialog h2 { margin-bottom: 8px; }
 .dialog ol, .dialog ul { padding-left: 22px; margin: 8px 0 12px; }
@@ -384,12 +392,27 @@ details.more-options > summary { cursor: pointer; color: var(--link); font-weigh
   .container { padding: 12px; }
 }
 
+/* Windows high contrast and similar: state must not depend on our own colours */
+@media (forced-colors: active) {
+  .choice[aria-pressed="true"], .vote-arrow.up.selected, .stepper li[aria-current="step"] .step-num, .stepper li.done .step-num { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .progress { border: 1px solid CanvasText; }
+  .progress .bar { forced-color-adjust: none; background: Highlight; }
+  .token { forced-color-adjust: none; background: CanvasText; border-color: CanvasText; }
+  .token.used { background: Canvas; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
 @media print {
-  :root { --bg: #fff; --surface: #fff; --text: #000; --text-muted: #333; --line: #999; --line-strong: #666; }
+  /* Paper is always light, whatever theme the screen uses (the dark selectors are repeated
+     because they would otherwise win on specificity) */
+  :root, :root:not([data-theme="light"]), :root[data-theme="dark"] {
+    color-scheme: light;
+    --bg: #fff; --surface: #fff; --surface-2: #fff; --surface-3: #eee; --text: #000; --text-muted: #333; --line: #999; --line-strong: #666;
+    --accent: #8f3a12; --link: #000; --discuss: #000; --discuss-soft: #fff; --success: #000; --voting: #000; --create: #000;
+  }
   .no-print, .topbar-actions, #toastHost, #offlineBar { display: none !important; }
   .card, .topic { box-shadow: none; }
   li { break-inside: avoid; }

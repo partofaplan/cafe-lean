@@ -411,7 +411,11 @@ try {
 
 // Keyboard shortcuts. They act only when nothing else has the keyboard's attention.
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { closeMore(); return; }
+  if (e.key === 'Escape') {
+    // Closing the menu must not leave keyboard focus on an item that is no longer shown
+    if ($('moreMenu').open) { closeMore(); $('moreMenu').querySelector('summary').focus(); }
+    return;
+  }
   const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
   if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   if (!state || !isFacilitator || CafeLean.anyDialogOpen() || $('moreMenu').open) return;

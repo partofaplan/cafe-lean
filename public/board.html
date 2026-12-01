@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Board · Cafe Lean</title>
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/assets/icon-180.png" />
     <link rel="stylesheet" href="/css/app.css" />
     <script src="/js/theme.js"></script>
     <script src="/socket.io/socket.io.js"></script>
@@ -23,12 +25,13 @@
         </ol>
       <div class="board-timer">
         <div id="phaseLabel" class="timer-label">—</div>
-        <div id="phaseTime" class="timer-clock">—</div>
+        <div id="phaseTime" class="timer-clock" role="timer" aria-label="Time left">—</div>
         <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
       </div>
       <div class="topbar-actions no-print"><button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button></div>
     </header>
-    <section id="nowDiscussing" class="hero" aria-live="polite" hidden>
+    <h1 class="sr-only">Meeting board</h1>
+    <section id="nowDiscussing" class="hero" aria-label="Now discussing" aria-live="polite" hidden>
       <div class="hero-label">Now discussing</div>
       <div id="currentTopic" class="hero-title"></div>
     </section>

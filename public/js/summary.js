@@ -94,4 +94,6 @@ document.getElementById('print').onclick = () => window.print();
 
 socket.on('state', (next) => { state = next; render(); });
 // Time on the topic under discussion keeps counting between server messages
-setInterval(() => { if (state && state.discussingSince) render(); }, 1000);
+// (not while someone is selecting text to copy: redrawing would drop their selection)
+const selecting = () => { const s = window.getSelection && getSelection(); return !!s && !s.isCollapsed; };
+setInterval(() => { if (state && state.discussingSince && !selecting()) render(); }, 1000);

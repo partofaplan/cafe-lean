@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Cafe Lean</title>
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/assets/icon-180.png" />
     <link rel="stylesheet" href="/css/app.css" />
     <script src="/js/theme.js"></script>
     <script src="/socket.io/socket.io.js"></script>
@@ -20,7 +22,8 @@
         <button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button>
       </div>
     </header>
-    <div class="statusbar">
+    <h1 class="sr-only">Take part in the meeting</h1>
+    <div class="statusbar" role="region" aria-label="Meeting status">
       <div class="statusbar-inner">
         <div class="statusbar-top">
           <ol id="stepper" class="stepper" aria-label="Meeting steps">
@@ -28,7 +31,7 @@
           <li data-step="voting"><span class="step-num">2</span><span class="step-name">Vote</span></li>
           <li data-step="discuss"><span class="step-num">3</span><span class="step-name">Discuss</span></li>
         </ol>
-          <div class="timer-clock" aria-label="Time left"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#clock"></use></svg><span id="phaseTime">—</span></div>
+          <div class="timer-clock" role="timer" aria-label="Time left"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#clock"></use></svg><span id="phaseTime">—</span></div>
         </div>
         <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
         <div id="phaseBanner" class="status-text" role="status" aria-live="polite">Connecting…</div>

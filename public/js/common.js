@@ -137,6 +137,7 @@ window.CafeLean = (function(){
         opener = document.activeElement;
         overlay.classList.add('open');
         if (!openDialogs.includes(api)) openDialogs.push(api);
+        document.body.classList.add('dialog-open');
         const target = focusTarget || focusables()[0];
         if (target) target.focus();
       },
@@ -146,6 +147,7 @@ window.CafeLean = (function(){
         if (!force && !canClose()) return false;
         overlay.classList.remove('open');
         const index = openDialogs.indexOf(api); if (index !== -1) openDialogs.splice(index, 1);
+        document.body.classList.toggle('dialog-open', openDialogs.length > 0);
         if (onClose) onClose();
         if (opener && document.contains(opener) && typeof opener.focus === 'function') opener.focus();
         opener = null;
@@ -291,6 +293,11 @@ window.CafeLean = (function(){
       const index = STEPS.indexOf(item.dataset.step);
       item.classList.toggle('done', index < reached);
       if (index === current) item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
+      // The tick is drawn by the stylesheet; screen readers get the same thing in words
+      let spoken = item.querySelector('.sr-only');
+      if (!spoken) { spoken = el('span', 'sr-only'); item.appendChild(spoken); }
+      const words = index < reached ? ' (done)' : '';
+      if (spoken.textContent !== words) spoken.textContent = words;
     }
   }
 

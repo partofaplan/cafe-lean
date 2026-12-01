@@ -41,7 +41,6 @@ async function openMeeting(browser, request, { participants = 1, problems = [] }
   const people = [];
   for (let i = 0; i < participants; i += 1) {
     const context = await browser.newContext({ ...devices['iPhone 13'] });
-    await context.addInitScript(() => localStorage.setItem('onboarded_join_v1', '1'));
     const page = watch(await context.newPage(), problems);
     await page.goto(`/join/${created.meetingId}`);
     people.push(page);

@@ -12,6 +12,14 @@ test('http api', async (t) => {
     assert.equal(await res.text(), 'ok');
   });
 
+  await t.test('icons and images may be kept by the browser; pages and scripts are always re-checked', async () => {
+    const icons = await app.api('GET', '/assets/icons.svg');
+    assert.equal(icons.status, 200);
+    assert.match(icons.headers.get('cache-control'), /max-age=3600/);
+    const script = await app.api('GET', '/js/common.js');
+    assert.match(script.headers.get('cache-control'), /max-age=0/);
+  });
+
   await t.test('create returns a code, a token and urls', async () => {
     const m = await app.createMeeting();
     assert.match(m.meetingId, /^[1-9A-Z]{6}$/);

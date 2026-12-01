@@ -105,7 +105,8 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 - One stylesheet (`public/css/app.css`) defines the design system: warm neutral tokens with a single accent, light by default, dark when the device asks for it, and a switch on every page that remembers the choice.
 - Each step of a meeting keeps one colour everywhere (topics green, voting blue, discussing amber), always paired with text or a number.
 - Pages have no inline scripts or styles, so the Content-Security-Policy allows same-origin resources only.
-- Text contrast meets WCAG AA in both themes; every screen is checked with axe in the browser test suite, on desktop and phone sizes. Dialogs trap and return focus, controls have visible focus and text labels, and motion is reduced when the device asks.
+- Text contrast meets WCAG AA in both themes. Every screen is checked with axe in the browser test suite, in light and dark (both the device-driven dark theme and the one chosen with the switch); the participant and facilitator screens are also checked at phone size. Dialogs trap and return focus, controls have visible focus and text labels, touch targets are at least 44px on touch screens, and motion is reduced when the device asks. Printing is always dark on white.
+- These are automated checks. The app has not yet been tried with a real screen reader by someone who relies on one.
 
 ## Security model
 

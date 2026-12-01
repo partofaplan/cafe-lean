@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Facilitator · Cafe Lean</title>
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/assets/icon-180.png" />
     <link rel="stylesheet" href="/css/app.css" />
     <script src="/js/theme.js"></script>
     <script src="/socket.io/socket.io.js"></script>
@@ -36,6 +38,7 @@
         </div>
       </details>
     </div>
+    <h1 class="sr-only">Run the meeting</h1>
     <section class="deck" aria-label="Meeting controls">
       <div class="deck-status">
         <ol id="stepper" class="stepper" aria-label="Meeting steps">
@@ -44,7 +47,7 @@
           <li data-step="discuss"><span class="step-num">3</span><span class="step-name">Discuss</span></li>
         </ol>
         <div id="phaseLabel" class="deck-label">—</div>
-        <div id="phaseTime" class="timer-clock" aria-label="Time left">—</div>
+        <div id="phaseTime" class="timer-clock" role="timer" aria-label="Time left">—</div>
         <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
       </div>
       <div class="deck-next">

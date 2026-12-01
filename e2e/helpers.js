@@ -1,4 +1,14 @@
-const { expect, devices } = require('@playwright/test');
+const { test: base, expect, devices } = require('@playwright/test');
+
+// Tests open several browser contexts (facilitator, board, phones). Playwright only closes the
+// ones it created itself, so every test closes the rest when it finishes. Left open, their
+// pages stay connected to the server and eventually run into its per-address connection cap.
+const test = base.extend({
+  closeContexts: [async ({ browser }, use) => {
+    await use();
+    await Promise.all(browser.contexts().map((context) => context.close().catch(() => {})));
+  }, { auto: true }],
+});
 
 // Collects script errors and CSP violations from a page so tests can assert there were none.
 function watch(page, problems) {
@@ -59,4 +69,4 @@ async function more(admin, selector) {
   await admin.locator(selector).click();
 }
 
-module.exports = { watch, dismissHelp, openMeeting, addTopic, step, more };
+module.exports = { test, watch, dismissHelp, openMeeting, addTopic, step, more };

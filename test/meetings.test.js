@@ -277,3 +277,59 @@ test('ending the meeting finishes the current topic and is undone by starting ag
   rules.startPhase(m, { phase: 'create' });
   assert.equal(rules.meetingStateForClient(m).ended, false);
 });
+
+// ---- Review fixes: stale and empty next-topic requests, reopening, last phase ----
+
+test('nextTopic ignores a request that was made against an older state', () => {
+  const { m, ids } = meetingWithTopics([3, 2, 1]);
+  rules.startPhase(m, { phase: 'voting' });
+  assert.deepEqual(rules.nextTopic(m, { from: null }), { ok: true, topicId: ids[0] });
+  // A second device pressed at the same moment, still believing nothing was being discussed
+  assert.deepEqual(rules.nextTopic(m, { from: null }), { ok: false, error: 'stale' });
+  assert.equal(m.currentTopicId, ids[0]);
+  assert.deepEqual(m.topics.map((t) => t.column), ['doing', 'todo', 'todo']);
+  assert.deepEqual(rules.nextTopic(m, { from: ids[0] }), { ok: true, topicId: ids[1] });
+  // Callers that do not say what they saw are still served
+  assert.equal(rules.nextTopic(m).ok, true);
+});
+
+test('nextTopic does not end collecting or voting when there is nothing to discuss', () => {
+  for (const phase of ['create', 'voting']) {
+    const m = meeting(null);
+    rules.startPhase(m, { phase });
+    assert.deepEqual(rules.nextTopic(m), { ok: false, error: 'no_topic' });
+    assert.equal(m.phase, phase);
+  }
+  // ...but finishing the last topic of a discussion is a real step
+  const { m, ids } = meetingWithTopics([1]);
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });
+  assert.deepEqual(rules.nextTopic(m), { ok: true, topicId: null });
+  assert.equal(m.phase, null);
+});
+
+test('ties in votes go to the topic that was added first, whatever the list order', () => {
+  const { m, ids } = meetingWithTopics([2, 2, 2]);
+  m.topics[0].createdAt = 3000; m.topics[1].createdAt = 1000; m.topics[2].createdAt = 2000;
+  assert.equal(rules.topTopic(m).id, ids[1]);
+  rules.nextTopic(m); rules.nextTopic(m);
+  assert.equal(m.currentTopicId, ids[2]);
+});
+
+test('the last phase is remembered after it ends, and an ended meeting can be reopened without a timer', () => {
+  const { m, ids } = meetingWithTopics([1, 0]);
+  assert.equal(rules.meetingStateForClient(m).lastPhase, null);
+  rules.startPhase(m, { phase: 'voting' });
+  rules.endPhase(m);
+  assert.equal(rules.meetingStateForClient(m).lastPhase, 'voting');
+
+  assert.deepEqual(rules.reopenMeeting(m), { ok: false, error: 'not_ended' });
+  rules.endMeeting(m);
+  assert.equal(rules.reopenMeeting(m).ok, true);
+  assert.equal(m.endedAt, null);
+  assert.equal(m.phase, null, 'reopening starts nothing');
+
+  // Moving a topic after ending also means the meeting is not over
+  rules.endMeeting(m);
+  rules.moveTopic(m, ids[1], 'doing');
+  assert.equal(rules.meetingStateForClient(m).ended, false);
+});

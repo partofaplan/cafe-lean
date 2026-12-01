@@ -452,8 +452,13 @@ function createApp(options = {}) {
     ));
 
     // Admin: finish the current topic and start discussing the top remaining one
-    handle('next_topic', { admin: true }, (payload, meeting) => (
-      commit(meeting, rules.nextTopic(meeting), { timer: true })
+    handle('next_topic', { admin: true }, (payload, meeting) => {
+      const from = payload.from === undefined ? undefined : (typeof payload.from === 'string' ? payload.from : null);
+      return commit(meeting, rules.nextTopic(meeting, { from }), { timer: true });
+    });
+
+    handle('reopen_meeting', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.reopenMeeting(meeting))
     ));
 
     handle('end_meeting', { admin: true }, (payload, meeting) => (
@@ -570,7 +575,9 @@ function createApp(options = {}) {
     });
   }
 
-  return { app, server, io, meetings, config, limits, sweepExpired, flush, close };
+  const hasTimer = (meetingId) => timers.has(meetingId); // for tests
+
+  return { app, server, io, meetings, config, limits, sweepExpired, hasTimer, flush, close };
 }
 
 module.exports = { createApp, configFromEnv, limitsFromEnv, trustProxyFromEnv, normalizeMeetingId };

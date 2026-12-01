@@ -125,7 +125,7 @@ Rules worth knowing:
 
 ### Running the meeting from another device
 
-The device that creates a meeting is signed in as its facilitator. To continue on another device (for example your phone), press **Copy facilitator link** and open that link there. The link carries the meeting's key after the `#`, which browsers never send to the server. Anyone with the link can run the meeting, so treat it like a password. A device without the key sees the facilitator screen as view only.
+The device that creates a meeting is signed in as its facilitator. To continue on another device (for example your phone), press **Copy facilitator link** and open that link there. The link carries the meeting's key after the `#`, which browsers never send to the server; the page takes the key and removes it from the address bar. Anyone with the link can run the meeting, so treat it like a password: send it only to yourself or a co-facilitator, and note that the browser that opens it may keep the link in its history. The key cannot be changed once a meeting exists. A device without the key sees the facilitator screen as view only, and a wrong or outdated link never replaces a key the device already holds.
 
 Keyboard shortcuts on the facilitator screen: `N` next step, `P` pause/resume, `+` add a minute.
 

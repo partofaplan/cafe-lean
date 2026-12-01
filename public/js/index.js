@@ -17,7 +17,11 @@ if (missing !== null) {
 }
 
 // Creates a meeting (with a generated code unless one is given) and opens its setup page.
+let creating = false;
 async function createMeeting(meetingId){
+  if (creating) return; // a second press while the first is in flight must not create a second meeting
+  creating = true;
+  let leaving = false;
   try {
     const res = await fetch(meetingId ? '/api/create-with-id' : '/api/create', {
       method: 'POST',
@@ -35,9 +39,12 @@ async function createMeeting(meetingId){
     }
     const data = await res.json();
     try { localStorage.setItem(`adminToken:${data.meetingId}`, data.adminToken); } catch {}
+    leaving = true; // stay locked until the next page has loaded
     location.href = `/setup/${data.meetingId}`;
   } catch (e) {
     toast('Network error creating meeting', 'error');
+  } finally {
+    if (!leaving) creating = false;
   }
 }
 

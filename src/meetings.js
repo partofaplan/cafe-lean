@@ -30,6 +30,7 @@ function newMeeting({ id, adminTokenHash, config }) {
     phaseTotalMs: null, // full length of the current timer, for progress bars
     currentTopicId: null,
     endedAt: null, // set when the facilitator ends the meeting
+    lastPhase: null, // the most recent phase that ran, kept after it ends
     createdAt: now,
     lastActivityAt: now,
   };
@@ -143,6 +144,7 @@ function moveTopic(meeting, topicId, column) {
   if (!COLUMNS.includes(column)) return fail('invalid_column');
   const topic = findTopic(meeting, topicId);
   if (!topic) return fail('unknown_topic');
+  meeting.endedAt = null; // a facilitator who is still moving topics has not finished
   if (column === 'doing') {
     // One topic is discussed at a time: bringing in another finishes the previous one.
     finishDiscussedTopics(meeting, topic.id);
@@ -171,8 +173,15 @@ function topTopic(meeting) {
 
 // One step for "we are done with this, what is next": finishes whatever is being discussed,
 // brings in the top remaining topic and starts its timer. With nothing left, the timer stops.
-function nextTopic(meeting) {
+// `from` is the topic the caller saw as current. When two facilitator devices press the button
+// at the same moment, the second request is stale and must not skip a topic.
+function nextTopic(meeting, { from } = {}) {
+  if (from !== undefined && (from || null) !== (meeting.currentTopicId || null)) return fail('stale');
   const next = topTopic(meeting);
+  const discussing = meeting.phase === 'discuss' || meeting.topics.some((t) => t.column === 'doing');
+  // With nothing to move on to and nothing being discussed there is no "next": do not end
+  // the collecting or voting step by accident.
+  if (!next && !discussing) return fail('no_topic');
   finishDiscussedTopics(meeting, null);
   meeting.currentTopicId = null;
   if (!next) {
@@ -181,6 +190,13 @@ function nextTopic(meeting) {
   }
   startPhase(meeting, { phase: 'discuss', topicId: next.id });
   return ok({ topicId: next.id });
+}
+
+// Undo "End meeting" without starting any timer.
+function reopenMeeting(meeting) {
+  if (!meeting.endedAt) return fail('not_ended');
+  meeting.endedAt = null;
+  return ok();
 }
 
 function endMeeting(meeting) {
@@ -246,6 +262,7 @@ function startPhase(meeting, { phase, minutes, topicId }) {
   const durationMin = (typeof minutes === 'number' && Number.isFinite(minutes)) ? minutes : meeting.durations[phase];
   const ms = Math.max(60_000, Math.min(60 * 60_000, Math.round(durationMin * 60_000)));
   meeting.phase = phase;
+  meeting.lastPhase = phase;
   meeting.phaseEndsAt = Date.now() + ms;
   meeting.phasePaused = false;
   meeting.phaseRemainingMs = null;
@@ -337,6 +354,7 @@ function meetingStateForClient(meeting, { participants = 0 } = {}) {
     durations: meeting.durations,
     currentTopicId: meeting.currentTopicId,
     ended: !!meeting.endedAt,
+    lastPhase: meeting.lastPhase || null,
   };
 }
 
@@ -358,6 +376,7 @@ module.exports = {
   topTopic,
   nextTopic,
   endMeeting,
+  reopenMeeting,
   FACILITATOR,
   setDurations,
   setVoteLimit,

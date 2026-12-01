@@ -11,7 +11,7 @@ const copy = CafeLean.copyText;
 document.getElementById('copyJoin').onclick = () => copy(joinUrl, 'Join link copied. Send it to the people taking part.');
 document.getElementById('copyAdminLink').onclick = () => {
   if (!adminToken) return toast('This device does not hold the facilitator key.', 'error');
-  copy(`${location.origin}/admin/${meetingId}#k=${adminToken}`, 'Facilitator link copied.');
+  copy(`${location.origin}/admin/${meetingId}#k=${adminToken}`, 'Facilitator link copied.', { secret: true });
 };
 
 const durCreate = document.getElementById('durCreate');
@@ -36,6 +36,7 @@ const socket = CafeLean.connect({
     saveBtn.disabled = !isFacilitator;
     startBtn.disabled = !isFacilitator;
     document.getElementById('copyAdminLink').disabled = !isFacilitator;
+    openAdminBtn.disabled = false;
   },
 });
 
@@ -105,6 +106,7 @@ startBtn.onclick = async () => {
 };
 
 // Going to the facilitator screen keeps what was typed here, without starting anything.
+openAdminBtn.disabled = true; // until we know whether this device may save
 openAdminBtn.onclick = async () => {
   if (isFacilitator && edited && !(await saveSettings())) return;
   location.href = `/admin/${meetingId}`;

@@ -359,17 +359,63 @@ test('facilitator flow over sockets', async (t) => {
     assert.equal(s.topics[0].title, 'Late idea');
   });
 
-  await t.test('the timer scheduled by next_topic expires like any other', async () => {
-    const { admin, startPhase, addTopic } = await setup(app, 'FLOW3');
+  await t.test('next_topic schedules the server timer and end_meeting cancels it', async () => {
+    const { m, admin, startPhase, addTopic } = await setup(app, 'FLOW3');
     await startPhase('create');
     await addTopic('A');
+    await addTopic('B');
+    await call(admin, 'end_phase', {});
+    assert.equal(app.hasTimer('FLOW3'), false);
     await call(admin, 'next_topic', {});
+    assert.equal(app.hasTimer('FLOW3'), true, 'next_topic must schedule the discussion timer');
+    // Shorten it and check it really fires
     const meeting = app.meetings.get('FLOW3');
-    assert.ok(meeting.phaseEndsAt > Date.now());
-    // ended meetings stay ended across a restart of state
+    await call(admin, 'pause_phase', {});
+    assert.equal(app.hasTimer('FLOW3'), false);
+    meeting.phaseRemainingMs = 150;
+    await call(admin, 'resume_phase', {});
+    const expired = await nextEvent(admin, 'phase_expired', 3000);
+    assert.equal(expired.phase, 'discuss');
+
+    // Ending the meeting cancels a timer that is about to fire
+    await call(admin, 'next_topic', {});
+    await call(admin, 'pause_phase', {});
+    meeting.phaseRemainingMs = 120;
+    await call(admin, 'resume_phase', {});
     await call(admin, 'end_meeting', {});
-    app.flush();
-    const saved = JSON.parse(require('fs').readFileSync(require('path').join(app.dataDir, 'state.json'), 'utf8'));
-    assert.ok(saved.FLOW3.endedAt > 0);
+    assert.equal(app.hasTimer('FLOW3'), false, 'end_meeting must cancel the timer');
+    assert.equal(await noEvent(admin, 'phase_expired', 400), true);
+    assert.equal(meeting.phase, null);
+  });
+
+  await t.test('two facilitator devices pressing Next at once advance one topic, not two', async () => {
+    const { m, admin, startPhase, addTopic } = await setup(app, 'FLOW4');
+    const second = await app.joinAdmin(m);
+    await startPhase('create');
+    const a = await addTopic('A'); const b = await addTopic('B'); await addTopic('C');
+    await call(admin, 'next_topic', { from: null });
+    await stateWhere(second, (x) => x.currentTopicId === a.id);
+    const results = await Promise.all([call(admin, 'next_topic', { from: a.id }), call(second, 'next_topic', { from: a.id })]);
+    assert.deepEqual(results.map((r) => r.ok).sort(), [false, true]);
+    assert.equal(results.find((r) => !r.ok).error, 'stale');
+    const s = await stateWhere(admin, (x) => x.currentTopicId === b.id);
+    assert.deepEqual(s.topics.map((x) => x.column), ['done', 'doing', 'todo']);
+  });
+
+  await t.test('an ended meeting stays ended across a restart, and can be reopened by the facilitator only', async () => {
+    const first = await startApp({ keepDataDir: true });
+    const { m, admin, p } = await setup(first, 'FLOW5');
+    await call(admin, 'end_meeting', {});
+    await first.stop();
+    const second = await startApp({ dataDir: first.dataDir });
+    t.after(() => second.stop());
+    const viewer = await second.joinViewer('FLOW5');
+    assert.equal(viewer.lastState.ended, true);
+    assert.deepEqual(await call(viewer, 'reopen_meeting', {}), { ok: false, error: 'not_authorized' });
+    const admin2 = await second.joinAdmin(m);
+    assert.deepEqual(await call(admin2, 'reopen_meeting', {}), { ok: true });
+    const s = await stateWhere(viewer, (x) => !x.ended);
+    assert.equal(s.phase, null);
+    void p;
   });
 });

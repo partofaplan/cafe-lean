@@ -1,6 +1,6 @@
 // Browser-level regression tests for bugs found in the first review and user test.
-const { test, expect } = require('@playwright/test');
-const { openMeeting, addTopic, step, more } = require('./helpers');
+const { expect } = require('@playwright/test');
+const { test, openMeeting, addTopic, step, more } = require('./helpers');
 
 test('a phone that loses its connection catches up when it comes back', async ({ browser, request }) => {
   const { admin, participants: [phone] } = await openMeeting(browser, request);

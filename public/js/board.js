@@ -16,6 +16,7 @@ Fun.soundToggle(document.getElementById('soundToggle'));
 
 let state = null;
 let lastPhaseShown = null;
+let drawnOnce = false; // a board opened mid-discussion has nothing to reveal
 let lastTopicShown = null;
 const progressBar = document.getElementById('phaseProgressBar');
 function updatePhase(){
@@ -92,7 +93,9 @@ socket.on('state', (next) => {
   // Nothing left waiting: the finished list gets the room instead
   document.body.classList.toggle('todo-empty', byCol.todo.length === 0 && byCol.done.length > 0);
   // The room's first pick gets a moment: the vote is over and this is what won
-  if (current && lastPhaseShown === 'voting') Fun.confetti(60);
+  const firstUp = current && lastTopicShown === null && drawnOnce && !state.topics.some((t) => t.column === 'done');
+  if (firstUp) Fun.confetti(60);
+  drawnOnce = true;
   if (current && current.id !== lastTopicShown) {
     const hero = document.getElementById('nowDiscussing');
     hero.classList.remove('reveal');

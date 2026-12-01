@@ -1,5 +1,12 @@
 // Shared client logic for every meeting page: connecting (and re-connecting) to the
 // meeting, a clock synced to the server, and one way of reading the phase timer.
+// The playful layer (fun.js) is optional. If it failed to load, meetings still work: every
+// call into it becomes a no-op that returns an empty element where one is expected.
+if (!window.Fun) {
+  const nothing = () => {};
+  const blank = () => document.createElement('span');
+  window.Fun = { mascot: blank, mount: nothing, setMood: nothing, confetti: nothing, fly: nothing, chime: nothing, soundOn: () => false, soundToggle: nothing, face: blank, faces: blank, chips: blank, reduced: () => true, EMOJI: {}, EMOJI_NAMES: {} };
+}
 window.CafeLean = (function(){
   // The code is the last part of the address; a trailing slash must not hide it.
   const meetingId = (location.pathname.split('/').filter(Boolean).pop() || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -437,8 +444,9 @@ window.CafeLean = (function(){
     if (container.dataset.key === key) return; // unchanged: do not redraw on every vote
     container.dataset.key = key;
     container.textContent = '';
-    const total = (state.totals && state.totals.participants) || 0;
-    if (total > 0) container.appendChild(Fun.chips(state.people, total, max || 8));
+    // Names are sent once enough people have joined; before that there is only the count
+    const people = state.people || [];
+    if (people.length) container.appendChild(Fun.chips(people, people.length, max || 8));
   }
   const react = (socket, emoji) => request(socket, 'react', { emoji });
 

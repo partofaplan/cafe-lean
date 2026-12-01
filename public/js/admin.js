@@ -248,6 +248,13 @@ $('endPhase').onclick = () => { closeMore(); send('end_phase'); };
 $('endMeeting').onclick = () => { closeMore(); endMeeting(); };
 $('reopenMeeting').onclick = () => { closeMore(); send('reopen_meeting'); };
 $('endNow').onclick = () => endMeeting();
+// Reactions can be switched off for the whole meeting if they get in the way
+$('reactionsToggle').onclick = async () => {
+  closeMore();
+  const on = !(state && state.config && state.config.reactions !== false);
+  const res = await send('set_reactions', { on });
+  if (res.ok) toast(on ? 'Reactions are on.' : 'Reactions are off for everyone.', 'info', 3000);
+};
 // Adding a minute after time ran out restarts the clock (the server does that); a manual pause stays paused.
 $('addMin').onclick = () => send('add_minute');
 $('pauseResume').onclick = () => send(state && state.phasePaused ? 'resume_phase' : 'pause_phase');
@@ -310,6 +317,9 @@ function render(){
   $('reopenMeeting').hidden = !state.ended;
   $('endMeeting').hidden = !!state.ended;
   $('endNow').hidden = !!state.ended;
+  const reactionsOn = !(state.config && state.config.reactions === false);
+  $('reactionsToggle').setAttribute('aria-pressed', String(reactionsOn));
+  $('reactionsLabel').textContent = reactionsOn ? 'Reactions on' : 'Reactions off';
 
   const timerActive = !!view.phase;
   $('pauseResume').textContent = state.phasePaused && !view.expired ? 'Resume' : 'Pause';

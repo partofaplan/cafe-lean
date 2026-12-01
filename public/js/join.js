@@ -37,7 +37,16 @@ let editDraft = null; // what has been typed so far, kept across redraws
 let continueChoice = null; // my answer to "keep going?" when a discussion's time is up
 let me = null; // my nickname and colour in this meeting
 let seenTopics = null; // ids already drawn, so only new arrivals pop in
-let bumped = null; // the topic whose bean count just changed
+const arrivedAt = new Map(); // topic id -> when it first appeared here
+let bumped = null; // the topic whose bean count just changed, and when
+// The list is rebuilt on every update, often twice within a few milliseconds (my own change,
+// then the server's echo). A short animation is therefore picked up where it had got to.
+function animate(node, className, startedAt, lengthMs){
+  const elapsed = Date.now() - startedAt;
+  if (elapsed >= lengthMs) return;
+  node.classList.add(className);
+  node.style.animationDelay = `-${elapsed}ms`;
+}
 
 // ----- Adding a topic -----
 let submitting = false;
@@ -49,14 +58,24 @@ async function submitTopic(){
   submitting = true; submitBtn.disabled = true;
   const res = await CafeLean.send(socket, 'submit_topic', { title });
   submitting = false; submitBtn.disabled = false;
-  if (res.ok) { topicInput.value = ''; showTopic = res.topicId || null; toast('Topic added', 'success', 1800); }
+  if (res.ok) { topicInput.value = ''; revealTopic(res.topicId); toast('Topic added', 'success', 1800); }
   // No answer came back (the connection stalled): the topic may or may not have been added.
   // Keep the text for now; the list that arrives after reconnecting settles it.
   else if (res.error === 'unknown') unconfirmedTitle = title.replace(/\s+/g, ' ');
   topicInput.focus();
 }
 let unconfirmedTitle = null;
-let showTopic = null; // a topic I just added: bring it into view once it is drawn
+// A topic I just added is brought into view (centred, so the confirmation message at the bottom
+// of the screen does not sit on it). Usually it is already drawn when the server's answer
+// arrives; if not, the next redraw does it, but only straight away: a later, unrelated redraw
+// must never yank the page while someone is typing.
+let showTopic = null;
+function revealTopic(topicId){
+  if (!topicId) return;
+  const added = Array.from($('list').children).find((node) => node.dataset.topic === topicId);
+  if (added) { added.scrollIntoView({ block: 'center', behavior: Fun.reduced() ? 'auto' : 'smooth' }); showTopic = null; }
+  else showTopic = { id: topicId, until: Date.now() + 1500 };
+}
 function settleUnconfirmedTopic(){
   if (!unconfirmedTitle || !state) return;
   if (!state.topics.some((t) => myTopics.has(t.id) && t.title === unconfirmedTitle)) return;
@@ -120,7 +139,7 @@ function updatePhaseUI(){
   if (phaseBanner.textContent !== text) phaseBanner.textContent = text; // only changes are announced
   $('summaryLink').hidden = !state.ended;
   // Reactions are for the conversation: offered while a topic is being discussed
-  const reacting = view.phase === 'discuss' && !view.expired && canTakePart && !state.ended;
+  const reacting = view.phase === 'discuss' && !view.expired && canTakePart && !state.ended && !(state.config && state.config.reactions === false);
   if (reacting && $('reactBar').hidden) explainReactions();
   $('reactBar').hidden = !reacting;
   return view;
@@ -171,8 +190,9 @@ function render(){
   for (const t of items){
     const col = t.column || 'todo';
     const yourCount = voted.get(t.id) || 0;
-    const fresh = seenTopics && !seenTopics.has(t.id);
-    const div = el('div', `item topic ${CafeLean.noteClass(t.id)} status-${col}${yourCount > 0 ? ' has-your-vote' : ''}${fresh ? ' is-new' : ''}`);
+    if (seenTopics && !seenTopics.has(t.id) && !arrivedAt.has(t.id)) arrivedAt.set(t.id, Date.now());
+    const div = el('div', `item topic ${CafeLean.noteClass(t.id)} status-${col}${yourCount > 0 ? ' has-your-vote' : ''}`);
+    if (arrivedAt.has(t.id)) animate(div, 'is-new', arrivedAt.get(t.id), 450);
     div.dataset.topic = t.id;
     const left = el('div', 'item-main topic-main'); div.appendChild(left);
     const mine = myTopics.has(t.id);
@@ -228,13 +248,15 @@ function render(){
         },
       }));
       // The number is what this person gave the topic; screen readers get the words with it
-      box.appendChild(el('span', `your-votes${yourCount === 0 ? ' none' : ''}${bumped === t.id ? ' bump' : ''}`, String(yourCount)));
+      const bean = el('span', `your-votes${yourCount === 0 ? ' none' : ''}`, String(yourCount));
+      if (bumped && bumped.id === t.id) animate(bean, 'bump', bumped.at, 350);
+      box.appendChild(bean);
       box.appendChild(el('span', 'sr-only', yourCount === 1 ? ' vote from you' : ' votes from you'));
       box.appendChild(voteButton('up', t, {
         enabled: canAdd, selected: yourCount > 0, label: 'Add a vote to',
         title: canAdd ? 'Add a vote to this topic' : (!voting ? 'Voting is not open' : (col !== 'todo' ? 'This topic is no longer open for votes' : 'You have used all your votes. Take one back from another topic first.')),
         onPress: async () => {
-          adjustLocalVotes(t.id, 1); bumped = t.id; render(); bumped = null;
+          adjustLocalVotes(t.id, 1); bumped = { id: t.id, at: Date.now() }; render();
           const res = await CafeLean.send(socket, 'vote', { topicId: t.id });
           if (!res.ok) { adjustLocalVotes(t.id, -1); render(); }
         },
@@ -245,12 +267,7 @@ function render(){
     list.appendChild(div);
   }
   seenTopics = new Set(state.topics.map((t) => t.id));
-  if (showTopic && seenTopics.has(showTopic)) {
-    const added = Array.from(list.children).find((node) => node.dataset.topic === showTopic);
-    // (centred, so the confirmation message at the bottom of the screen does not sit on it)
-    if (added) added.scrollIntoView({ block: 'center', behavior: Fun.reduced() ? 'auto' : 'smooth' });
-    showTopic = null;
-  }
+  if (showTopic) { const wanted = showTopic; showTopic = null; if (Date.now() < wanted.until) revealTopic(wanted.id); }
   renderPeople();
   refreshRemaining(view);
   renderContinue();
@@ -292,7 +309,8 @@ function renderPeople(){
     others.dataset.key = peopleKey;
     others.textContent = '';
     if (total > 1) {
-      others.appendChild(Fun.faces(rest, total - 1, 4));
+      // (no names yet in a very small room: then it is only the count)
+      if (rest.length) others.appendChild(Fun.faces(rest, rest.length, 4));
       others.appendChild(el('span', 'muted', `${total} here`));
     }
   }
@@ -319,7 +337,13 @@ function explainReactions(){
   toast('Tap an emoji to react. Everyone sees it float by; nobody sees who sent it.', 'info', 6000);
 }
 for (const button of document.querySelectorAll('#reactBar .react')) {
-  button.onclick = () => { CafeLean.react(socket, button.dataset.react); };
+  // One reaction every third of a second is all the server takes; show that instead of dropping taps silently
+  button.onclick = () => {
+    CafeLean.react(socket, button.dataset.react);
+    const all = document.querySelectorAll('#reactBar .react');
+    for (const other of all) other.disabled = true;
+    setTimeout(() => { for (const other of all) other.disabled = false; }, 320);
+  };
 }
 
 // Inline form for rewording one of my own topics

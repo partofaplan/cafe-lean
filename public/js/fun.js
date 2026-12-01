@@ -24,10 +24,10 @@ window.Fun = (function(){
       <path class="m-line" data-m="think" d="M47 78q4.5-5 9 0t9 0"/>
       <ellipse class="m-fill" data-m="talk" cx="56" cy="78" rx="6.5" ry="5.5"/>
       <circle class="m-fill" data-m="alarm" cx="56" cy="79" r="6"/>
-      <path class="m-line" data-m="alarm" d="M104 26v13M104 47v1"/>
+      <path class="m-line m-outside" data-m="alarm" d="M104 26v13M104 47v1"/>
       <path class="m-fill" data-m="party" d="M44 72h24a12 12 0 0 1-24 0z"/>
       <path class="m-tongue" data-m="party" d="M50 80a6.5 4 0 0 1 12 0a9 6 0 0 1-12 0z"/>
-      <path class="m-line" data-m="party" d="M104 18l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/>
+      <path class="m-line m-outside" data-m="party" d="M104 18l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/>
     </g>
   </svg>`;
   function mascot(mood, className){
@@ -61,6 +61,7 @@ window.Fun = (function(){
   function confetti(count){
     if (reduced()) return;
     const host = layer('confetti-layer');
+    if (host.childElementCount > 0) return; // one burst at a time
     for (let i = 0; i < (count || 90); i += 1) {
       const piece = document.createElement('span');
       piece.className = `confetti c${i % 6}${i % 4 === 0 ? ' round' : ''}`;
@@ -78,8 +79,18 @@ window.Fun = (function(){
   // A reaction floats up the screen. `scale` makes them bigger (the shared board) or smaller;
   // `from` and `to` keep them to one part of the width, in percent.
   function fly(key, count, { scale = 1, from = 6, to = 90 } = {}){
-    if (reduced() || !EMOJI[key]) return;
+    if (!EMOJI[key]) return;
     const host = layer('fly-layer');
+    // Less motion asked for: the reaction shows for a moment in a corner instead of flying
+    if (reduced()) {
+      const still = document.createElement('span');
+      still.className = 'fly still';
+      still.textContent = EMOJI[key];
+      host.textContent = '';
+      host.appendChild(still);
+      setTimeout(() => still.remove(), 1400);
+      return;
+    }
     for (let i = 0; i < Math.min(count || 1, 12); i += 1) {
       const one = document.createElement('span');
       one.className = 'fly';
@@ -144,7 +155,8 @@ window.Fun = (function(){
   }
 
   // ----- Who is here -----
-  const initials = (name) => String(name || '').split(' ').map((word) => word[0] || '').join('').slice(0, 2).toUpperCase();
+  // (Array.from keeps an emoji or an accented letter whole)
+  const initials = (name) => String(name || '').split(' ').filter(Boolean).slice(0, 2).map((word) => Array.from(word)[0]).join('').toUpperCase();
   function face(person){
     const node = document.createElement('span');
     node.className = `face hue-${Number(person.hue) || 0}`;

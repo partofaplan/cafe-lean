@@ -517,7 +517,7 @@ function meetingStateForClient(meeting, { participants = 0, people = [] } = {}) 
     totals: { participants, votesCast, voters: meeting.votesByParticipant.size },
     // Who is in the room right now, by nickname (never linked to topics or votes)
     people,
-    config: { maxVotesPerParticipant: meeting.maxVotesPerParticipant, hideVotes: !!meeting.hideVotes },
+    config: { maxVotesPerParticipant: meeting.maxVotesPerParticipant, hideVotes: !!meeting.hideVotes, reactions: !meeting.reactionsOff },
     votesHidden,
     continueVote: continueTally(meeting),
     phase: meeting.phase,

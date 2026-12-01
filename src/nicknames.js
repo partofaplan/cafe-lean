@@ -1,7 +1,8 @@
 // A friendly name and colour for everyone in the room, so "12 people" becomes faces.
-// It is worked out from the participant id with a one-way hash: the same person keeps the
-// same name for the whole meeting, and the name says nothing about who they are or what
-// they added or voted for (topics and votes stay anonymous).
+// It is worked out from the participant id with a keyed one-way hash: the same person keeps
+// the same name for the whole meeting, and nobody without the server's secret (not even
+// someone holding the state file, which stores participant ids next to topics and votes)
+// can work out which name belongs to which id.
 const crypto = require('crypto');
 
 const MOODS = [
@@ -18,12 +19,17 @@ const DRINKS = [
 ];
 const COLOURS = 8; // the stylesheet has this many avatar colours (.hue-0 to .hue-7)
 
-function nicknameFor(participantId) {
-  const hash = crypto.createHash('sha256').update(`nickname:${participantId}`).digest();
+function nicknameFor(participantId, secret) {
+  const hash = crypto.createHmac('sha256', secret).update(`nickname:${participantId}`).digest();
   return {
     name: `${MOODS[hash.readUInt16BE(0) % MOODS.length]} ${DRINKS[hash.readUInt16BE(2) % DRINKS.length]}`,
     hue: hash[4] % COLOURS,
   };
+}
+// Where someone sits in the list of people: fixed for the meeting and unrelated to when they
+// arrived, so the list's order says nothing about who joined (or did anything) when.
+function orderFor(participantId, secret) {
+  return crypto.createHmac('sha256', secret).update(`order:${participantId}`).digest('hex');
 }
 
 // A name someone typed for themselves: one line, at most 24 characters, no invisible or
@@ -32,7 +38,7 @@ const NAME_MAX = 24;
 function cleanName(raw) {
   if (typeof raw !== 'string') return null;
   // eslint-disable-next-line no-control-regex
-  const visible = raw.slice(0, 400).replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
+  const visible = raw.slice(0, 400).replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u115f\u1160\u2800\u3164\uffa0]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
   const name = Array.from(visible.replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join('').trim();
   return name || null;
 }
@@ -40,4 +46,4 @@ function cleanName(raw) {
 // The reactions people can send while a topic is being discussed
 const REACTIONS = ['up', 'heart', 'laugh', 'think', 'clap', 'coffee'];
 
-module.exports = { nicknameFor, cleanName, REACTIONS, MOODS, DRINKS, COLOURS, NAME_MAX };
+module.exports = { nicknameFor, orderFor, cleanName, REACTIONS, MOODS, DRINKS, COLOURS, NAME_MAX };

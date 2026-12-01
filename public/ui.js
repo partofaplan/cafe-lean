@@ -52,6 +52,10 @@
     not_paused: 'The timer is not paused.',
     time_up: 'Time is up.',
     offline: 'No connection right now. Try again when it is back.',
+    invalid_name: 'That name cannot be used. Try letters or numbers.',
+    slow_down: 'One at a time!',
+    reactions_off: 'The host has switched reactions off.',
+    not_discussing: 'Reactions are for when a topic is being discussed.',
     invalid_number: 'Please enter a number.',
   };
   window.errorText = function(code){ return ERRORS[code] || 'That did not work. Please try again.'; };

@@ -18,7 +18,7 @@ const socket = CafeLean.connect({
     let tried = false;
     try { tried = sessionStorage.getItem('rejoinTried') === '1'; sessionStorage.setItem('rejoinTried', '1'); } catch { tried = true; }
     if (!tried) location.reload();
-    else toast('You can watch, but adding topics and voting need cookies to be allowed for this site.', 'error', 8000);
+    else toast('Allow cookies for this site to add topics and vote.', 'error', 8000);
   },
 });
 
@@ -35,6 +35,18 @@ let myTopics = new Set(); // ids of topics I added
 let editingId = null; // my topic being reworded, if any
 let editDraft = null; // what has been typed so far, kept across redraws
 let continueChoice = null; // my answer to "keep going?" when a discussion's time is up
+let me = null; // my nickname and colour in this meeting
+let seenTopics = null; // ids already drawn, so only new arrivals pop in
+const arrivedAt = new Map(); // topic id -> when it first appeared here
+let bumped = null; // the topic whose bean count just changed, and when
+// The list is rebuilt on every update, often twice within a few milliseconds (my own change,
+// then the server's echo). A short animation is therefore picked up where it had got to.
+function animate(node, className, startedAt, lengthMs){
+  const elapsed = Date.now() - startedAt;
+  if (elapsed >= lengthMs) return;
+  node.classList.add(className);
+  node.style.animationDelay = `-${elapsed}ms`;
+}
 
 // ----- Adding a topic -----
 let submitting = false;
@@ -46,13 +58,24 @@ async function submitTopic(){
   submitting = true; submitBtn.disabled = true;
   const res = await CafeLean.send(socket, 'submit_topic', { title });
   submitting = false; submitBtn.disabled = false;
-  if (res.ok) { topicInput.value = ''; toast('Topic added', 'success', 1800); }
+  if (res.ok) { topicInput.value = ''; revealTopic(res.topicId); toast('Topic added', 'success', 1800); }
   // No answer came back (the connection stalled): the topic may or may not have been added.
   // Keep the text for now; the list that arrives after reconnecting settles it.
   else if (res.error === 'unknown') unconfirmedTitle = title.replace(/\s+/g, ' ');
   topicInput.focus();
 }
 let unconfirmedTitle = null;
+// A topic I just added is brought into view (centred, so the confirmation message at the bottom
+// of the screen does not sit on it). Usually it is already drawn when the server's answer
+// arrives; if not, the next redraw does it, but only straight away: a later, unrelated redraw
+// must never yank the page while someone is typing.
+let showTopic = null;
+function revealTopic(topicId){
+  if (!topicId) return;
+  const added = Array.from($('list').children).find((node) => node.dataset.topic === topicId);
+  if (added) { added.scrollIntoView({ block: 'center', behavior: Fun.reduced() ? 'auto' : 'smooth' }); showTopic = null; }
+  else showTopic = { id: topicId, until: Date.now() + 1500 };
+}
 function settleUnconfirmedTopic(){
   if (!unconfirmedTitle || !state) return;
   if (!state.topics.some((t) => myTopics.has(t.id) && t.title === unconfirmedTitle)) return;
@@ -98,7 +121,8 @@ function bannerText(view){
   const subject = current ? `Discussing: ${current.title}` : 'Discussing';
   // The question itself is in a card just below; say so here, where screen readers listen
   if (!view.expired) return subject;
-  return continueChoice ? `${subject}. Time is up. Thanks, your answer is in.` : `${subject}. Time is up: keep going or move on? Answer below.`;
+  // (the topic is named in the question itself, so the bubble stays short enough to read whole)
+  return continueChoice ? 'Thanks!' : 'Time is up!';
 }
 
 function updatePhaseUI(){
@@ -114,6 +138,10 @@ function updatePhaseUI(){
   const text = bannerText(view);
   if (phaseBanner.textContent !== text) phaseBanner.textContent = text; // only changes are announced
   $('summaryLink').hidden = !state.ended;
+  // Reactions are for the conversation: offered while a topic is being discussed
+  const reacting = view.phase === 'discuss' && !view.expired && canTakePart && !state.ended && !(state.config && state.config.reactions === false);
+  if (reacting && $('reactBar').hidden) explainReactions();
+  $('reactBar').hidden = !reacting;
   return view;
 }
 let lastExpired = false;
@@ -156,13 +184,21 @@ function render(){
   $('topicCount').textContent = state.topics.length;
   // While people are voting the list keeps its order, so a topic never jumps away under a finger.
   const items = sortTopics(state.topics, { byVotes: state.phase !== 'voting' && state.phase !== 'create' });
+  // Before anything has started there is no list yet: the heading and its zero would only be noise
+  const waitingToStart = items.length === 0 && !state.phase && !state.lastPhase && !state.ended;
+  $('topicCount').parentElement.hidden = waitingToStart;
   if (items.length === 0){
-    list.appendChild(el('div', 'empty', state.phase === 'create' ? 'No topics yet. Be the first to add one!' : 'No topics yet. They will appear here.'));
+    // Before anything has started, show what is coming instead of an empty list
+    if (waitingToStart) list.appendChild(howItWorks());
+    else list.appendChild(el('div', 'empty', state.phase === 'create' ? 'Be the first to add one!' : 'No topics yet.'));
   }
   for (const t of items){
     const col = t.column || 'todo';
     const yourCount = voted.get(t.id) || 0;
-    const div = el('div', `item topic status-${col}${yourCount > 0 ? ' has-your-vote' : ''}`);
+    if (seenTopics && !seenTopics.has(t.id) && !arrivedAt.has(t.id)) arrivedAt.set(t.id, Date.now());
+    const div = el('div', `item topic ${CafeLean.noteClass(t.id)} status-${col}${yourCount > 0 ? ' has-your-vote' : ''}`);
+    if (arrivedAt.has(t.id)) animate(div, 'is-new', arrivedAt.get(t.id), 450);
+    div.dataset.topic = t.id;
     const left = el('div', 'item-main topic-main'); div.appendChild(left);
     const mine = myTopics.has(t.id);
     const canChange = mine && state.phase === 'create' && !view.expired && canTakePart && online;
@@ -217,13 +253,15 @@ function render(){
         },
       }));
       // The number is what this person gave the topic; screen readers get the words with it
-      box.appendChild(el('span', 'your-votes', String(yourCount)));
+      const bean = el('span', `your-votes${yourCount === 0 ? ' none' : ''}`, String(yourCount));
+      if (bumped && bumped.id === t.id) animate(bean, 'bump', bumped.at, 350);
+      box.appendChild(bean);
       box.appendChild(el('span', 'sr-only', yourCount === 1 ? ' vote from you' : ' votes from you'));
       box.appendChild(voteButton('up', t, {
         enabled: canAdd, selected: yourCount > 0, label: 'Add a vote to',
         title: canAdd ? 'Add a vote to this topic' : (!voting ? 'Voting is not open' : (col !== 'todo' ? 'This topic is no longer open for votes' : 'You have used all your votes. Take one back from another topic first.')),
         onPress: async () => {
-          adjustLocalVotes(t.id, 1); render();
+          adjustLocalVotes(t.id, 1); bumped = { id: t.id, at: Date.now() }; render();
           const res = await CafeLean.send(socket, 'vote', { topicId: t.id });
           if (!res.ok) { adjustLocalVotes(t.id, -1); render(); }
         },
@@ -233,6 +271,9 @@ function render(){
     if (foot.textContent || foot.querySelector('button')) div.appendChild(foot);
     list.appendChild(div);
   }
+  seenTopics = new Set(state.topics.map((t) => t.id));
+  if (showTopic) { const wanted = showTopic; showTopic = null; if (Date.now() < wanted.until) revealTopic(wanted.id); }
+  renderPeople();
   refreshRemaining(view);
   renderContinue();
   // Re-drawing the list must not throw keyboard users back to the top of the page
@@ -242,6 +283,99 @@ function render(){
     const fallback = again && again.disabled ? again.parentElement.querySelector('.vote-arrow:not(:disabled)') : null;
     if (again && !again.disabled) again.focus(); else if (fallback) fallback.focus();
   }
+}
+
+// The three steps as pictures (the same rows as the ? help)
+function howItWorks(){
+  const steps = el('ol', 'mini-steps');
+  const row = (picture, strong, rest) => {
+    const item = el('li');
+    item.appendChild(picture);
+    const text = el('span');
+    text.appendChild(el('strong', null, strong));
+    if (rest) text.append(rest);
+    item.appendChild(text);
+    steps.appendChild(item);
+  };
+  const emoji = (char) => { const node = el('span', 'emoji', char); node.setAttribute('aria-hidden', 'true'); return node; };
+  const beans = el('span', 'emoji beans'); beans.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 3; i += 1) beans.appendChild(el('span', 'token'));
+  row(emoji('💡'), 'Add topics');
+  row(beans, 'Vote:', ` you get ${plural(maxVotes, 'vote')}`);
+  row(emoji('💬'), 'Discuss', ' the winners, on a timer');
+  return steps;
+}
+
+// Who is here, and what I am called
+function renderPeople(){
+  const total = (state.totals && state.totals.participants) || 0;
+  $('peopleStrip').hidden = !me;
+  const chip = $('youChip');
+  const key = me ? `${me.name}:${me.hue}` : '';
+  if (chip.dataset.key !== key) {
+    chip.dataset.key = key;
+    chip.textContent = '';
+    if (me) {
+      const face = Fun.face(me);
+      face.setAttribute('aria-hidden', 'true');
+      chip.appendChild(face);
+      const text = el('span', 'you-text', 'You are ');
+      text.appendChild(el('strong', null, me.name));
+      chip.appendChild(text);
+      chip.appendChild(el('span', 'sr-only', '. Change your name'));
+      chip.appendChild(icon('edit'));
+    }
+  }
+  // Everyone else (my own face is already on the left)
+  const others = $('people');
+  const mine = me ? (state.people || []).findIndex((p) => p.name === me.name && p.hue === me.hue) : -1;
+  const rest = (state.people || []).filter((p, index) => index !== mine);
+  const peopleKey = `${total}:${JSON.stringify(rest)}`;
+  if (others.dataset.key !== peopleKey) {
+    others.dataset.key = peopleKey;
+    others.textContent = '';
+    if (total > 1) {
+      // (no names yet in a very small room: then it is only the count)
+      if (rest.length) others.appendChild(Fun.faces(rest, rest.length, 4));
+      others.appendChild(el('span', 'muted', `${total} here`));
+    }
+  }
+}
+
+// Changing my name: my own, or back to a nickname
+const nameDialog = CafeLean.dialog($('nameOverlay'));
+$('youChip').onclick = () => {
+  $('nameInput').value = me && me.custom ? me.name : '';
+  nameDialog.open($('nameInput'));
+};
+async function saveName(name){
+  const res = await CafeLean.send(socket, 'set_name', { name });
+  if (!res.ok) return;
+  nameDialog.close(true);
+  toast(name ? `Nice to meet you, ${res.name}!` : `You are ${res.name} again.`, 'success', 2600);
+}
+$('nameForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('nameInput').value.trim();
+  if (name) return saveName(name);
+  toast('Type a name, or use a fun nickname.', 'info', 3000);
+  $('nameInput').focus();
+});
+$('nameReset').onclick = () => saveName('');
+
+// The first time the reactions appear, say what they are and who sees them
+function explainReactions(){
+  try { if (sessionStorage.getItem('reactionsExplained')) return; sessionStorage.setItem('reactionsExplained', '1'); } catch { /* say it anyway */ }
+  toast('Tap to react. Everyone sees it, nobody sees who sent it.', 'info', 5000);
+}
+for (const button of document.querySelectorAll('#reactBar .react')) {
+  // One reaction every third of a second is all the server takes; show that instead of dropping taps silently
+  button.onclick = () => {
+    CafeLean.react(socket, button.dataset.react);
+    const all = document.querySelectorAll('#reactBar .react');
+    for (const other of all) other.disabled = true;
+    setTimeout(() => { for (const other of all) other.disabled = false; }, 320);
+  };
 }
 
 // Inline form for rewording one of my own topics
@@ -284,13 +418,13 @@ function renderContinue(){
   questionOpen = open;
   if (!open) return;
   const current = state.topics.find((t) => t.id === state.currentTopicId);
-  $('continueTitle').textContent = current ? `Time is up. Keep discussing "${current.title}"?` : 'Time is up. Keep discussing this topic?';
+  $('continueTitle').textContent = current ? `Keep discussing "${current.title}"?` : 'Keep discussing this topic?';
   for (const button of continueCard.querySelectorAll('.choice')) {
     button.setAttribute('aria-pressed', String(button.dataset.choice === continueChoice));
   }
   $('continueNote').textContent = continueChoice
-    ? `Thanks. So far: ${CafeLean.tallyText(state.continueVote)}. You can change your answer.`
-    : 'Your answer helps the host decide.';
+    ? `So far: ${CafeLean.tallyText(state.continueVote)}`
+    : 'The host decides.';
 }
 for (const button of continueCard.querySelectorAll('.choice')) {
   button.onclick = async () => {
@@ -303,8 +437,9 @@ for (const button of continueCard.querySelectorAll('.choice')) {
 }
 
 socket.on('state', (next) => { state = next; if (!state.continueVote) continueChoice = null; render(); });
-socket.on('your_votes', ({ topicCounts, max, continueChoice: choice, myTopicIds }) => {
+socket.on('your_votes', ({ topicCounts, max, continueChoice: choice, myTopicIds, you }) => {
   continueChoice = choice || null;
+  if (you && typeof you.name === 'string') me = you;
   myTopics = new Set(Array.isArray(myTopicIds) ? myTopicIds : []);
   voted = new Map();
   if (topicCounts && typeof topicCounts === 'object') {

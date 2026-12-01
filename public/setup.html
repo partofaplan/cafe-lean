@@ -7,8 +7,10 @@
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
     <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+    <link rel="preload" href="/assets/fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/css/app.css" />
     <script src="/js/theme.js"></script>
+    <script src="/js/fun.js"></script>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/vendor/qrcode.js"></script>
     <script src="/ui.js"></script>
@@ -21,72 +23,69 @@
       <div class="topbar-actions"><button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button></div>
     </header>
     <main class="container stack">
-      <div>
-        <h1>Your meeting is ready</h1>
-        <p class="muted">Three things before you begin. You can change any of this later.</p>
+      <div class="setup-hero">
+        <span data-mascot="party" data-fixed></span>
+        <h1>Your meeting is ready!</h1>
       </div>
       <div id="viewOnly" class="notice" role="status" hidden>
-        <strong>View only.</strong> This meeting was created on another device, so its settings cannot be changed here.
-        Open this page on the device that created the meeting.
+        <strong>View only.</strong> Open this page on the device that created the meeting to change it.
       </div>
       <section class="card">
         <ol class="steps">
           <li>
             <h2>Invite people</h2>
-            <p class="muted">Send them this link. In the room, they can also scan the code shown on the board.</p>
-            <div class="row"><a id="shareLink" class="break"></a><button id="copyJoin" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg>Copy link</button></div>
-            <p id="localNote" class="join-note" hidden>This link starts with "localhost", so it only opens on this computer. To invite other people, open Cafe Lean through an address their devices can reach, then create the meeting there.</p>
-          </li>
-          <li>
-            <h2>Put the board on the big screen</h2>
-            <p class="muted">The board shows the timer, the topics and how to join. It is safe to share: it cannot change anything.</p>
-            <a id="boardLink" class="btn btn-sm" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#screen"></use></svg>Open the board in a new tab</a>
-          </li>
-          <li>
-            <h2>Running it from your phone? <span class="muted small">(optional)</span></h2>
-            <p class="muted">This device runs the meeting. To run it from another one, scan your private code or copy the facilitator link.</p>
-            <p class="notice small"><strong>Private.</strong> Anyone who scans this code or opens that link can run the meeting, and it cannot be taken back. Do not show it while this screen is shared, projected or recorded. It hides itself after 30 seconds. For people joining, use the code on the board.</p>
-            <div class="row">
-              <button id="showAdminQr" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#qr"></use></svg><span id="showAdminQrText">Show my private facilitator code</span></button>
-              <button id="copyAdminLink" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#key"></use></svg>Copy facilitator link</button>
+            <div class="invite-row">
+              <div id="joinQr" class="qr qr-sm"></div>
+              <div class="invite-link">
+                <a id="shareLink" class="break"></a>
+                <button id="copyJoin" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg>Copy link</button>
+              </div>
             </div>
+            <p id="localNote" class="join-note" hidden>Phones cannot open "localhost". Use this computer's network address instead.</p>
+          </li>
+          <li>
+            <h2>Show the board on a big screen <span class="muted small">(safe to share)</span></h2>
+            <a id="boardLink" class="btn btn-sm" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#screen"></use></svg>Open the board</a>
+          </li>
+          <li>
+            <h2>Run it from your phone <span class="muted small">(optional)</span></h2>
+            <div class="row">
+              <button id="showAdminQr" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#qr"></use></svg><span id="showAdminQrText">Show my private code</span></button>
+              <button id="copyAdminLink" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#key"></use></svg>Copy my private link</button>
+            </div>
+            <p class="hint"><strong>Keep these private:</strong> anyone who has them can run the meeting, and that cannot be undone. The code hides after 30 seconds.</p>
             <div id="adminQr" class="qr qr-md" hidden></div>
           </li>
         </ol>
       </section>
-      <section class="card" aria-labelledby="settingsTitle">
-        <h2 id="settingsTitle">Timers and votes</h2>
-        <p class="muted small">The defaults suit most meetings.</p>
+      <details id="settingsDetails" class="card settings-fold">
+        <summary><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#settings"></use></svg><span id="settingsTitle">Timers and votes</span><span id="settingsSummary" class="muted small"></span></summary>
         <div class="field">
-          <label class="field-text" for="durCreate">Collecting topics<span class="muted">People add what they want to discuss.</span></label>
+          <label class="field-text" for="durCreate">Collecting topics</label>
           <div class="field-control"><input id="durCreate" type="number" inputmode="numeric" min="1" max="60" value="5" /><span class="muted">min</span></div>
         </div>
         <div class="field">
-          <label class="field-text" for="durVote">Voting<span class="muted">Everyone spends their <span id="votesInfo">3 votes</span>.</span></label>
+          <label class="field-text" for="durVote">Voting</label>
           <div class="field-control"><input id="durVote" type="number" inputmode="numeric" min="1" max="60" value="3" /><span class="muted">min</span></div>
         </div>
         <div class="field">
-          <label class="field-text" for="durDiscuss">Discussing each topic<span class="muted">When time is up, the room can ask for more.</span></label>
+          <label class="field-text" for="durDiscuss">Discussing each topic</label>
           <div class="field-control"><input id="durDiscuss" type="number" inputmode="numeric" min="1" max="60" value="5" /><span class="muted">min</span></div>
         </div>
         <div class="field">
-          <label class="field-text" for="voteLimit">Votes per person<span class="muted">Currently <span id="voteLimitLabel">3 votes</span>.</span></label>
+          <label class="field-text" for="voteLimit">Votes per person</label>
           <div class="field-control"><input id="voteLimit" type="number" inputmode="numeric" min="1" max="10" value="3" /><span class="muted">votes</span></div>
         </div>
         <label class="check">
           <input id="hideVotes" type="checkbox" />
-          <span>Hide vote totals until voting ends <span class="muted small">(so early votes do not sway later ones)</span></span>
+          <span>Hide vote totals until voting ends</span>
         </label>
         <div class="row"><button id="saveDur" class="btn btn-sm" type="button">Save settings</button></div>
-      </section>
-      <section class="card">
-        <h2>Ready?</h2>
-        <p class="muted">Starting begins the first timer straight away. If people are still arriving, open the facilitator screen and start from there.</p>
-        <div class="row">
-          <button id="startCreate" class="btn btn-primary btn-lg" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#play"></use></svg>Start collecting topics</button>
-          <button id="openAdmin" class="btn btn-lg" type="button">Open the facilitator screen without starting</button>
-        </div>
-      </section>
+      </details>
+      <div class="ready-row">
+        <button id="startCreate" class="btn btn-primary btn-lg" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#play"></use></svg>Start collecting topics</button>
+        <button id="openAdmin" class="btn btn-lg" type="button">Open host screen</button>
+      </div>
     </main>
     <script src="/js/setup.js"></script>
   </body>

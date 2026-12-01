@@ -122,6 +122,7 @@ test('setup refuses empty or out-of-range numbers and shows what was saved', asy
   const { meetingId, admin } = await openMeeting(browser, request);
   const setup = await admin.context().newPage();
   await setup.goto(`/setup/${meetingId}`);
+  await setup.locator('#settingsDetails summary').click(); // timers and votes are folded away by default
   await expect(setup.locator('#durCreate')).toHaveValue('5');
   await setup.locator('#voteLimit').fill('');
   await setup.locator('#saveDur').click();
@@ -134,7 +135,7 @@ test('setup refuses empty or out-of-range numbers and shows what was saved', asy
   await setup.locator('#saveDur').click();
   await expect(setup.locator('.toast.success')).toHaveText('Saved settings');
   await expect(setup.locator('#durCreate')).toHaveValue('8');
-  await expect(setup.locator('#voteLimitLabel')).toHaveText('4 votes');
+  await expect(setup.locator('#settingsDetails summary')).toContainText('4 votes each');
 });
 
 test('topics hold still while people vote, and votes are final afterwards', async ({ browser, request }) => {
@@ -175,6 +176,7 @@ test('setup saves every setting before starting, and is read-only without the to
   const { meetingId, admin } = await openMeeting(browser, request);
   const setup = await admin.context().newPage();
   await setup.goto(`/setup/${meetingId}`);
+  await setup.locator('#settingsDetails summary').click(); // timers and votes are folded away by default
   await expect(setup.locator('#durCreate')).toHaveValue('5');
   await setup.locator('#durCreate').fill('7');
   await setup.locator('#durVote').fill('4');

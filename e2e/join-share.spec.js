@@ -174,6 +174,6 @@ test.describe('sharing', () => {
     await setup.evaluate(() => window.dispatchEvent(new Event('blur')));
     await expect(setup.locator('#adminQr')).toBeHidden();
     await expect(setup.locator('#adminQr svg')).toHaveCount(0);
-    await expect(setup.locator('#showAdminQr')).toHaveText('Show my private facilitator code');
+    await expect(setup.locator('#showAdminQr')).toHaveText('Show my private code');
   });
 });

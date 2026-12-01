@@ -493,7 +493,7 @@ function setOptions(meeting, { hideVotes }) {
 }
 
 // What every client in the room may see. No tokens, no participant ids, no authorship.
-function meetingStateForClient(meeting, { participants = 0 } = {}) {
+function meetingStateForClient(meeting, { participants = 0, people = [] } = {}) {
   const votesHidden = !!meeting.hideVotes && meeting.votesRevealed === false;
   let votesCast = 0;
   for (const record of meeting.votesByParticipant.values()) {
@@ -515,7 +515,9 @@ function meetingStateForClient(meeting, { participants = 0 } = {}) {
     // `voters` is how many different people the votes came from, so a facilitator can spot
     // a tally that does not match the room.
     totals: { participants, votesCast, voters: meeting.votesByParticipant.size },
-    config: { maxVotesPerParticipant: meeting.maxVotesPerParticipant, hideVotes: !!meeting.hideVotes },
+    // Who is in the room right now, by nickname (never linked to topics or votes)
+    people,
+    config: { maxVotesPerParticipant: meeting.maxVotesPerParticipant, hideVotes: !!meeting.hideVotes, reactions: !meeting.reactionsOff },
     votesHidden,
     continueVote: continueTally(meeting),
     phase: meeting.phase,

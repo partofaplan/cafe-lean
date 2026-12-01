@@ -41,12 +41,39 @@ function totalsText(){
   return `${plural(state.topics.length, 'topic')}, ${done} discussed, ${plural(state.totals.votesCast || 0, 'vote')} from ${state.totals.voters === 1 ? '1 person' : `${state.totals.voters || 0} people`}.`;
 }
 
+// A few things worth a second look: what the room wanted most, and what it talked about longest
+function renderHighlights(){
+  const box = document.getElementById('highlights');
+  const tiles = [];
+  const counted = state.topics.filter((t) => typeof t.votes === 'number' && t.votes > 0);
+  const top = counted.sort((a, b) => b.votes - a.votes || a.createdAt - b.createdAt)[0];
+  if (top) tiles.push(['Most wanted', top.title, plural(top.votes, 'vote')]);
+  const talked = state.topics.map((t) => [t, timeSpent(state, t)]).filter(([, ms]) => ms >= 1000).sort((a, b) => b[1] - a[1])[0];
+  if (talked) tiles.push(['Longest chat', talked[0].title, formatDuration(talked[1])]);
+  const done = state.topics.filter((t) => t.column === 'done').length;
+  if (state.topics.length) tiles.push(['Covered', `${done} of ${plural(state.topics.length, 'topic')}`, done === state.topics.length ? 'Every single one' : `${state.topics.length - done} left for next time`]);
+  const key = JSON.stringify(tiles);
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    box.textContent = '';
+    for (const [label, value, detail] of tiles) {
+      const tile = el('div', 'highlight');
+      tile.appendChild(el('div', 'highlight-label', label));
+      tile.appendChild(el('div', 'highlight-value', value));
+      tile.appendChild(el('div', 'muted small', detail));
+      box.appendChild(tile);
+    }
+  }
+  box.hidden = tiles.length === 0;
+}
+
 function render(){
   const content = document.getElementById('content');
   content.textContent = '';
   document.getElementById('date').textContent = dateText();
   document.getElementById('live').hidden = !!state.ended;
   document.getElementById('totals').textContent = totalsText();
+  renderHighlights();
   const all = groups();
   if (all.length === 0) { content.appendChild(el('p', 'muted', 'No topics were added in this meeting.')); return; }
   for (const group of all) {

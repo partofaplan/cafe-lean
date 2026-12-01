@@ -7,13 +7,14 @@ const shareLink = document.getElementById('shareLink');
 shareLink.textContent = joinUrl.replace(/^https?:\/\//, '');
 shareLink.href = joinUrl;
 document.getElementById('localNote').hidden = !CafeLean.localOnly;
+CafeLean.showQr(document.getElementById('joinQr'), joinUrl, 'QR code to join this meeting');
 document.getElementById('boardLink').href = `/board/${meetingId}`;
 const copy = CafeLean.copyText;
-document.getElementById('copyJoin').onclick = () => copy(joinUrl, 'Join link copied. Send it to the people taking part.');
+document.getElementById('copyJoin').onclick = () => copy(joinUrl, 'Join link copied!');
 const adminLink = () => `${location.origin}/admin/${meetingId}#k=${adminToken}`;
 document.getElementById('copyAdminLink').onclick = () => {
   if (!adminToken) return toast('This device does not hold the facilitator key.', 'error');
-  copy(adminLink(), 'Facilitator link copied.', { secret: true });
+  copy(adminLink(), 'Private link copied!', { secret: true });
 };
 // The code is drawn in this browser, so the key in the link never leaves the device.
 // It is a secret, so it never stays up: it hides after 30 seconds, when this tab loses focus,
@@ -23,7 +24,7 @@ function hideAdminQr(){
   const box = document.getElementById('adminQr');
   clearTimeout(hideQrTimer);
   box.hidden = true; box.textContent = '';
-  document.getElementById('showAdminQrText').textContent = 'Show my private facilitator code';
+  document.getElementById('showAdminQrText').textContent = 'Show my private code';
 }
 document.getElementById('showAdminQr').onclick = () => {
   if (!adminToken) return toast('This device does not hold the facilitator key.', 'error');
@@ -41,8 +42,6 @@ const durCreate = document.getElementById('durCreate');
 const durVote = document.getElementById('durVote');
 const durDiscuss = document.getElementById('durDiscuss');
 const voteLimitInput = document.getElementById('voteLimit');
-const voteLimitLabel = document.getElementById('voteLimitLabel');
-const votesInfo = document.getElementById('votesInfo');
 const hideVotesInput = document.getElementById('hideVotes');
 const saveBtn = document.getElementById('saveDur');
 const startBtn = document.getElementById('startCreate');
@@ -65,15 +64,15 @@ const socket = CafeLean.connect({
   },
 });
 
-function renderVoteLimit(limit){
-  const label = plural(Number(limit) || 3, 'vote');
-  voteLimitLabel.textContent = label;
-  votesInfo.textContent = label;
+// The folded settings say what they are set to (including edits not saved yet), so most
+// people never need to open them
+function showSummary(){
+  const votes = Number(voteLimitInput.value) || 0;
+  document.getElementById('settingsSummary').textContent = `Topics ${durCreate.value} · Voting ${durVote.value} · Each topic ${durDiscuss.value} min · ${plural(votes, 'vote')} each`;
 }
 for (const input of [durCreate, durVote, durDiscuss, voteLimitInput, hideVotesInput]) {
-  input.addEventListener('input', () => { edited = true; });
+  input.addEventListener('input', () => { edited = true; showSummary(); });
 }
-voteLimitInput.addEventListener('input', () => renderVoteLimit(voteLimitInput.value));
 
 const FIELDS = [
   [durCreate, 'the time for collecting topics', 60],
@@ -87,6 +86,7 @@ function invalidField(){
     const n = Number(input.value);
     if (input.value.trim() === '' || !Number.isInteger(n) || n < 1 || n > max) {
       toast(`Enter a whole number from 1 to ${max} for ${name}.`, 'error', 5000);
+      document.getElementById('settingsDetails').open = true; // the field may be folded away
       input.focus();
       return true;
     }
@@ -103,9 +103,9 @@ function showState(state){
   }
   if (state.config && typeof state.config.maxVotesPerParticipant === 'number') {
     voteLimitInput.value = state.config.maxVotesPerParticipant;
-    renderVoteLimit(state.config.maxVotesPerParticipant);
   }
   if (state.config) hideVotesInput.checked = !!state.config.hideVotes;
+  showSummary();
 }
 
 // Saves every setting on the page. Resolves true when the server accepted them all.

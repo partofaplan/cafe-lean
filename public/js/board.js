@@ -9,10 +9,15 @@ document.getElementById('joinCode').textContent = meetingId;
 // A board opened as "localhost" would show people an address their phones cannot reach
 document.getElementById('joinLocal').hidden = !CafeLean.localOnly;
 document.getElementById('summaryLink').href = `/summary/${meetingId}`;
+document.getElementById('heroSummary').href = `/summary/${meetingId}`;
 
 const { el } = CafeLean;
+Fun.soundToggle(document.getElementById('soundToggle'));
 
 let state = null;
+let lastPhaseShown = null;
+let drawnOnce = false; // a board opened mid-discussion has nothing to reveal
+let lastTopicShown = null;
 const progressBar = document.getElementById('phaseProgressBar');
 function updatePhase(){
   const view = timerView(state);
@@ -50,7 +55,7 @@ socket.on('state', (next) => {
     document.getElementById(`count${col[0].toUpperCase()}${col.slice(1)}`).textContent = byCol[col].length;
     if (byCol[col].length === 0) cols[col].appendChild(el('div', 'empty', emptyHint(col)));
     for (const t of sortTopics(byCol[col])){
-      const c = el('div', `card topic status-${col}${state.currentTopicId === t.id && col === 'doing' ? ' current' : ''}`);
+      const c = el('div', `card topic ${CafeLean.noteClass(t.id)} status-${col}${state.currentTopicId === t.id && col === 'doing' ? ' current' : ''}`);
       // Title and its numbers share one line, so more topics fit on a screen nobody can scroll
       const head = el('div', 'topic-head');
       head.appendChild(el('div', 'title topic-title', t.title));
@@ -73,11 +78,42 @@ socket.on('state', (next) => {
   }
   // What is being talked about right now, large enough to read from the back of the room
   const current = state.phase === 'discuss' ? state.topics.find((t) => t.id === state.currentTopicId) : null;
-  document.getElementById('nowDiscussing').hidden = !current;
-  if (current) document.getElementById('currentTopic').textContent = current.title;
+  // The banner: what is being discussed, or, once it is over, a proper goodbye
+  // While topics are collected or votes are cast, it tells the room what to do on their phones
+  const askRoom = !state.ended && !current && (state.phase === 'create' || state.phase === 'voting') ? state.phase : null;
+  document.body.dataset.ask = askRoom || '';
+  document.getElementById('nowDiscussing').hidden = !current && !state.ended && !askRoom;
+  document.body.classList.toggle('wrapped', !!state.ended);
+  document.getElementById('heroSummary').hidden = !state.ended;
+  if (state.ended) {
+    const done = state.topics.filter((t) => t.column === 'done').length;
+    document.getElementById('heroLabel').textContent = "That's a wrap!";
+    document.getElementById('currentTopic').textContent = done ? `Thanks, everyone. ${done} ${done === 1 ? 'topic' : 'topics'} discussed.` : 'Thanks, everyone.';
+  } else if (askRoom) {
+    document.getElementById('heroLabel').textContent = askRoom === 'create' ? 'Step 1' : 'Step 2';
+    document.getElementById('currentTopic').textContent = askRoom === 'create' ? 'Add your topics on your phone' : 'Vote on your phone';
+  } else {
+    document.getElementById('heroLabel').textContent = 'Now discussing';
+    if (current) document.getElementById('currentTopic').textContent = current.title;
+  }
+  // Nothing left waiting: the finished list gets the room instead
+  document.body.classList.toggle('todo-empty', byCol.todo.length === 0 && byCol.done.length > 0);
+  // The room's first pick gets a moment: the vote is over and this is what won
+  const firstUp = current && lastTopicShown === null && drawnOnce && !state.topics.some((t) => t.column === 'done');
+  if (firstUp) Fun.confetti(60);
+  drawnOnce = true;
+  if (current && current.id !== lastTopicShown) {
+    const hero = document.getElementById('nowDiscussing');
+    hero.classList.remove('reveal');
+    void hero.offsetWidth; // restart the animation for each new topic
+    hero.classList.add('reveal');
+  }
+  lastTopicShown = current ? current.id : null;
+  lastPhaseShown = state.phase;
   const tally = document.getElementById('continueTally');
   tally.hidden = !state.continueVote;
   if (state.continueVote) tally.textContent = `Time is up. The room says: ${CafeLean.tallyText(state.continueVote)}`;
   document.getElementById('participants').textContent = state.totals?.participants ?? 0;
+  CafeLean.showPeople(document.getElementById('people'), state, 14);
   document.getElementById('votes').textContent = state.totals?.votesCast ?? 0;
 });

@@ -190,7 +190,7 @@ test('with no topics when time runs out, the next step is another minute, not a 
   await admin.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 6 * 60_000; });
   await expect(admin.locator('#primaryAction')).toHaveText('Add 1 minute');
   await expect(admin.locator('#primaryAction')).toBeEnabled();
-  await expect(admin.locator('#nextHint')).toContainText('nobody has added a topic yet');
+  await expect(admin.locator('#nextHint')).toContainText('there are no topics yet');
 });
 
 test('next-step button: stopped voting leads to discussion, a stopped timer still offers the next topic', async ({ browser, request }) => {

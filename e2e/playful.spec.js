@@ -7,16 +7,19 @@ test('everyone gets a nickname and a face; the room is shown on every screen', a
   const { meetingId, admin, participants: [alice, bob] } = await openMeeting(browser, request, { participants: 2 });
   const board = await (await browser.newContext()).newPage();
   await board.goto(`/board/${meetingId}`);
-  await expect(alice.locator('#youChip')).toHaveText(/^[A-Z]{2}You are [A-Z][a-z]+ [A-Z][A-Za-z ]+$/);
+  await expect(alice.locator('#youChip')).toHaveText(/^[A-Z]{2}You are [A-Z][a-z]+ [A-Z][A-Za-z ]+\. Change your name$/);
   const aliceName = (await alice.locator('#youChip strong').textContent()).trim();
   const bobName = (await bob.locator('#youChip strong').textContent()).trim();
   await expect(alice.locator('#people')).toContainText('2 here');
   // Faces carry the names as tooltips, on the board and for the facilitator
   for (const page of [board, admin]) {
-    await expect(page.locator('#people .face')).toHaveCount(2);
-    const names = await page.locator('#people .face').evaluateAll((faces) => faces.map((f) => f.title));
+    await expect(page.locator('#people .chip-name')).toHaveCount(2);
+    const names = await page.locator('#people .chip-name').allTextContents();
     expect(names.sort()).toEqual([aliceName, bobName].sort());
   }
+  // Alice sees Bob's face next to her own name, not a second copy of herself
+  await expect(alice.locator('#people .face')).toHaveCount(1);
+  expect(await alice.locator('#people .face').getAttribute('title')).toBe(bobName);
   // The same browser keeps its name after a reload
   await alice.reload();
   await expect(alice.locator('#youChip strong')).toHaveText(aliceName);
@@ -30,7 +33,7 @@ test('everyone gets a nickname and a face; the room is shown on every screen', a
 
 test('the mascot follows the meeting and the cup empties with the timer', async ({ browser, request }) => {
   const { admin, participants: [alice] } = await openMeeting(browser, request);
-  const mood = alice.locator('.statusbar svg.mascot');
+  const mood = alice.locator('.coach svg.mascot');
   await expect(mood).toHaveAttribute('data-mood', 'wait');
   await step(admin, 'Start collecting topics');
   await expect(mood).toHaveAttribute('data-mood', 'happy');
@@ -99,6 +102,7 @@ test('the end of a meeting is celebrated once, and people who want less motion a
   await alice.locator('#summaryLink').tap();
   await expect(alice.locator('#highlights .highlight-label')).toHaveText(['Covered']);
   await expect(alice.locator('#highlights .highlight-value')).toHaveText(['0 of 1 topic']);
+  expect(await alice.locator('.confetti').count()).toBe(0); // one celebration is enough
 });
 
 test('the board reveals the winner, and the chime can be switched on', async ({ browser, request }) => {
@@ -109,7 +113,8 @@ test('the board reveals the winner, and the chime can be switched on', async ({ 
   await expect(bell).toHaveAttribute('aria-pressed', 'false');
   await bell.click();
   await expect(bell).toHaveAttribute('aria-pressed', 'true');
-  await expect(bell).toHaveAttribute('aria-label', 'Chime when time is up: on');
+  await expect(bell).toHaveText('Chime on');
+  await expect(board.locator('.toast.info')).toContainText('you will hear a ding when time is up');
   expect(await board.evaluate(() => localStorage.getItem('cafeLeanSound'))).toBe('on');
 
   await step(admin, 'Start collecting topics');
@@ -124,4 +129,51 @@ test('the board reveals the winner, and the chime can be switched on', async ({ 
   await admin.evaluate(() => new Promise((resolve) => socket.emit('start_phase', { phase: 'discuss', topicId: state.currentTopicId, minutes: 0.04 }, resolve)));
   await expect(board.locator('body')).toHaveAttribute('data-timer', 'expired', { timeout: 10_000 });
   expect(await board.evaluate(() => window.__chimes)).toBe(1);
+});
+
+test('people can swap the nickname for their own name, and go back', async ({ browser, request }) => {
+  const { meetingId, admin, participants: [alice, bob] } = await openMeeting(browser, request, { participants: 2 });
+  const board = await (await browser.newContext()).newPage();
+  await board.goto(`/board/${meetingId}`);
+  const nickname = (await alice.locator('#youChip strong').textContent()).trim();
+  await alice.locator('#youChip').tap();
+  await expect(alice.locator('#nameInput')).toBeFocused();
+  await alice.locator('#nameInput').fill('Dana <3');
+  await alice.locator('#nameForm button[type="submit"]').tap();
+  await expect(alice.locator('#nameOverlay')).toBeHidden();
+  await expect(alice.locator('.toast.success').last()).toHaveText('Nice to meet you, Dana <3!');
+  await expect(alice.locator('#youChip strong')).toHaveText('Dana <3');
+  for (const page of [board, admin]) await expect(page.locator('#people .chip-name', { hasText: 'Dana <3' })).toHaveCount(1);
+  expect(await bob.locator('#people .face').getAttribute('title')).toBe('Dana <3');
+  // Topics are still not signed
+  await step(admin, 'Start collecting topics');
+  await addTopic(alice, 'Mine, but nobody knows');
+  expect(await board.locator('#todo .card').textContent()).not.toContain('Dana');
+  // Back to a nickname
+  await alice.locator('#youChip').tap();
+  await expect(alice.locator('#nameInput')).toHaveValue('Dana <3');
+  await alice.locator('#nameReset').tap();
+  await expect(alice.locator('#youChip strong')).toHaveText(nickname);
+  await expect(board.locator('#people .chip-name', { hasText: nickname })).toHaveCount(1);
+});
+
+test('the host can end from the main controls, and the board says goodbye properly', async ({ browser, request }) => {
+  const { meetingId, admin, participants: [alice] } = await openMeeting(browser, request);
+  const board = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+  await board.goto(`/board/${meetingId}`);
+  await step(admin, 'Start collecting topics');
+  await addTopic(alice, 'Covered');
+  await step(admin, 'Start voting');
+  await step(admin, 'Discuss the top topic');
+  await expect(board.locator('#heroLabel')).toHaveText('Now discussing');
+  await expect(board.locator('#doing .card .votes')).toHaveText('0'); // a bean and a number, as on the phones
+  await admin.locator('#endNow').click();
+  await expect(admin.locator('#confirmText')).toContainText('End the meeting');
+  await admin.locator('#confirmOk').click();
+  await expect(board.locator('#heroLabel')).toHaveText("That's a wrap!");
+  await expect(board.locator('#currentTopic')).toHaveText('Thanks, everyone. 1 topic discussed.');
+  await expect(board.locator('#heroSummary')).toHaveAttribute('href', `/summary/${meetingId}`);
+  await expect(admin.locator('#endNow')).toBeHidden();
+  // The cup is drained once it is over
+  await expect.poll(async () => (await board.locator('.board-timer .cup-fill').boundingBox()).height).toBeLessThan(2);
 });

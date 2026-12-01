@@ -49,13 +49,14 @@ async function submitTopic(){
   submitting = true; submitBtn.disabled = true;
   const res = await CafeLean.send(socket, 'submit_topic', { title });
   submitting = false; submitBtn.disabled = false;
-  if (res.ok) { topicInput.value = ''; toast('Topic added', 'success', 1800); }
+  if (res.ok) { topicInput.value = ''; showTopic = res.topicId || null; toast('Topic added', 'success', 1800); }
   // No answer came back (the connection stalled): the topic may or may not have been added.
   // Keep the text for now; the list that arrives after reconnecting settles it.
   else if (res.error === 'unknown') unconfirmedTitle = title.replace(/\s+/g, ' ');
   topicInput.focus();
 }
 let unconfirmedTitle = null;
+let showTopic = null; // a topic I just added: bring it into view once it is drawn
 function settleUnconfirmedTopic(){
   if (!unconfirmedTitle || !state) return;
   if (!state.topics.some((t) => myTopics.has(t.id) && t.title === unconfirmedTitle)) return;
@@ -119,7 +120,9 @@ function updatePhaseUI(){
   if (phaseBanner.textContent !== text) phaseBanner.textContent = text; // only changes are announced
   $('summaryLink').hidden = !state.ended;
   // Reactions are for the conversation: offered while a topic is being discussed
-  $('reactBar').hidden = !(view.phase === 'discuss' && !view.expired && canTakePart && !state.ended);
+  const reacting = view.phase === 'discuss' && !view.expired && canTakePart && !state.ended;
+  if (reacting && $('reactBar').hidden) explainReactions();
+  $('reactBar').hidden = !reacting;
   return view;
 }
 let lastExpired = false;
@@ -170,6 +173,7 @@ function render(){
     const yourCount = voted.get(t.id) || 0;
     const fresh = seenTopics && !seenTopics.has(t.id);
     const div = el('div', `item topic ${CafeLean.noteClass(t.id)} status-${col}${yourCount > 0 ? ' has-your-vote' : ''}${fresh ? ' is-new' : ''}`);
+    div.dataset.topic = t.id;
     const left = el('div', 'item-main topic-main'); div.appendChild(left);
     const mine = myTopics.has(t.id);
     const canChange = mine && state.phase === 'create' && !view.expired && canTakePart && online;
@@ -241,6 +245,12 @@ function render(){
     list.appendChild(div);
   }
   seenTopics = new Set(state.topics.map((t) => t.id));
+  if (showTopic && seenTopics.has(showTopic)) {
+    const added = Array.from(list.children).find((node) => node.dataset.topic === showTopic);
+    // (centred, so the confirmation message at the bottom of the screen does not sit on it)
+    if (added) added.scrollIntoView({ block: 'center', behavior: Fun.reduced() ? 'auto' : 'smooth' });
+    showTopic = null;
+  }
   renderPeople();
   refreshRemaining(view);
   renderContinue();
@@ -253,32 +263,60 @@ function render(){
   }
 }
 
-// Who is here, and which face is mine
+// Who is here, and what I am called
 function renderPeople(){
   const total = (state.totals && state.totals.participants) || 0;
-  $('peopleStrip').hidden = !me && total === 0;
+  $('peopleStrip').hidden = !me;
   const chip = $('youChip');
   const key = me ? `${me.name}:${me.hue}` : '';
   if (chip.dataset.key !== key) {
     chip.dataset.key = key;
     chip.textContent = '';
     if (me) {
-      chip.appendChild(Fun.face(me));
-      const text = el('span', null, 'You are ');
+      const face = Fun.face(me);
+      face.setAttribute('aria-hidden', 'true');
+      chip.appendChild(face);
+      const text = el('span', 'you-text', 'You are ');
       text.appendChild(el('strong', null, me.name));
       chip.appendChild(text);
+      chip.appendChild(el('span', 'sr-only', '. Change your name'));
+      chip.appendChild(icon('edit'));
     }
   }
+  // Everyone else (my own face is already on the left)
   const others = $('people');
-  const peopleKey = `${total}:${JSON.stringify(state.people)}`;
+  const mine = me ? (state.people || []).findIndex((p) => p.name === me.name && p.hue === me.hue) : -1;
+  const rest = (state.people || []).filter((p, index) => index !== mine);
+  const peopleKey = `${total}:${JSON.stringify(rest)}`;
   if (others.dataset.key !== peopleKey) {
     others.dataset.key = peopleKey;
     others.textContent = '';
-    if (total > 0) {
-      others.appendChild(Fun.faces(state.people, total, 5));
-      others.appendChild(el('span', 'muted', total === 1 ? 'just you so far' : `${total} here`));
+    if (total > 1) {
+      others.appendChild(Fun.faces(rest, total - 1, 4));
+      others.appendChild(el('span', 'muted', `${total} here`));
     }
   }
+}
+
+// Changing my name: my own, or back to a nickname
+const nameDialog = CafeLean.dialog($('nameOverlay'));
+$('youChip').onclick = () => {
+  $('nameInput').value = me && me.custom ? me.name : '';
+  nameDialog.open($('nameInput'));
+};
+async function saveName(name){
+  const res = await CafeLean.send(socket, 'set_name', { name });
+  if (!res.ok) return;
+  nameDialog.close(true);
+  toast(name ? `Nice to meet you, ${res.name}!` : `You are ${res.name} again.`, 'success', 2600);
+}
+$('nameForm').addEventListener('submit', (e) => { e.preventDefault(); const name = $('nameInput').value.trim(); if (name) saveName(name); else $('nameInput').focus(); });
+$('nameReset').onclick = () => saveName('');
+
+// The first time the reactions appear, say what they are and who sees them
+function explainReactions(){
+  try { if (sessionStorage.getItem('reactionsExplained')) return; sessionStorage.setItem('reactionsExplained', '1'); } catch { /* say it anyway */ }
+  toast('Tap an emoji to react. Everyone sees it float by; nobody sees who sent it.', 'info', 6000);
 }
 for (const button of document.querySelectorAll('#reactBar .react')) {
   button.onclick = () => { CafeLean.react(socket, button.dataset.react); };

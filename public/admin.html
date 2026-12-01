@@ -67,6 +67,7 @@
           <button id="pauseResume" class="btn btn-sm" type="button">Pause</button>
           <button id="addMin" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus"></use></svg>1 min</button>
           <button id="adjustTimers" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#settings"></use></svg>Settings</button>
+          <button id="endNow" class="btn btn-sm btn-danger" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#flag"></use></svg>End</button>
           <details id="moreMenu" class="menu-wrap">
             <summary class="btn btn-sm"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#more"></use></svg>More</summary>
             <div class="menu">
@@ -74,13 +75,15 @@
               <button id="startVote" class="btn btn-sm" type="button">Start voting</button>
               <button id="endPhase" class="btn btn-sm" type="button">Stop the timer</button>
               <a id="summaryLink" class="btn btn-sm" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#note"></use></svg>Meeting summary</a>
+              <button id="soundMenu" class="btn btn-sm" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#bell-off"></use></svg><span class="sound-label">Chime off</span></button>
               <button id="handoff" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#key"></use></svg>Continue on another device</button>
               <button id="reopenMeeting" class="btn btn-sm" type="button" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-left"></use></svg>Reopen the meeting</button>
               <button id="endMeeting" class="btn btn-sm btn-danger" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#flag"></use></svg>End meeting</button>
             </div>
           </details>
         </div>
-        <div class="people"><span id="people"></span><span class="muted small"><span id="participants">0</span> taking part · <span id="voters">0</span> voted · <span id="voteLimit">3</span> votes each</span></div>
+        <div class="people"><span class="muted small"><span id="participants">0</span> taking part · <span id="voters">0</span> voted · <span id="voteLimit">3</span> votes each</span></div>
+        <div id="people" class="people"></div>
       </section>
     </div>
     <main class="columns">

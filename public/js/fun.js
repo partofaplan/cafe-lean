@@ -75,16 +75,17 @@ window.Fun = (function(){
   }
   const EMOJI = { up: '👍', heart: '❤️', laugh: '😂', think: '🤔', clap: '👏', coffee: '☕' };
   const EMOJI_NAMES = { up: 'Thumbs up', heart: 'Love it', laugh: 'Ha ha', think: 'Hmm', clap: 'Applause', coffee: 'Coffee break' };
-  // A reaction floats up the screen. `scale` makes them bigger on the shared board.
-  function fly(key, count, scale){
+  // A reaction floats up the screen. `scale` makes them bigger (the shared board) or smaller;
+  // `from` and `to` keep them to one part of the width, in percent.
+  function fly(key, count, { scale = 1, from = 6, to = 90 } = {}){
     if (reduced() || !EMOJI[key]) return;
     const host = layer('fly-layer');
     for (let i = 0; i < Math.min(count || 1, 12); i += 1) {
       const one = document.createElement('span');
       one.className = 'fly';
       one.textContent = EMOJI[key];
-      one.style.setProperty('--x', `${rand(6, 90)}%`);
-      one.style.setProperty('--size', `${rand(1.7, 2.9) * (scale || 1)}rem`);
+      one.style.setProperty('--x', `${rand(from, to)}%`);
+      one.style.setProperty('--size', `${rand(1.7, 2.9) * scale}rem`);
       one.style.setProperty('--dur', `${rand(2, 3.3)}s`);
       one.style.setProperty('--drift', `${rand(-60, 60)}px`);
       host.appendChild(one);
@@ -123,16 +124,21 @@ window.Fun = (function(){
     const show = () => {
       const on = soundOn();
       button.setAttribute('aria-pressed', String(on));
-      button.setAttribute('aria-label', on ? 'Chime when time is up: on' : 'Chime when time is up: off');
+      // A button that shows its own words is named by them; an icon-only one needs a label
+      const label = button.querySelector('.sound-label');
+      if (label) button.removeAttribute('aria-label');
+      else button.setAttribute('aria-label', on ? 'Chime when time is up: on' : 'Chime when time is up: off');
       button.title = on ? 'Chime when time is up: on' : 'Chime when time is up: off';
       const use = button.querySelector('use');
       if (use) use.setAttribute('href', `/assets/icons.svg#${on ? 'bell' : 'bell-off'}`);
+      if (label) label.textContent = on ? 'Chime on' : 'Chime off';
     };
     button.addEventListener('click', () => {
       const next = !soundOn();
       try { localStorage.setItem(SOUND_KEY, next ? 'on' : 'off'); } catch { /* not remembered */ }
       if (next) chime();
       show();
+      if (typeof toast === 'function') toast(next ? 'Chime on: you will hear a ding when time is up.' : 'Chime off.', 'info', 3000);
     });
     show();
   }
@@ -162,5 +168,30 @@ window.Fun = (function(){
     return row;
   }
 
-  return { mascot, mount, setMood, confetti, fly, chime, soundOn, soundToggle, face, faces, EMOJI, EMOJI_NAMES, reduced };
+  // Names next to the faces, for screens with room for them (the board, the facilitator)
+  function chips(people, total, max){
+    const row = document.createElement('span');
+    row.className = 'chips';
+    const shown = (people || []).slice(0, max || 8);
+    for (const person of shown) {
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.appendChild(face(person));
+      const name = document.createElement('span');
+      name.className = 'chip-name';
+      name.textContent = person.name;
+      chip.appendChild(name);
+      row.appendChild(chip);
+    }
+    const rest = Math.max(0, (total || 0) - shown.length);
+    if (rest > 0) {
+      const more = document.createElement('span');
+      more.className = 'chip chip-more';
+      more.textContent = `+${rest} more`;
+      row.appendChild(more);
+    }
+    return row;
+  }
+
+  return { mascot, mount, setMood, confetti, fly, chime, soundOn, soundToggle, face, faces, chips, EMOJI, EMOJI_NAMES, reduced };
 })();

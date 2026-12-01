@@ -70,6 +70,7 @@ tokenInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveTo
 
 const send = (event, payload) => CafeLean.send(socket, event, payload);
 Fun.soundToggle($('soundToggle'));
+Fun.soundToggle($('soundMenu')); // the same switch, reachable on a phone where the header has no room for it
 
 // ----- Links -----
 const joinUrl = `${location.origin}/join/${meetingId}`;
@@ -246,6 +247,7 @@ $('startVote').onclick = () => { closeMore(); send('start_phase', { phase:'votin
 $('endPhase').onclick = () => { closeMore(); send('end_phase'); };
 $('endMeeting').onclick = () => { closeMore(); endMeeting(); };
 $('reopenMeeting').onclick = () => { closeMore(); send('reopen_meeting'); };
+$('endNow').onclick = () => endMeeting();
 // Adding a minute after time ran out restarts the clock (the server does that); a manual pause stays paused.
 $('addMin').onclick = () => send('add_minute');
 $('pauseResume').onclick = () => send(state && state.phasePaused ? 'resume_phase' : 'pause_phase');
@@ -307,6 +309,7 @@ function render(){
   $('startVote').textContent = state.lastPhase === 'voting' || state.lastPhase === 'discuss' ? 'Vote again' : 'Start voting';
   $('reopenMeeting').hidden = !state.ended;
   $('endMeeting').hidden = !!state.ended;
+  $('endNow').hidden = !!state.ended;
 
   const timerActive = !!view.phase;
   $('pauseResume').textContent = state.phasePaused && !view.expired ? 'Resume' : 'Pause';

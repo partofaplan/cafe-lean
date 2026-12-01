@@ -42,7 +42,6 @@ function totalsText(){
 }
 
 // A few things worth a second look: what the room wanted most, and what it talked about longest
-let celebrated = false;
 function renderHighlights(){
   const box = document.getElementById('highlights');
   const tiles = [];
@@ -66,8 +65,6 @@ function renderHighlights(){
     }
   }
   box.hidden = tiles.length === 0;
-  // A finished meeting gets a little send-off the first time its summary is opened
-  if (state.ended && !celebrated) { celebrated = true; Fun.confetti(70); }
 }
 
 function render(){

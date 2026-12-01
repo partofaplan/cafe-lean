@@ -8,7 +8,7 @@ const { Server } = require('socket.io');
 const { customAlphabet } = require('nanoid');
 const rules = require('./meetings');
 const { createPersistence } = require('./persistence');
-const { nicknameFor, REACTIONS } = require('./nicknames');
+const { nicknameFor, cleanName, REACTIONS } = require('./nicknames');
 const {
   generateAdminToken,
   hashToken,
@@ -122,8 +122,15 @@ function createApp(options = {}) {
   const participantCount = (meetingId) => (live.get(meetingId) ? live.get(meetingId).size : 0);
   // The first faces in the room, in the order they arrived (a full room is shown as a count)
   const MAX_FACES = 40;
-  const peopleIn = (meetingId) => Array.from((live.get(meetingId) || new Map()).keys()).slice(0, MAX_FACES).map(nicknameFor);
-  const stateFor = (meeting) => rules.meetingStateForClient(meeting, { participants: participantCount(meeting.id), people: peopleIn(meeting.id) });
+  // What a person is called: the name they typed for themselves, or else their nickname.
+  // Typed names live only in memory, for as long as the meeting does.
+  const personFor = (meeting, participantId) => {
+    const typed = meeting.names && meeting.names.get(participantId);
+    const nickname = nicknameFor(participantId);
+    return typed ? { name: typed, hue: nickname.hue, custom: true } : nickname;
+  };
+  const peopleIn = (meeting) => Array.from((live.get(meeting.id) || new Map()).keys()).slice(0, MAX_FACES).map((id) => personFor(meeting, id));
+  const stateFor = (meeting) => rules.meetingStateForClient(meeting, { participants: participantCount(meeting.id), people: peopleIn(meeting) });
 
   // Reactions are confetti, not data: they are counted for a moment and sent to the room as
   // one small message, so a room full of people tapping costs a few messages a second.
@@ -431,7 +438,7 @@ function createApp(options = {}) {
     // A participant's private view (their votes, their answer) goes to every tab and device
     // that browser has open, so they never disagree with each other.
     const participantRoom = (meeting, participantId) => `${meeting.id}:p:${participantId}`;
-    const privateView = (meeting, participantId) => ({ ...rules.participantVotes(meeting, participantId), you: nicknameFor(participantId) });
+    const privateView = (meeting, participantId) => ({ ...rules.participantVotes(meeting, participantId), you: personFor(meeting, participantId) });
     const sendVotesTo = (meeting, participantId) => io.to(participantRoom(meeting, participantId)).emit('your_votes', privateView(meeting, participantId));
     const sendYourVotes = (meeting) => sendVotesTo(meeting, session.participantId);
 
@@ -477,6 +484,18 @@ function createApp(options = {}) {
         if (trackParticipant(meetingId, session.participantId, 1)) broadcast(meeting);
       }
       return { ok: true, role };
+    });
+
+    // People may replace their nickname with a name of their own (or clear it to get the
+    // nickname back). It is shown as who is in the room, never next to a topic or a vote.
+    handle('set_name', { participant: true }, (payload, meeting) => {
+      const name = payload.name === '' || payload.name === null ? null : cleanName(payload.name);
+      if (payload.name !== '' && payload.name !== null && !name) return fail('invalid_name');
+      if (!meeting.names) meeting.names = new Map();
+      if (name) meeting.names.set(session.participantId, name); else meeting.names.delete(session.participantId);
+      broadcast(meeting);
+      sendYourVotes(meeting);
+      return { ok: true, name: personFor(meeting, session.participantId).name };
     });
 
     // A quick reaction (a thumbs-up, a laugh) that floats across everyone's screen. Anyone

@@ -36,10 +36,6 @@
           <div class="timer-clock" role="timer" aria-label="Time left"><span class="cup-wrap" aria-hidden="true"><span class="cup"><span class="cup-fill"></span></span></span><span id="phaseTime"></span></div>
         </div>
         <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
-        <div class="coach">
-          <span data-mascot="wait"></span>
-          <div class="bubble"><div id="phaseBanner" class="status-text" role="status" aria-live="polite">Connecting…</div></div>
-        </div>
         <div id="votesLeft" class="votes-left" hidden>
           <span id="voteTokens" class="tokens" aria-hidden="true"></span>
           <span id="votesLeftText"><strong id="remaining">0</strong> <span id="remainingWord">votes</span> left</span>
@@ -49,8 +45,12 @@
       </div>
     </div>
     <main class="container">
+      <div class="coach">
+        <span data-mascot="wait"></span>
+        <div class="bubble"><div id="phaseBanner" class="status-text" role="status" aria-live="polite">Connecting…</div></div>
+      </div>
       <div id="peopleStrip" class="people-strip" hidden>
-        <div id="youChip" class="you-chip"></div>
+        <button id="youChip" class="you-chip" type="button" aria-haspopup="dialog"></button>
         <div id="people" class="people"></div>
       </div>
       <a id="summaryLink" class="btn btn-block" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#note"></use></svg>See the meeting summary</a>
@@ -84,15 +84,28 @@
       <button class="react" type="button" data-react="coffee" aria-label="Coffee break">☕</button>
     </div>
 
+    <div id="nameOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="nameTitle">
+      <form id="nameForm" class="dialog dialog-confirm" novalidate>
+        <h2 id="nameTitle">What should we call you?</h2>
+        <label for="nameInput" class="sr-only">Your name</label>
+        <input id="nameInput" type="text" maxlength="24" autocomplete="given-name" placeholder="Your name" />
+        <p class="hint">Others see this as who is here. Your topics and votes stay anonymous either way.</p>
+        <div class="dialog-actions">
+          <button id="nameReset" class="btn" type="button">Use a fun nickname</button>
+          <button class="btn btn-primary" type="submit">Save</button>
+        </div>
+      </form>
+    </div>
+
     <div id="helpOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
       <div class="dialog">
         <h2 id="helpTitle">How this meeting works</h2>
         <ol>
           <li><strong>Topics.</strong> Add anything you want the group to talk about.</li>
           <li><strong>Vote.</strong> You get <strong id="voteAllowance">3 votes</strong>. Spend them on the topics you care about most; you can put more than one on the same topic.</li>
-          <li><strong>Discuss.</strong> The group takes topics in order of votes, each with a timer. Tap the faces at the bottom to react. When time is up you will be asked whether to keep going.</li>
+          <li><strong>Discuss.</strong> The group takes topics in order of votes, each with a timer. Tap an emoji at the bottom to react: everyone sees it float by, nobody sees who sent it. When time is up you will be asked whether to keep going.</li>
         </ol>
-        <p class="muted">The host moves the meeting from one step to the next. This page follows along by itself. Your nickname is only for fun: topics and votes stay anonymous.</p>
+        <p class="muted">The host moves the meeting from one step to the next. This page follows along by itself. Tap your name to change it. Whatever you are called, topics and votes stay anonymous.</p>
         <div class="dialog-actions"><button id="hClose" class="btn btn-primary" type="button">Got it</button></div>
       </div>
     </div>

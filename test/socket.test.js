@@ -723,3 +723,29 @@ test('who is here and reactions', async (t) => {
     assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId, emoji: 'up' }), { ok: false, error: 'slow_down' });
   });
 });
+
+test('people can use their own name instead of the nickname', async (t) => {
+  const app = await startApp();
+  t.after(() => app.stop());
+  const { m, admin, p } = await setup(app, 'NAMES1');
+  const nickname = (await votesWhere(p, (v) => !!v.you)).you.name;
+
+  assert.deepEqual(await call(p, 'set_name', { meetingId: m.meetingId, name: '  Dana‮   Okafor \n' }), { ok: true, name: 'Dana Okafor' });
+  const named = await stateWhere(admin, (s) => s.people[0] && s.people[0].name === 'Dana Okafor');
+  assert.equal(named.people[0].custom, true);
+  assert.equal((await votesWhere(p, (v) => v.you.name === 'Dana Okafor')).you.custom, true);
+  // Long names are cut, markup is just text, nonsense is refused
+  assert.equal((await call(p, 'set_name', { meetingId: m.meetingId, name: 'x'.repeat(100) })).name.length, 24);
+  assert.equal((await call(p, 'set_name', { meetingId: m.meetingId, name: '<b>Sam</b>' })).name, '<b>Sam</b>');
+  assert.deepEqual(await call(p, 'set_name', { meetingId: m.meetingId, name: 42 }), { ok: false, error: 'invalid_name' });
+  assert.deepEqual(await call(p, 'set_name', { meetingId: m.meetingId, name: '​ ‏' }), { ok: false, error: 'invalid_name' });
+  // Clearing it brings the nickname back
+  assert.deepEqual(await call(p, 'set_name', { meetingId: m.meetingId, name: '' }), { ok: true, name: nickname });
+  await stateWhere(admin, (s) => s.people[0] && s.people[0].name === nickname && !s.people[0].custom);
+  // Only people taking part have a name to set
+  assert.deepEqual(await call(admin, 'set_name', { meetingId: m.meetingId, name: 'Boss' }), { ok: false, error: 'not_participant' });
+  // Names are not written to disk
+  await call(p, 'set_name', { meetingId: m.meetingId, name: 'Secret Name' });
+  app.flush();
+  assert.equal(require('fs').readFileSync(require('path').join(app.dataDir, 'state.json'), 'utf8').includes('Secret Name'), false);
+});

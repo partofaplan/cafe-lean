@@ -104,7 +104,10 @@ window.CafeLean = (function(){
     // Reactions from the room float up this screen (bigger on the shared board)
     socket.on('reactions', (counts) => {
       if (!counts || typeof counts !== 'object') return;
-      for (const [key, n] of Object.entries(counts)) Fun.fly(key, Number(n) || 1, document.body.classList.contains('page-board') ? 2 : 1);
+      // Big on the shared board; small and off to one side for the person running the meeting
+      const page = document.body.classList;
+      const how = page.contains('page-board') ? { scale: 2 } : (page.contains('page-admin') ? { scale: 0.8, from: 72, to: 96 } : {});
+      for (const [key, n] of Object.entries(counts)) Fun.fly(key, Number(n) || 1, how);
     });
     socket.on('error_msg', (message) => {
       // The meeting was removed (expired) or never existed: send people somewhere useful.
@@ -311,7 +314,8 @@ window.CafeLean = (function(){
     return ['up', 'neutral', 'down'].map((key) => `${CONTINUE_LABELS[key]} ${tally[key] || 0}`).join(' · ');
   }
   // How a topic's vote count is shown; hidden counts are never sent by the server.
-  const votesText = (topic) => (topic.votes === null || topic.votes === undefined ? 'votes hidden' : `▲ ${topic.votes}`);
+  // (the stylesheet draws a coffee bean in front of the number)
+  const votesText = (topic) => (topic.votes === null || topic.votes === undefined ? 'votes hidden' : String(topic.votes));
 
   // "45 s", "4 min", "4 min 30 s"
   function formatDuration(ms){
@@ -434,7 +438,7 @@ window.CafeLean = (function(){
     container.dataset.key = key;
     container.textContent = '';
     const total = (state.totals && state.totals.participants) || 0;
-    if (total > 0) container.appendChild(Fun.faces(state.people, total, max || 8));
+    if (total > 0) container.appendChild(Fun.chips(state.people, total, max || 8));
   }
   const react = (socket, emoji) => request(socket, 'react', { emoji });
 

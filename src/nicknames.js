@@ -26,7 +26,18 @@ function nicknameFor(participantId) {
   };
 }
 
+// A name someone typed for themselves: one line, at most 24 characters, no invisible or
+// direction-changing characters. Returns null when nothing usable is left.
+const NAME_MAX = 24;
+function cleanName(raw) {
+  if (typeof raw !== 'string') return null;
+  // eslint-disable-next-line no-control-regex
+  const visible = raw.slice(0, 400).replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
+  const name = Array.from(visible.replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join('').trim();
+  return name || null;
+}
+
 // The reactions people can send while a topic is being discussed
 const REACTIONS = ['up', 'heart', 'laugh', 'think', 'clap', 'coffee'];
 
-module.exports = { nicknameFor, REACTIONS, MOODS, DRINKS, COLOURS };
+module.exports = { nicknameFor, cleanName, REACTIONS, MOODS, DRINKS, COLOURS, NAME_MAX };

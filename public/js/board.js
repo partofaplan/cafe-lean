@@ -9,6 +9,7 @@ document.getElementById('joinCode').textContent = meetingId;
 // A board opened as "localhost" would show people an address their phones cannot reach
 document.getElementById('joinLocal').hidden = !CafeLean.localOnly;
 document.getElementById('summaryLink').href = `/summary/${meetingId}`;
+document.getElementById('heroSummary').href = `/summary/${meetingId}`;
 
 const { el } = CafeLean;
 Fun.soundToggle(document.getElementById('soundToggle'));
@@ -76,8 +77,20 @@ socket.on('state', (next) => {
   }
   // What is being talked about right now, large enough to read from the back of the room
   const current = state.phase === 'discuss' ? state.topics.find((t) => t.id === state.currentTopicId) : null;
-  document.getElementById('nowDiscussing').hidden = !current;
-  if (current) document.getElementById('currentTopic').textContent = current.title;
+  // The banner: what is being discussed, or, once it is over, a proper goodbye
+  document.getElementById('nowDiscussing').hidden = !current && !state.ended;
+  document.body.classList.toggle('wrapped', !!state.ended);
+  document.getElementById('heroSummary').hidden = !state.ended;
+  if (state.ended) {
+    const done = state.topics.filter((t) => t.column === 'done').length;
+    document.getElementById('heroLabel').textContent = "That's a wrap!";
+    document.getElementById('currentTopic').textContent = done ? `Thanks, everyone. ${done} ${done === 1 ? 'topic' : 'topics'} discussed.` : 'Thanks, everyone.';
+  } else {
+    document.getElementById('heroLabel').textContent = 'Now discussing';
+    if (current) document.getElementById('currentTopic').textContent = current.title;
+  }
+  // Nothing left waiting: the finished list gets the room instead
+  document.body.classList.toggle('todo-empty', byCol.todo.length === 0 && byCol.done.length > 0);
   // The room's first pick gets a moment: the vote is over and this is what won
   if (current && lastPhaseShown === 'voting') Fun.confetti(60);
   if (current && current.id !== lastTopicShown) {

@@ -95,12 +95,14 @@ function phaseOpen(meeting, phase) {
 // Trims, removes control and invisible characters and caps the length. Returns null if nothing
 // visible is left. Direction overrides and zero-width characters are dropped so a title cannot
 // be blank-looking or visually reordered; the cap counts whole characters, never half an emoji.
+// Zero-width joiners stay: family and flag emoji, Persian and Indic text depend on them.
 function cleanTitle(raw) {
   if (typeof raw !== 'string') return null;
   // eslint-disable-next-line no-control-regex
-  const visible = raw.slice(0, 4000).replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
+  const visible = raw.slice(0, 4000).replace(/[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
   const title = Array.from(visible.replace(/\s+/g, ' ').trim()).slice(0, TITLE_MAX).join('').trim();
-  return title || null;
+  // Joiners are kept (emoji sequences and several scripts need them), but they are not content
+  return title.replace(/[\u200c\u200d]/g, '').trim() ? title : null;
 }
 
 // ----- Time spent per topic -----
@@ -124,9 +126,15 @@ function startDiscussionClock(meeting, now = Date.now()) {
 function cleanNotes(raw) {
   if (typeof raw !== 'string') return null;
   // eslint-disable-next-line no-control-regex
-  const text = raw.slice(0, 20000).replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/g, ' ')
-    .replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const text = raw.slice(0, 20000).replace(/[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/g, ' ')
+    .replace(/[ \t\u00a0]+/g, ' ').replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   return Array.from(text).slice(0, NOTES_MAX).join('').trim();
+}
+
+// A topic the group has already acted on (voted for, discussed, annotated or moved) is no longer
+// only its author's: in a second round of collecting, the author cannot rewrite or remove it.
+function topicInUse(topic) {
+  return topic.column !== 'todo' || topic.votes > 0 || !!topic.notes || (topic.discussedMs || 0) > 0;
 }
 
 // Participants may reword their own topic while topics are being collected; the facilitator
@@ -138,6 +146,7 @@ function editTopic(meeting, topicId, rawTitle, { participantId = null, byFacilit
     if (!participantId || topic.authorId !== participantId) return fail('not_yours');
     if (meeting.phase !== 'create') return fail('not_create_phase');
     if (!phaseOpen(meeting, 'create')) return fail('time_up');
+    if (topicInUse(topic)) return fail('topic_locked');
   }
   const title = cleanTitle(rawTitle);
   if (!title) return fail('invalid_title');
@@ -152,6 +161,7 @@ function withdrawTopic(meeting, topicId, participantId) {
   if (!participantId || topic.authorId !== participantId) return fail('not_yours');
   if (meeting.phase !== 'create') return fail('not_create_phase');
   if (!phaseOpen(meeting, 'create')) return fail('time_up');
+  if (topicInUse(topic)) return fail('topic_locked');
   return deleteTopic(meeting, topicId);
 }
 
@@ -223,10 +233,10 @@ function moveTopic(meeting, topicId, column) {
     // One topic is discussed at a time: bringing in another finishes the previous one.
     finishDiscussedTopics(meeting, topic.id);
     if (meeting.phase === 'discuss' && meeting.currentTopicId !== topic.id) endPhase(meeting);
-    topic.column = 'doing';
+    setColumn(topic, 'doing');
     meeting.currentTopicId = topic.id;
   } else {
-    topic.column = column;
+    setColumn(topic, column);
     if (meeting.currentTopicId === topic.id) clearCurrentTopic(meeting);
   }
   startDiscussionClock(meeting); // a move that left the discussion running keeps the clock going
@@ -235,8 +245,15 @@ function moveTopic(meeting, topicId, column) {
 
 function finishDiscussedTopics(meeting, exceptId) {
   for (const t of meeting.topics) {
-    if (t.column === 'doing' && t.id !== exceptId) t.column = 'done';
+    if (t.column === 'doing' && t.id !== exceptId) setColumn(t, 'done');
   }
+}
+
+// Changes a topic's column and records when it was finished, so a summary can list topics
+// in the order the meeting got through them.
+function setColumn(topic, column) {
+  topic.column = column;
+  topic.doneAt = column === 'done' ? (topic.doneAt || Date.now()) : null;
 }
 
 // The topic that should be discussed next: most votes first, then the oldest.
@@ -339,7 +356,7 @@ function startPhase(meeting, { phase, minutes, topicId }, { minMs = 60_000 } = {
     const topic = findTopic(meeting, topicId) || findTopic(meeting, meeting.currentTopicId);
     if (!topic) return fail('no_topic');
     finishDiscussedTopics(meeting, topic.id);
-    topic.column = 'doing';
+    setColumn(topic, 'doing');
     meeting.currentTopicId = topic.id;
   }
   const durationMin = (typeof minutes === 'number' && Number.isFinite(minutes)) ? minutes : meeting.durations[phase];
@@ -375,7 +392,11 @@ function addMinute(meeting) {
   } else if (meeting.phasePaused) {
     meeting.phaseRemainingMs = Math.min(MAX_PHASE_MS, meeting.phaseRemainingMs + 60_000);
   } else {
+    // If the end has just passed and the server has not noticed yet, the gap is not discussion time
+    const missedEnd = !!meeting.phaseEndsAt && meeting.phaseEndsAt <= now;
+    if (missedEnd) settleDiscussionTime(meeting, now);
     meeting.phaseEndsAt = Math.min(now + MAX_PHASE_MS, Math.max(now, meeting.phaseEndsAt || now) + 60_000);
+    if (missedEnd) startDiscussionClock(meeting, now);
   }
   // State saved by older versions has no total; start from the configured length.
   const baseTotal = meeting.phaseTotalMs || (meeting.durations[meeting.phase] || 0) * 60_000;
@@ -473,6 +494,7 @@ function meetingStateForClient(meeting, { participants = 0 } = {}) {
       createdAt: t.createdAt,
       notes: t.notes || '',
       discussedMs: t.discussedMs || 0,
+      doneAt: t.doneAt || null,
     })),
     // `voters` is how many different people the votes came from, so a facilitator can spot
     // a tally that does not match the room.
@@ -510,6 +532,7 @@ module.exports = {
   withdrawTopic,
   setNotes,
   settleDiscussionTime,
+  topicInUse,
   NOTES_MAX,
   phaseOpen,
   addTopic,

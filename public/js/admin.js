@@ -231,6 +231,9 @@ setInterval(() => {
   if (view.expired !== lastExpired) render();
 }, 500);
 
+const spentText = (ms) => `discussed ${CafeLean.formatDuration(ms)}`;
+CafeLean.tickTimeSpent(() => state, spentText);
+
 function emptyHint(col){
   if (col === 'doing') return 'The topic being discussed appears here.';
   if (col === 'done') return 'Finished topics appear here.';
@@ -278,8 +281,13 @@ function render(){
       c.addEventListener('dragstart', (e) => { if(e.dataTransfer){ e.dataTransfer.setData('text/plain', t.id); } });
       c.appendChild(el({ className: 'title', text: t.title }));
       const meta = el({ className: 'meta' });
+      meta.appendChild(el({ className:'votes', text: CafeLean.votesText(t) }));
       const spent = CafeLean.timeSpent(state, t);
-      meta.appendChild(el({ className:'votes', text: `${CafeLean.votesText(t)}${spent >= 1000 && col !== 'todo' ? ` · ${CafeLean.formatDuration(spent)}` : ''}` }));
+      if (col !== 'todo' && (spent >= 1000 || isCurrent)) {
+        const time = el({ tag: 'span', className: 'spent', text: spentText(spent) });
+        time.dataset.liveSpent = t.id;
+        meta.appendChild(time);
+      }
       // Buttons do everything drag-and-drop does, for phones and keyboards.
       const bar = el({ className:'btnbar' });
       if (col === 'todo') {
@@ -312,6 +320,7 @@ socket.on('state', (next) => {
   if (state.durations) durations = state.durations;
   if (state.config && typeof state.config.maxVotesPerParticipant === 'number') voteLimit = state.config.maxVotesPerParticipant;
   preloadTimersModal();
+  checkTopicDialog();
   render();
 });
 
@@ -400,15 +409,19 @@ $('mSave').onclick = async () => {
 
 // Wording and notes for one topic
 let dialogTopic = null;
-const topicDialog = CafeLean.dialog($('topicOverlay'), { onClose: () => { dialogTopic = null; } });
+const topicDirty = () => !!dialogTopic && ($('tTitle').value.trim() !== dialogTopic.title || $('tNotes').value.trim() !== (dialogTopic.notes || ''));
+// Escape or a click outside must not silently throw away notes that were being typed
+const topicDialog = CafeLean.dialog($('topicOverlay'), {
+  canClose: () => !topicDirty() || confirm('Discard what you typed?'),
+  onClose: () => { dialogTopic = null; },
+});
 function openTopicDialog(topic){
   dialogTopic = topic;
   $('tTitle').value = topic.title;
   $('tNotes').value = topic.notes || '';
   topicDialog.open($('tNotes'));
 }
-const closeTopicDialog = () => topicDialog.close(true);
-$('tCancel').onclick = () => topicDialog.close(true);
+$('tCancel').onclick = () => topicDialog.close();
 $('topicForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const topic = dialogTopic; if (!topic) return;
@@ -417,8 +430,15 @@ $('topicForm').addEventListener('submit', async (e) => {
   if (!title) return toast('A topic needs some wording.', 'error');
   if (title !== topic.title) { const res = await send('edit_topic', { topicId: topic.id, title }); if (!res.ok) return; }
   if (notes.trim() !== (topic.notes || '')) { const res = await send('set_notes', { topicId: topic.id, notes }); if (!res.ok) return; }
-  closeTopicDialog();
+  topicDialog.close(true);
 });
+// If the topic is deleted from another device while its dialog is open, say so and close
+function checkTopicDialog(){
+  if (dialogTopic && !topicById(dialogTopic.id)) {
+    topicDialog.close(true);
+    toast('That topic was deleted, so its notes could not be saved.', 'error', 5000);
+  }
+}
 
 const qrDialog = CafeLean.dialog($('qrOverlay'));
 $('showQr').onclick = () => {

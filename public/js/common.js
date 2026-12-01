@@ -237,7 +237,21 @@ window.CafeLean = (function(){
     return ms;
   }
 
+  // Keeps the time shown for the topic under discussion moving between server messages.
+  // Elements carry data-live-spent="<topic id>"; `format` turns milliseconds into their text.
+  function tickTimeSpent(getState, format){
+    setInterval(() => {
+      const state = getState();
+      if (!state || !state.discussingSince) return;
+      const topic = state.topics.find((t) => t.id === state.currentTopicId);
+      if (!topic) return;
+      for (const node of document.querySelectorAll('[data-live-spent]')) {
+        if (node.dataset.liveSpent === topic.id) node.textContent = format(timeSpent(state, topic));
+      }
+    }, 1000);
+  }
+
   function plural(n, word){ return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
-  return { meetingId, joinUrl, shortUrl, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, CONTINUE_LABELS, PHASE_NAMES };
+  return { meetingId, joinUrl, shortUrl, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, CONTINUE_LABELS, PHASE_NAMES };
 })();

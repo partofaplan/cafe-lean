@@ -128,9 +128,10 @@ Rules worth knowing:
 
 ### Topics, notes and the summary
 
-- While topics are being collected, participants can reword or delete the topics they added themselves (marked **Yours** on their screen). Who wrote a topic is kept on the server and never shown to anyone else.
+- While topics are being collected, participants can reword or delete the topics they added themselves (marked **Yours** on their screen), as long as nobody has voted on, discussed or annotated them yet. Who wrote a topic is kept on the server and never shown to anyone else.
 - The facilitator can reword any topic and add **notes and action items** to it at any time (the Notes button on each card). Notes are visible to everyone in the meeting.
 - Time spent discussing each topic is recorded while its timer runs (pauses and time waiting after the timer ran out are not counted).
+- Who can read what: like the board, the summary is open to anyone who has the meeting's link or code, for as long as the meeting exists (30 days after its last activity by default). There are no accounts. Keep that in mind when writing notes, and prefer the generated codes over short custom ones for meetings whose notes matter.
 - **Meeting summary** (`/summary/:MEETING_ID`, linked from the facilitator's More menu, the board, and the participants' screen once the meeting ends) lists what was discussed, votes, time spent and notes. It updates live, prints cleanly, and can be copied or downloaded as Markdown.
 
 ### Getting people in

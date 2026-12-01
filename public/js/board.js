@@ -22,6 +22,9 @@ function updatePhase(){
 }
 setInterval(updatePhase, 500);
 
+const spentText = (ms) => `discussed ${CafeLean.formatDuration(ms)}`;
+CafeLean.tickTimeSpent(() => state, spentText);
+
 function emptyHint(col){
   if (col === 'doing') return 'The topic being discussed appears here.';
   if (col === 'done') return 'Completed discussions appear here.';
@@ -45,8 +48,13 @@ socket.on('state', (next) => {
     for (const t of sortTopics(byCol[col])){
       const c = el({ className: 'card' });
       c.appendChild(el({ text: t.title }));
+      c.appendChild(el({ className: 'votes', text: CafeLean.votesText(t) }));
       const spent = CafeLean.timeSpent(state, t);
-      c.appendChild(el({ className: 'votes', text: `${CafeLean.votesText(t)}${spent >= 1000 && col !== 'todo' ? ` · ${CafeLean.formatDuration(spent)}` : ''}` }));
+      if (col !== 'todo' && (spent >= 1000 || (col === 'doing' && state.currentTopicId === t.id))) {
+        const time = el({ className: 'spent muted', text: spentText(spent) });
+        time.dataset.liveSpent = t.id;
+        c.appendChild(time);
+      }
       if (t.notes) c.appendChild(el({ className: 'notes', text: t.notes }));
       cols[col].appendChild(c);
     }

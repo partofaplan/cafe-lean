@@ -8,16 +8,20 @@ function el(tag, className, text){ const e = document.createElement(tag); if (cl
 // Topics grouped the way a reader wants them: what was covered, what is being covered, what was left.
 function groups(){
   const by = (col) => sortTopics(state.topics.filter((t) => (t.column || 'todo') === col));
+  // Finished topics are listed in the order the meeting got through them
+  const done = by('done').sort((a, b) => (a.doneAt || 0) - (b.doneAt || 0));
   return [
-    { title: 'Discussed', topics: by('done'), ordered: true },
+    { title: 'Discussed', topics: done, ordered: true },
     { title: 'Being discussed', topics: by('doing'), ordered: false },
-    { title: 'Not discussed', topics: by('todo'), ordered: false },
+    // "Still to discuss" rather than "not discussed": a reopened topic may have had some time already
+    { title: 'Still to discuss', topics: by('todo'), ordered: false },
   ].filter((g) => g.topics.length > 0);
 }
 
 function metaText(topic){
   const parts = [];
   if (topic.votes !== null && topic.votes !== undefined) parts.push(plural(topic.votes, 'vote'));
+  else parts.push('votes hidden until voting ends');
   const spent = timeSpent(state, topic);
   if (spent >= 1000) parts.push(`${formatDuration(spent)} of discussion`);
   return parts.join(' · ');
@@ -48,8 +52,13 @@ function render(){
 }
 
 // ----- Markdown -----
-// Titles and notes are other people's text: escape anything Markdown would treat as formatting.
-const escapeMd = (text) => String(text).replace(/([\\`*_{}\[\]<>#|~])/g, '\\$1');
+// Titles and notes are other people's text. Escape anything Markdown would treat as formatting,
+// including @ (which would notify someone on GitHub and similar sites)...
+const escapeMd = (text) => String(text).replace(/([\\`*_{}\[\]<>#|~@])/g, '\\$1');
+// ...and, for whole lines, the things that only mean something at the start of a line:
+// list markers, numbered lists, quotes, and rows of = or - that would turn the line above into a heading.
+const escapeMdLine = (line) => escapeMd(line).replace(/^(\s*)([-+=])/, '$1\\$2').replace(/^(\s*\d+)([.)])/, '$1\\$2');
+
 function toMarkdown(){
   const date = new Date(state.createdAt || Date.now()).toISOString().slice(0, 10);
   const lines = [`# Lean Coffee summary: ${meetingId}`, '', `Date: ${date}`, ''];
@@ -58,12 +67,17 @@ function toMarkdown(){
     group.topics.forEach((topic, i) => {
       const meta = metaText(topic);
       lines.push(`${group.ordered ? `${i + 1}.` : '-'} **${escapeMd(topic.title)}**${meta ? ` (${meta})` : ''}`);
-      if (topic.notes) for (const line of topic.notes.split('\n')) lines.push(line.trim() ? `    ${escapeMd(line)}` : '');
+      if (topic.notes) {
+        // Notes go in a quote block under the item, one line per line (two trailing spaces keep the breaks)
+        lines.push('');
+        for (const line of topic.notes.split('\n')) lines.push(`    > ${escapeMdLine(line)}  `.trimEnd() + (line.trim() ? '  ' : ''));
+        lines.push('');
+      }
     });
     lines.push('');
   }
   if (state.topics.length === 0) lines.push('No topics were added in this meeting.', '');
-  return lines.join('\n');
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n');
 }
 
 document.getElementById('copyMd').onclick = () => { if (state) CafeLean.copyText(toMarkdown(), 'Summary copied. Paste it into your notes, chat or wiki.'); };
@@ -78,3 +92,5 @@ document.getElementById('downloadMd').onclick = () => {
 document.getElementById('print').onclick = () => window.print();
 
 socket.on('state', (next) => { state = next; render(); });
+// Time on the topic under discussion keeps counting between server messages
+setInterval(() => { if (state && state.discussingSince) render(); }, 1000);

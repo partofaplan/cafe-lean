@@ -30,6 +30,7 @@ let maxVotes = 3;
 let voted = new Map(); // topicId -> how many of my votes are on it
 let myTopics = new Set(); // ids of topics I added
 let editingId = null; // my topic being reworded, if any
+let editDraft = null; // what has been typed so far, kept across redraws
 let continueChoice = null; // my answer to "keep going?" when a discussion's time is up
 
 let submitting = false;
@@ -145,7 +146,7 @@ function render(){
     if (canChange && editingId !== t.id) {
       const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'link-btn'; edit.textContent = 'Edit';
       edit.setAttribute('aria-label', `Edit your topic: ${t.title}`);
-      edit.onclick = () => { editingId = t.id; render(); const input = document.getElementById('editInput'); if (input) { input.focus(); input.select(); } };
+      edit.onclick = () => { editingId = t.id; editDraft = t.title; render(); const input = document.getElementById('editInput'); if (input) { input.focus(); input.select(); } };
       const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'link-btn'; remove.textContent = 'Delete';
       remove.setAttribute('aria-label', `Delete your topic: ${t.title}`);
       remove.onclick = async () => { if (confirm(`Delete your topic "${t.title}"?`)) await CafeLean.send(socket, 'delete_topic', { topicId: t.id }); };
@@ -210,17 +211,20 @@ function render(){
 // Inline form for rewording one of my own topics
 function editForm(topic){
   const form = document.createElement('form'); form.className = 'edit-form';
-  const input = document.createElement('input'); input.type = 'text'; input.id = 'editInput'; input.maxLength = 200; input.value = topic.title;
+  const input = document.createElement('input'); input.type = 'text'; input.id = 'editInput'; input.maxLength = 200;
+  // The list is redrawn whenever the meeting changes; what was typed must survive that
+  input.value = editDraft === null ? topic.title : editDraft;
+  input.addEventListener('input', () => { editDraft = input.value; });
   input.setAttribute('aria-label', 'Reword your topic');
   const save = document.createElement('button'); save.type = 'submit'; save.textContent = 'Save';
   const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
-  cancel.onclick = () => { editingId = null; render(); };
+  cancel.onclick = () => { editingId = null; editDraft = null; render(); };
   form.onsubmit = async (e) => {
     e.preventDefault();
     const title = input.value.trim();
-    if (!title || title === topic.title) { editingId = null; render(); return; }
+    if (!title || title === topic.title) { editingId = null; editDraft = null; render(); return; }
     const res = await CafeLean.send(socket, 'edit_topic', { topicId: topic.id, title });
-    if (res.ok) { editingId = null; render(); }
+    if (res.ok) { editingId = null; editDraft = null; render(); }
   };
   input.addEventListener('keydown', (e) => { if (e.key === 'Escape') cancel.onclick(); });
   form.appendChild(input); form.appendChild(save); form.appendChild(cancel);

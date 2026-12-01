@@ -1,7 +1,9 @@
 // File-backed persistence for meetings (<dataDir>/state.json).
 const fs = require('fs');
 const path = require('path');
-const { normalizeVoteRecordValue, COLUMNS, PHASES } = require('./meetings');
+const { normalizeVoteRecordValue, settleDiscussionTime, COLUMNS, PHASES } = require('./meetings');
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 const { hashToken } = require('./security');
 
 function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
@@ -15,7 +17,7 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
         adminTokenHash: m.adminTokenHash,
         topics: m.topics.map((t) => ({
           id: t.id, title: t.title, authorId: t.authorId, votes: t.votes, column: t.column, createdAt: t.createdAt,
-          notes: t.notes || '', discussedMs: t.discussedMs || 0,
+          notes: t.notes || '', discussedMs: t.discussedMs || 0, doneAt: t.doneAt || null,
         })),
         votesByParticipant: Array.from(m.votesByParticipant.entries()).map(([pid, record]) => (
           [pid, { topics: Array.from(record.entries()) }]
@@ -74,7 +76,8 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
         column: COLUMNS.includes(t.column) ? t.column : 'todo',
         createdAt: Number(t.createdAt) || Date.now(),
         notes: typeof t.notes === 'string' ? t.notes.slice(0, 8000) : '',
-        discussedMs: Math.max(0, Number(t.discussedMs) || 0),
+        discussedMs: Math.min(DAY_MS, Math.max(0, Number(t.discussedMs) || 0)),
+        doneAt: Number(t.doneAt) || null,
       }));
     const byId = new Map(topics.map((t) => [t.id, t]));
     // Votes are rebuilt from the per-participant records so the two can never disagree.
@@ -151,10 +154,14 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
             // Continue running
             scheduleTimer(id, meeting.phaseEndsAt - now);
           } else {
-            // Expired while down (or no end time recorded): pause with 0 remaining
+            // Expired while down (or no end time recorded): count the discussion up to the
+            // moment its timer ended, then pause with 0 remaining
+            settleDiscussionTime(meeting, meeting.phaseEndsAt || Date.now());
             meeting.phasePaused = true; meeting.phaseRemainingMs = 0; meeting.phaseEndsAt = null;
           }
         }
+        // The discussion clock only ever runs alongside a running discussion timer
+        if (!(meeting.phase === 'discuss' && !meeting.phasePaused)) meeting.discussingSince = null;
         // A discussion whose time is up is waiting on the room's keep-going answer; answers
         // given before the restart are not kept, so the question simply opens again.
         if (meeting.phase === 'discuss' && meeting.phasePaused && !meeting.phaseRemainingMs) meeting.continueVote = new Map();

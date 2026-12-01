@@ -627,3 +627,53 @@ test('own topics, notes and the summary page', async (t) => {
     assert.equal(missing.headers.get('location'), '/?missing=NOPE99');
   });
 });
+
+test('time accounting survives restarts in every timer state', async (t) => {
+  const dirFor = () => require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'cafe-lean-spent-'));
+  const write = (dir, meeting) => require('fs').writeFileSync(require('path').join(dir, 'state.json'), JSON.stringify({ SPENT1: meeting }));
+  const base = (extra) => ({
+    id: 'SPENT1', adminTokenHash: require('../src/security').hashToken('tok'), createdAt: Date.now() - 600_000,
+    topics: [{ id: 'topic00001', title: 'A', votes: 0, column: 'doing', createdAt: 1, discussedMs: 5000 }],
+    votesByParticipant: [], phase: 'discuss', currentTopicId: 'topic00001', ...extra,
+  });
+  const spentAfter = async (dir) => {
+    const app = await startApp({ dataDir: dir });
+    t.after(() => app.stop());
+    const admin = await app.joinAdmin({ meetingId: 'SPENT1', adminToken: 'tok' });
+    const before = admin.lastState;
+    await call(admin, 'end_phase', {});
+    const after = await stateWhere(admin, (x) => x.phase === null);
+    return { before, spent: after.topics[0].discussedMs };
+  };
+
+  await t.test('timer ran out while the server was down: only time up to the end is counted', async () => {
+    const dir = dirFor();
+    const now = Date.now();
+    // Discussion started 150 s ago with 60 s on the clock; the server was down when it ended
+    write(dir, base({ phaseEndsAt: now - 90_000, phasePaused: false, discussingSince: now - 150_000 }));
+    const { before, spent } = await spentAfter(dir);
+    assert.equal(before.phasePaused, true);
+    assert.equal(before.discussingSince, null);
+    assert.equal(spent, 5000 + 60_000);
+  });
+
+  await t.test('paused across the restart: nothing is added', async () => {
+    const dir = dirFor();
+    write(dir, base({ phasePaused: true, phaseRemainingMs: 30_000, phaseEndsAt: null, discussingSince: Date.now() - 500_000 }));
+    const { before, spent } = await spentAfter(dir);
+    assert.equal(before.discussingSince, null);
+    assert.equal(spent, 5000);
+  });
+
+  await t.test('still running after the restart: the time while down counts, and absurd saved values are capped', async () => {
+    const dir = dirFor();
+    const now = Date.now();
+    const m = base({ phaseEndsAt: now + 120_000, phasePaused: false, discussingSince: now - 40_000 });
+    m.topics[0].discussedMs = 1e300;
+    write(dir, m);
+    const { before, spent } = await spentAfter(dir);
+    assert.ok(before.discussingSince > 0);
+    const day = 24 * 60 * 60 * 1000;
+    assert.ok(spent >= day + 40_000 && spent < day + 45_000, `spent ${spent}`);
+  });
+});

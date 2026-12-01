@@ -1,21 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
   <title id="title">Cafe Lean</title>
-  <desc id="desc">The Cafe Lean coffee cup mark next to the name and the line: meetings where the room sets the agenda.</desc>
-  <rect width="1200" height="300" rx="24" fill="#faf6f0"/>
-  <rect x="1" y="1" width="1198" height="298" rx="23" fill="none" stroke="#dccfbd" stroke-width="2"/>
-  <g transform="translate(96,78)">
-    <rect width="144" height="144" rx="32" fill="#b0481a"/>
-    <g fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M32 66h62v18a31 31 0 0 1-62 0z"/>
-      <path d="M94 70h7a13 13 0 0 1 0 26h-9"/>
-      <path d="M52 28c-6 7 6 12 0 20M74 28c-6 7 6 12 0 20"/>
-    </g>
+  <desc id="desc">A smiling coffee cup next to the name Cafe Lean and the line: meetings people actually like.</desc>
+  <rect x="14" y="14" width="1180" height="300" rx="30" fill="#26180f"/>
+  <rect x="4" y="4" width="1180" height="300" rx="30" fill="#fff4dc" stroke="#26180f" stroke-width="5"/>
+  <g transform="translate(70,44) scale(1.9)">
+    <path d="M44 27c-5-6 5-9 0-16M64 27c-5-6 5-9 0-16" fill="none" stroke="#5e4a3a" stroke-width="4" stroke-linecap="round"/>
+    <ellipse cx="56" cy="104" rx="46" ry="8" fill="#ffc83d" stroke="#26180f" stroke-width="4"/>
+    <path d="M88 54h7a13 13 0 0 1 0 26h-9" fill="none" stroke="#26180f" stroke-width="5" stroke-linecap="round"/>
+    <path d="M22 40h68v34a26 26 0 0 1-26 26H48a26 26 0 0 1-26-26z" fill="#fff" stroke="#26180f" stroke-width="5" stroke-linejoin="round"/>
+    <ellipse cx="56" cy="40" rx="34" ry="7" fill="#7a4a2a" stroke="#26180f" stroke-width="4"/>
+    <circle cx="35" cy="75" r="6" fill="#ff9ec0"/><circle cx="77" cy="75" r="6" fill="#ff9ec0"/>
+    <circle cx="43" cy="64" r="4.6" fill="#26180f"/><circle cx="69" cy="64" r="4.6" fill="#26180f"/>
+    <path d="M47 74q9 9 18 0" fill="none" stroke="#26180f" stroke-width="4.5" stroke-linecap="round"/>
   </g>
-  <text x="290" y="150" font-family="'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif" font-size="84" font-weight="700" fill="#2a1f17">Cafe Lean</text>
-  <text x="294" y="204" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="30" fill="#665647">Meetings where the room sets the agenda</text>
-  <g font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="22" font-weight="700">
-    <g transform="translate(880,96)"><circle r="18" cx="18" cy="18" fill="#2c6e49"/><text x="18" y="26" text-anchor="middle" fill="#fff">1</text><text x="48" y="26" fill="#2a1f17">Topics</text></g>
-    <g transform="translate(880,144)"><circle r="18" cx="18" cy="18" fill="#235c9b"/><text x="18" y="26" text-anchor="middle" fill="#fff">2</text><text x="48" y="26" fill="#2a1f17">Vote</text></g>
-    <g transform="translate(880,192)"><circle r="18" cx="18" cy="18" fill="#8a5a08"/><text x="18" y="26" text-anchor="middle" fill="#fff">3</text><text x="48" y="26" fill="#2a1f17">Discuss</text></g>
+  <g font-family="Fredoka,ui-rounded,'SF Pro Rounded','Arial Rounded MT Bold',system-ui,sans-serif" font-weight="700" fill="#26180f">
+    <text x="330" y="150" font-size="96">Cafe Lean</text>
+    <rect x="322" y="196" width="536" height="26" fill="#ffc83d"/>
+    <text x="330" y="216" font-size="40" textLength="520" lengthAdjust="spacingAndGlyphs">Meetings people actually like</text>
+    <g font-size="26">
+      <g transform="translate(900,70)"><rect width="230" height="50" rx="25" fill="#ffc83d" stroke="#26180f" stroke-width="4"/><text x="115" y="34" text-anchor="middle">1 · Topics</text></g>
+      <g transform="translate(900,134)"><rect width="230" height="50" rx="25" fill="#7ccbff" stroke="#26180f" stroke-width="4"/><text x="115" y="34" text-anchor="middle">2 · Vote</text></g>
+      <g transform="translate(900,198)"><rect width="230" height="50" rx="25" fill="#ff9ec0" stroke="#26180f" stroke-width="4"/><text x="115" y="34" text-anchor="middle">3 · Discuss</text></g>
+    </g>
   </g>
 </svg>

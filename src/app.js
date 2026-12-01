@@ -8,6 +8,7 @@ const { Server } = require('socket.io');
 const { customAlphabet } = require('nanoid');
 const rules = require('./meetings');
 const { createPersistence } = require('./persistence');
+const { nicknameFor, orderFor, cleanName, REACTIONS } = require('./nicknames');
 const {
   generateAdminToken,
   hashToken,
@@ -71,6 +72,12 @@ function limitsFromEnv(env = process.env) {
     maxPayloadBytes: 16 * 1024,
     // State is sent to a meeting at most this often; changes in between are merged
     broadcastMs: 100,
+    reactionMs: 250, // reactions are gathered for this long and sent as one message
+    reactionGapMs: 300, // one person can send a reaction this often
+    reactionBatchMax: 24, // and a whole meeting this many per batch, whoever sends them
+    // Names are shown once this many people have joined: in a smaller room a name next to
+    // "a topic just appeared" would say who wrote it
+    namesMinPeople: intFromEnv(env.NAMES_MIN_PEOPLE, 3),
     // Shortest timer the server will run. One minute in real use; tests lower it to stay fast.
     minPhaseMs: intFromEnv(env.MIN_PHASE_SECONDS, 60) * 1000,
   };
@@ -117,7 +124,53 @@ function createApp(options = {}) {
   const { persist, flush, restore } = createPersistence({ dataDir, meetings, config, debounceMs: options.persistDebounceMs });
 
   const participantCount = (meetingId) => (live.get(meetingId) ? live.get(meetingId).size : 0);
-  const stateFor = (meeting) => rules.meetingStateForClient(meeting, { participants: participantCount(meeting.id) });
+  // The first faces in the room, in the order they arrived (a full room is shown as a count)
+  const MAX_FACES = 40;
+  // What a person is called: the name they typed for themselves, or else their nickname.
+  // Typed names live only in memory, for as long as the meeting does.
+  const personFor = (meeting, participantId) => {
+    const typed = meeting.names && meeting.names.get(participantId);
+    const nickname = nicknameFor(participantId, secret);
+    return typed ? { name: typed, hue: nickname.hue, custom: true } : nickname;
+  };
+  // The people shown in a meeting are everyone who has joined it, not who is connected this
+  // second, in an order that has nothing to do with when they arrived. Someone watching the
+  // list therefore cannot tell who was present when a topic or a vote appeared. In a very
+  // small room even that would give authorship away, so names wait until enough have joined.
+  function noteJoined(meeting, participantId) {
+    if (!meeting.joined) meeting.joined = new Map();
+    if (meeting.joined.has(participantId)) return false;
+    meeting.joined.set(participantId, orderFor(participantId, secret));
+    return true;
+  }
+  function peopleIn(meeting) {
+    const joined = meeting.joined;
+    if (!joined || joined.size < limits.namesMinPeople) return [];
+    return Array.from(joined.entries())
+      .sort((a, b) => (a[1] < b[1] ? -1 : 1))
+      .slice(0, MAX_FACES)
+      .map(([id]) => personFor(meeting, id));
+  }
+  const stateFor = (meeting) => rules.meetingStateForClient(meeting, { participants: participantCount(meeting.id), people: peopleIn(meeting) });
+
+  // Reactions are confetti, not data: they are counted for a moment and sent to the room as
+  // one small message, so a room full of people tapping costs a few messages a second.
+  const reactionBatches = new Map(); // meetingId -> { counts, timer }
+  function addReaction(meeting, emoji) {
+    let batch = reactionBatches.get(meeting.id);
+    if (!batch) {
+      batch = { counts: {}, timer: null };
+      batch.timer = setTimeout(() => {
+        reactionBatches.delete(meeting.id);
+        if (meetings.get(meeting.id) === meeting) io.to(meeting.id).emit('reactions', batch.counts);
+      }, limits.reactionMs);
+      reactionBatches.set(meeting.id, batch);
+    }
+    // A whole room tapping at once is still a handful of emoji per message
+    const total = Object.values(batch.counts).reduce((sum, n) => sum + n, 0);
+    if (total >= limits.reactionBatchMax) return;
+    batch.counts[emoji] = (batch.counts[emoji] || 0) + 1;
+  }
 
   // Sends the meeting's state to everyone in it. The first change goes out at once; further
   // changes inside the window are merged into one message at its end. A room full of people
@@ -409,7 +462,8 @@ function createApp(options = {}) {
     // A participant's private view (their votes, their answer) goes to every tab and device
     // that browser has open, so they never disagree with each other.
     const participantRoom = (meeting, participantId) => `${meeting.id}:p:${participantId}`;
-    const sendVotesTo = (meeting, participantId) => io.to(participantRoom(meeting, participantId)).emit('your_votes', rules.participantVotes(meeting, participantId));
+    const privateView = (meeting, participantId) => ({ ...rules.participantVotes(meeting, participantId), you: personFor(meeting, participantId) });
+    const sendVotesTo = (meeting, participantId) => io.to(participantRoom(meeting, participantId)).emit('your_votes', privateView(meeting, participantId));
     const sendYourVotes = (meeting) => sendVotesTo(meeting, session.participantId);
 
     function leave() {
@@ -450,10 +504,54 @@ function createApp(options = {}) {
       socket.emit('state', stateFor(meeting));
       if (session.participantId) {
         socket.join(participantRoom(meeting, session.participantId));
-        socket.emit('your_votes', rules.participantVotes(meeting, session.participantId));
-        if (trackParticipant(meetingId, session.participantId, 1)) broadcast(meeting);
+        socket.emit('your_votes', privateView(meeting, session.participantId));
+        const firstVisit = noteJoined(meeting, session.participantId);
+        if (trackParticipant(meetingId, session.participantId, 1) || firstVisit) broadcast(meeting);
       }
       return { ok: true, role };
+    });
+
+    // People may replace their nickname with a name of their own (or clear it to get the
+    // nickname back). It is shown as who is in the room, never next to a topic or a vote.
+    handle('set_name', { participant: true }, (payload, meeting) => {
+      const name = payload.name === '' || payload.name === null ? null : cleanName(payload.name);
+      if (payload.name !== '' && payload.name !== null && !name) return fail('invalid_name');
+      if (!meeting.names) meeting.names = new Map();
+      if (name) meeting.names.set(session.participantId, name); else meeting.names.delete(session.participantId);
+      broadcast(meeting);
+      sendYourVotes(meeting);
+      return { ok: true, name: personFor(meeting, session.participantId).name };
+    });
+
+    // A quick reaction (a thumbs-up, a laugh) that floats across everyone's screen. Anyone
+    // taking part or running the meeting may send one while a topic is being discussed, unless
+    // the host has switched reactions off. The pace is kept per person, not per connection,
+    // so opening many tabs does not buy more.
+    let lastHostReaction = 0;
+    handle('react', {}, (payload, meeting) => {
+      if (!session.participantId && !session.isAdmin) return fail('not_participant');
+      if (!REACTIONS.includes(payload.emoji)) return fail('invalid_reaction');
+      if (meeting.reactionsOff) return fail('reactions_off');
+      if (meeting.phase !== 'discuss' || meeting.endedAt) return fail('not_discussing');
+      const now = Date.now();
+      if (session.participantId) {
+        if (!meeting.lastReaction) meeting.lastReaction = new Map();
+        if (now - (meeting.lastReaction.get(session.participantId) || 0) < limits.reactionGapMs) return fail('slow_down');
+        meeting.lastReaction.set(session.participantId, now);
+      } else {
+        if (now - lastHostReaction < limits.reactionGapMs) return fail('slow_down');
+        lastHostReaction = now;
+      }
+      addReaction(meeting, payload.emoji);
+      return { ok: true };
+    });
+
+    // The host can switch reactions off (and on again) for the whole meeting
+    handle('set_reactions', { admin: true }, (payload, meeting) => {
+      if (typeof payload.on !== 'boolean') return fail('invalid_option');
+      meeting.reactionsOff = !payload.on;
+      broadcast(meeting);
+      return { ok: true };
     });
 
     // Participants propose topics; the facilitator may add one at any time.
@@ -636,6 +734,8 @@ function createApp(options = {}) {
     for (const id of Array.from(timers.keys())) clearTimer(id);
     for (const pending of broadcasts.values()) clearTimeout(pending.timer);
     broadcasts.clear();
+    for (const batch of reactionBatches.values()) clearTimeout(batch.timer);
+    reactionBatches.clear();
     flush();
     return new Promise((resolve) => {
       io.close(() => resolve());

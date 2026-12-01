@@ -7,8 +7,10 @@
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
     <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+    <link rel="preload" href="/assets/fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/css/app.css" />
     <script src="/js/theme.js"></script>
+    <script src="/js/fun.js"></script>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/vendor/qrcode.js"></script>
     <script src="/ui.js"></script>
@@ -24,23 +26,28 @@
           <li data-step="discuss"><span class="step-num">3</span><span class="step-name">Discuss</span></li>
         </ol>
       <div class="board-timer">
-        <div id="phaseLabel" class="timer-label">Connecting…</div>
-        <div id="phaseTime" class="timer-clock" role="timer" aria-label="Time left"></div>
-        <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
+        <span class="cup-wrap" aria-hidden="true"><span class="cup"><span class="cup-fill"></span></span></span>
+        <div class="board-clock">
+          <div id="phaseLabel" class="timer-label">Connecting…</div>
+          <div class="timer-clock" role="timer" aria-label="Time left"><span id="phaseTime"></span></div>
+          <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
+        </div>
       </div>
-      <div class="topbar-actions no-print"><button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button></div>
+      <div class="topbar-actions no-print"><button id="soundToggle" class="btn btn-sm sound-btn" type="button" aria-pressed="false" title="Chime when time is up"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#bell-off"></use></svg><span class="sound-label">Chime off</span></button><button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button></div>
     </header>
     <h1 class="sr-only">Meeting board</h1>
     <section id="nowDiscussing" class="hero" aria-label="Now discussing" aria-live="polite" hidden>
-      <div class="hero-label">Now discussing</div>
+      <div id="heroLabel" class="hero-label">Now discussing</div>
       <div id="currentTopic" class="hero-title"></div>
+      <a id="heroSummary" class="btn btn-lg" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#note"></use></svg>See the summary</a>
     </section>
     <div id="continueTally" class="card callout tally" role="status" hidden></div>
     <section id="joinPanel" class="join-panel" aria-label="How to join">
+      <span data-mascot="happy"></span>
       <div id="joinQr" class="qr"></div>
       <div>
         <div class="join-lead">Join on your phone or laptop</div>
-        <div class="join-how">Scan the code, or go to</div>
+        <div class="join-how join-scan">Scan the code, or go to</div>
         <div id="joinUrl" class="join-url"></div>
         <div class="join-how">Meeting code: <strong id="joinCode"></strong></div>
         <div id="joinLocal" class="join-note" hidden>This address starts with "localhost", so it only opens on this computer. Open the board through an address other people's devices can reach.</div>
@@ -52,7 +59,7 @@
       <section class="column" aria-labelledby="colDone"><h2 id="colDone">Done <span id="countDone" class="count">0</span></h2><div id="done" class="list"></div></section>
     </main>
     <footer class="footer">
-      <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#users"></use></svg> People here: <strong id="participants">0</strong> · Votes cast: <strong id="votes">0</strong> · <a id="summaryLink">Meeting summary</a>
+      <span>People here: <strong id="participants">0</strong> · Votes cast: <strong id="votes">0</strong> · <a id="summaryLink">Meeting summary</a></span><span id="people" class="people"></span>
     </footer>
     <script src="/js/board.js"></script>
   </body>

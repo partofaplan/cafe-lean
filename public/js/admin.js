@@ -69,6 +69,8 @@ $('saveToken').onclick = () => {
 tokenInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveToken').click(); });
 
 const send = (event, payload) => CafeLean.send(socket, event, payload);
+Fun.soundToggle($('soundToggle'));
+Fun.soundToggle($('soundMenu')); // the same switch, reachable on a phone where the header has no room for it
 
 // ----- Links -----
 const joinUrl = `${location.origin}/join/${meetingId}`;
@@ -245,6 +247,14 @@ $('startVote').onclick = () => { closeMore(); send('start_phase', { phase:'votin
 $('endPhase').onclick = () => { closeMore(); send('end_phase'); };
 $('endMeeting').onclick = () => { closeMore(); endMeeting(); };
 $('reopenMeeting').onclick = () => { closeMore(); send('reopen_meeting'); };
+$('endNow').onclick = () => endMeeting();
+// Reactions can be switched off for the whole meeting if they get in the way
+$('reactionsToggle').onclick = async () => {
+  closeMore();
+  const on = !(state && state.config && state.config.reactions !== false);
+  const res = await send('set_reactions', { on });
+  if (res.ok) toast(on ? 'Reactions are on.' : 'Reactions are off for everyone.', 'info', 3000);
+};
 // Adding a minute after time ran out restarts the clock (the server does that); a manual pause stays paused.
 $('addMin').onclick = () => send('add_minute');
 $('pauseResume').onclick = () => send(state && state.phasePaused ? 'resume_phase' : 'pause_phase');
@@ -306,6 +316,10 @@ function render(){
   $('startVote').textContent = state.lastPhase === 'voting' || state.lastPhase === 'discuss' ? 'Vote again' : 'Start voting';
   $('reopenMeeting').hidden = !state.ended;
   $('endMeeting').hidden = !!state.ended;
+  $('endNow').hidden = !!state.ended;
+  const reactionsOn = !(state.config && state.config.reactions === false);
+  $('reactionsToggle').setAttribute('aria-pressed', String(reactionsOn));
+  $('reactionsLabel').textContent = reactionsOn ? 'Reactions on' : 'Reactions off';
 
   const timerActive = !!view.phase;
   $('pauseResume').textContent = state.phasePaused && !view.expired ? 'Resume' : 'Pause';
@@ -314,6 +328,7 @@ function render(){
   $('endPhase').disabled = !timerActive;
   $('voteLimit').textContent = voteLimit;
   $('participants').textContent = (state.totals && state.totals.participants) || 0;
+  CafeLean.showPeople($('people'), state, 6);
   $('voters').textContent = (state.totals && state.totals.voters) || 0;
   const allowance = $('adminVoteAllowance');
   if (allowance) allowance.textContent = plural(voteLimit, 'vote');
@@ -328,7 +343,7 @@ function render(){
     if (topics.length === 0) list.appendChild(el('div', 'empty', emptyHint(col)));
     for (const t of topics){
       const isCurrent = state.currentTopicId === t.id && col === 'doing';
-      const c = el('div', `card topic status-${col}${isCurrent ? ' current' : ''}`);
+      const c = el('div', `card topic ${CafeLean.noteClass(t.id)} status-${col}${isCurrent ? ' current' : ''}`);
       c.setAttribute('draggable', isFacilitator ? 'true' : 'false');
       c.addEventListener('dragstart', (e) => { if(e.dataTransfer){ e.dataTransfer.setData('text/plain', t.id); } });
       c.appendChild(el('div', 'title topic-title', t.title));

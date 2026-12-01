@@ -7,8 +7,10 @@
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
     <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+    <link rel="preload" href="/assets/fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/css/app.css" />
     <script src="/js/theme.js"></script>
+    <script src="/js/fun.js"></script>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/vendor/qrcode.js"></script>
     <script src="/ui.js"></script>
@@ -23,6 +25,7 @@
         <a id="openBoard" class="btn btn-sm" target="_blank" rel="noopener" aria-label="Open board"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#screen"></use></svg><span class="btn-label">Open board</span></a>
         <button id="showQr" class="btn btn-sm" type="button" aria-label="Show join code"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#qr"></use></svg><span class="btn-label">Show join code</span></button>
         <button id="copyLink" class="btn btn-sm" type="button" aria-label="Copy join link"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg><span class="btn-label">Copy join link</span></button>
+        <button id="soundToggle" class="btn icon-btn hide-phone" type="button" aria-pressed="false" aria-label="Chime when time is up: off"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#bell-off"></use></svg></button>
         <button id="helpBtn" class="btn icon-btn" type="button" aria-label="How to run the meeting"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#help"></use></svg></button>
         <button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button>
       </div>
@@ -48,7 +51,7 @@
             <li data-step="discuss"><span class="step-num">3</span><span class="step-name">Discuss</span></li>
           </ol>
           <div id="phaseLabel" class="deck-label">Connecting…</div>
-          <div id="phaseTime" class="timer-clock" role="timer" aria-label="Time left"></div>
+          <div class="timer-clock" role="timer" aria-label="Time left"><span class="cup-wrap" aria-hidden="true"><span class="cup"><span class="cup-fill"></span></span></span><span id="phaseTime"></span></div>
           <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
         </div>
         <div class="deck-next">
@@ -64,6 +67,7 @@
           <button id="pauseResume" class="btn btn-sm" type="button">Pause</button>
           <button id="addMin" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus"></use></svg>1 min</button>
           <button id="adjustTimers" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#settings"></use></svg>Settings</button>
+          <button id="endNow" class="btn btn-sm btn-danger" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#flag"></use></svg>End</button>
           <details id="moreMenu" class="menu-wrap">
             <summary class="btn btn-sm"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#more"></use></svg>More</summary>
             <div class="menu">
@@ -71,13 +75,16 @@
               <button id="startVote" class="btn btn-sm" type="button">Start voting</button>
               <button id="endPhase" class="btn btn-sm" type="button">Stop the timer</button>
               <a id="summaryLink" class="btn btn-sm" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#note"></use></svg>Meeting summary</a>
+              <button id="soundMenu" class="btn btn-sm" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#bell-off"></use></svg><span class="sound-label">Chime off</span></button>
+              <button id="reactionsToggle" class="btn btn-sm" type="button" aria-pressed="true"><span aria-hidden="true">👏</span><span id="reactionsLabel">Reactions on</span></button>
               <button id="handoff" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#key"></use></svg>Continue on another device</button>
               <button id="reopenMeeting" class="btn btn-sm" type="button" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-left"></use></svg>Reopen the meeting</button>
               <button id="endMeeting" class="btn btn-sm btn-danger" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#flag"></use></svg>End meeting</button>
             </div>
           </details>
         </div>
-        <div class="muted small"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#users"></use></svg> <span id="participants">0</span> taking part · <span id="voters">0</span> voted · <span id="voteLimit">3</span> votes each</div>
+        <div class="people"><span class="muted small"><span id="participants">0</span> taking part · <span id="voters">0</span> voted · <span id="voteLimit">3</span> votes each</span></div>
+        <div id="people" class="people"></div>
       </section>
     </div>
     <main class="columns">
@@ -162,6 +169,7 @@
         </ol>
         <p class="muted">The large button always shows the usual next step. Put the board on a shared screen with <em>Open board</em>.</p>
         <p class="muted">This screen runs the meeting; it does not vote. To add your own topics and votes like everyone else, open the join link on your phone or in another tab.</p>
+        <p class="muted">While a topic is discussed, people can send reactions that float across every screen. The bell at the top turns on a chime for when time runs out.</p>
         <p class="muted">Keyboard: <kbd>N</kbd> next step, <kbd>P</kbd> pause or resume, <kbd>+</kbd> add a minute.</p>
         <div class="dialog-actions"><button id="hClose" class="btn btn-primary" type="button">Got it</button></div>
       </div>

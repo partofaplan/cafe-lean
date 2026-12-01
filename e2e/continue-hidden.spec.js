@@ -39,7 +39,7 @@ test('when discussion time is up, the room says whether to keep going', async ({
   await admin.locator('#addMin').click();
   await expect(alice.locator('#continueCard')).toBeHidden();
   await expect(board.locator('#continueTally')).toBeHidden();
-  await expect(alice.locator('.toast.info')).toHaveText('The host is giving this topic more time.'); // the outcome of the question
+  await expect(alice.locator('.toast.info', { hasText: 'more time' })).toHaveText('The host is giving this topic more time.'); // the outcome of the question
   await expect(admin.locator('#phaseLabel')).toHaveText('Discussing: Release cadence');
   await expect(admin.locator('#phaseTime')).toHaveText(/^(1:00|0:5\d)$/);
 
@@ -88,7 +88,7 @@ test('hidden vote totals stay hidden on every screen until voting ends', async (
   // Moving on to discussion reveals them and the real winner goes first
   await step(admin, 'Reveal votes and discuss the top topic');
   await expect(board.locator('#doing .card')).toContainText('Quiet favourite');
-  await expect(board.locator('#doing .card .votes')).toHaveText('▲ 2');
+  await expect(board.locator('#doing .card .votes')).toHaveText('2');
   await expect(alice.locator('#list .item', { hasText: 'Quiet favourite' }).locator('.vote-total')).toHaveText('2');
 });
 

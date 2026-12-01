@@ -677,3 +677,175 @@ test('time accounting survives restarts in every timer state', async (t) => {
     assert.ok(spent >= day + 40_000 && spent < day + 45_000, `spent ${spent}`);
   });
 });
+
+test('who is here', async (t) => {
+  const app = await startApp();
+  t.after(() => app.stop());
+
+  await t.test('names appear only once three people have joined, and each person is told their own', async () => {
+    const { m, admin, p } = await setup(app, 'FACES1');
+    // The participant always knows what they are called
+    const mine = (await votesWhere(p, (v) => !!v.you)).you;
+    assert.match(mine.name, /^[A-Z][a-z]+ [A-Z][A-Za-z ]+$/);
+    assert.ok(Number.isInteger(mine.hue) && mine.hue >= 0 && mine.hue < 8);
+    // One or two people: a count, no names (a name beside "a topic just appeared" would say who wrote it)
+    assert.deepEqual((await stateWhere(admin, (s) => s.totals.participants === 1)).people, []);
+    const q = await app.joinParticipant(m.meetingId);
+    assert.deepEqual((await stateWhere(admin, (s) => s.totals.participants === 2)).people, []);
+    const r = await app.joinParticipant(m.meetingId);
+    const three = await stateWhere(admin, (s) => s.people.length === 3);
+    assert.deepEqual(Object.keys(three.people[0]).sort(), ['hue', 'name']);
+    assert.ok(three.people.some((person) => person.name === mine.name && person.hue === mine.hue));
+    // Leaving does not take a name off the list: it shows who has joined, not who is connected
+    // this second, so nobody can read presence at the moment something happened
+    q.close();
+    const afterLeave = await stateWhere(admin, (s) => s.totals.participants === 2);
+    assert.deepEqual(afterLeave.people, three.people);
+    r.close();
+  });
+
+  await t.test('the order of the list has nothing to do with the order of arrival', async () => {
+    const orders = new Set();
+    for (const code of ['ORDER1', 'ORDER2', 'ORDER3', 'ORDER4', 'ORDER5', 'ORDER6']) {
+      const m = await app.createMeeting(code);
+      const admin = await app.joinAdmin(m);
+      const names = [];
+      for (let i = 0; i < 3; i += 1) {
+        const p = await app.joinParticipant(m.meetingId);
+        names.push((await votesWhere(p, (v) => !!v.you)).you.name);
+      }
+      const listed = (await stateWhere(admin, (s) => s.people.length === 3)).people.map((person) => person.name);
+      assert.deepEqual(listed.slice().sort(), names.slice().sort());
+      orders.add(listed.map((name) => names.indexOf(name)).join(''));
+    }
+    // Six meetings all listed in arrival order would be a 1-in-46656 fluke
+    assert.ok(orders.size > 1 || !orders.has('012'), `orders seen: ${Array.from(orders)}`);
+  });
+
+  await t.test('the same browser keeps its name when it comes back, and gets another one in another meeting', async () => {
+    const m = await app.createMeeting('SAMEME');
+    const cookie = await app.participantCookie(m.meetingId);
+    const first = await app.joinWithCookie(m.meetingId, cookie);
+    const name = (await votesWhere(first, (v) => !!v.you)).you;
+    first.close();
+    const again = await app.joinWithCookie(m.meetingId, cookie);
+    assert.deepEqual((await votesWhere(again, (v) => !!v.you)).you, name);
+    // 1600 names: the chance of the same one twice in another meeting is small enough to assert on a few
+    const others = [];
+    for (const code of ['OTHER1', 'OTHER2', 'OTHER3']) {
+      const other = await app.createMeeting(code);
+      const socket = await app.joinWithCookie(other.meetingId, cookie);
+      others.push((await votesWhere(socket, (v) => !!v.you)).you.name);
+    }
+    assert.ok(others.some((otherName) => otherName !== name.name));
+  });
+
+  await t.test('a nickname cannot be worked out from the participant id without the server secret', () => {
+    const { nicknameFor } = require('../src/nicknames');
+    const names = new Set(['secret-one', 'secret-two', 'secret-three', 'secret-four', 'secret-five'].map((secret) => nicknameFor('participant-1', secret).name));
+    assert.ok(names.size > 1);
+  });
+});
+
+test('reactions', async (t) => {
+  const app = await startApp();
+  t.after(() => app.stop());
+  const discussing = async (code) => {
+    const ctx = await setup(app, code);
+    await ctx.startPhase('create');
+    const topic = await ctx.addTopic('Something to react to');
+    await ctx.startPhase('discuss', { topicId: topic.id });
+    return ctx;
+  };
+
+  await t.test('they reach the whole room as one small message', async () => {
+    const { m, admin, p } = await discussing('REACT1');
+    const viewer = app.connect();
+    await call(viewer, 'join', { meetingId: m.meetingId, role: 'viewer' });
+    const seen = nextEvent(viewer, 'reactions');
+    assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId, emoji: 'clap' }), { ok: true });
+    assert.deepEqual(await call(admin, 'react', { meetingId: m.meetingId, emoji: 'heart' }), { ok: true });
+    assert.deepEqual(await seen, { clap: 1, heart: 1 });
+  });
+
+  await t.test('only known emoji, only from people taking part, only while a topic is discussed', async () => {
+    const { m, admin, p, startPhase } = await setup(app, 'REACT2');
+    assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId, emoji: 'up' }), { ok: false, error: 'not_discussing' });
+    await startPhase('create');
+    const title = 'Topic';
+    p.emit('submit_topic', { meetingId: m.meetingId, title });
+    const topic = (await stateWhere(admin, (s) => s.topics.length === 1)).topics[0];
+    await startPhase('discuss', { topicId: topic.id });
+    assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId, emoji: '<img>' }), { ok: false, error: 'invalid_reaction' });
+    assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId }), { ok: false, error: 'invalid_reaction' });
+    const viewer = app.connect();
+    await call(viewer, 'join', { meetingId: m.meetingId, role: 'viewer' });
+    assert.deepEqual(await call(viewer, 'react', { meetingId: m.meetingId, emoji: 'up' }), { ok: false, error: 'not_participant' });
+    await call(admin, 'end_meeting', { meetingId: m.meetingId });
+    assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId, emoji: 'up' }), { ok: false, error: 'not_discussing' });
+  });
+
+  await t.test('the pace is per person, however many tabs they open, and the room has a ceiling', async () => {
+    const { m, p } = await discussing('REACT3');
+    assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId, emoji: 'up' }), { ok: true });
+    assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId, emoji: 'up' }), { ok: false, error: 'slow_down' });
+    // The same browser in a second tab shares the allowance
+    const cookie = await app.participantCookie(m.meetingId);
+    const tabA = await app.joinWithCookie(m.meetingId, cookie);
+    const tabB = await app.joinWithCookie(m.meetingId, cookie);
+    assert.deepEqual(await call(tabA, 'react', { meetingId: m.meetingId, emoji: 'up' }), { ok: true });
+    assert.deepEqual(await call(tabB, 'react', { meetingId: m.meetingId, emoji: 'up' }), { ok: false, error: 'slow_down' });
+    // Forty people tapping in the same instant still arrive as one message of at most 24 emoji
+    await sleep(350);
+    const viewer = app.connect();
+    await call(viewer, 'join', { meetingId: m.meetingId, role: 'viewer' });
+    const batch = nextEvent(viewer, 'reactions');
+    const crowd = await Promise.all(Array.from({ length: 40 }, () => app.joinParticipant(m.meetingId)));
+    await Promise.all(crowd.map((socket) => call(socket, 'react', { meetingId: m.meetingId, emoji: 'clap' })));
+    const counts = await batch;
+    assert.ok(counts.clap > 0 && counts.clap <= 24, `clap count was ${counts.clap}`);
+  });
+
+  await t.test('the host can switch them off for the meeting', async () => {
+    const { m, admin, p } = await discussing('REACT4');
+    assert.equal(admin.lastState.config.reactions, true);
+    assert.deepEqual(await call(p, 'set_reactions', { meetingId: m.meetingId, on: false }), { ok: false, error: 'not_authorized' });
+    assert.deepEqual(await call(admin, 'set_reactions', { meetingId: m.meetingId, on: 'no' }), { ok: false, error: 'invalid_option' });
+    assert.deepEqual(await call(admin, 'set_reactions', { meetingId: m.meetingId, on: false }), { ok: true });
+    await stateWhere(p, (s) => s.config.reactions === false);
+    assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId, emoji: 'up' }), { ok: false, error: 'reactions_off' });
+    assert.deepEqual(await call(admin, 'set_reactions', { meetingId: m.meetingId, on: true }), { ok: true });
+    assert.deepEqual(await call(p, 'react', { meetingId: m.meetingId, emoji: 'up' }), { ok: true });
+  });
+});
+
+test('people can use their own name instead of the nickname', async (t) => {
+  const app = await startApp();
+  t.after(() => app.stop());
+  const { m, admin, p } = await setup(app, 'NAMES1');
+  await app.joinParticipant(m.meetingId);
+  await app.joinParticipant(m.meetingId);
+  const nickname = (await votesWhere(p, (v) => !!v.you)).you.name;
+  const has = (name) => (s) => s.people.some((person) => person.name === name);
+
+  assert.deepEqual(await call(p, 'set_name', { meetingId: m.meetingId, name: '  Dana‮   Okafor \n' }), { ok: true, name: 'Dana Okafor' });
+  const named = await stateWhere(admin, has('Dana Okafor'));
+  assert.equal(named.people.find((person) => person.name === 'Dana Okafor').custom, true);
+  assert.equal((await votesWhere(p, (v) => v.you.name === 'Dana Okafor')).you.custom, true);
+  // Long names are cut, markup is just text, nonsense and invisible names are refused
+  assert.equal((await call(p, 'set_name', { meetingId: m.meetingId, name: 'x'.repeat(100) })).name.length, 24);
+  assert.equal((await call(p, 'set_name', { meetingId: m.meetingId, name: '<b>Sam</b>' })).name, '<b>Sam</b>');
+  assert.deepEqual(await call(p, 'set_name', { meetingId: m.meetingId, name: 42 }), { ok: false, error: 'invalid_name' });
+  assert.deepEqual(await call(p, 'set_name', { meetingId: m.meetingId, name: '​ ‏' }), { ok: false, error: 'invalid_name' });
+  assert.deepEqual(await call(p, 'set_name', { meetingId: m.meetingId, name: 'ㅤ⠀' }), { ok: false, error: 'invalid_name' });
+  // Clearing it brings the nickname back
+  assert.deepEqual(await call(p, 'set_name', { meetingId: m.meetingId, name: '' }), { ok: true, name: nickname });
+  const back = await stateWhere(admin, (s) => has(nickname)(s) && !s.people.some((person) => person.custom));
+  assert.equal(back.people.length, 3);
+  // Only people taking part have a name to set
+  assert.deepEqual(await call(admin, 'set_name', { meetingId: m.meetingId, name: 'Boss' }), { ok: false, error: 'not_participant' });
+  // Names are not written to disk
+  await call(p, 'set_name', { meetingId: m.meetingId, name: 'Secret Name' });
+  app.flush();
+  assert.equal(require('fs').readFileSync(require('path').join(app.dataDir, 'state.json'), 'utf8').includes('Secret Name'), false);
+});

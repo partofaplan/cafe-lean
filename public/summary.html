@@ -7,8 +7,10 @@
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
     <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+    <link rel="preload" href="/assets/fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/css/app.css" />
     <script src="/js/theme.js"></script>
+    <script src="/js/fun.js"></script>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/ui.js"></script>
     <script src="/js/common.js"></script>
@@ -32,6 +34,7 @@
         <p id="totals" class="muted"></p>
       </div>
       <div id="live" class="notice no-print" role="status" hidden>This meeting is still going. The summary updates as it goes.</div>
+      <div id="highlights" class="highlights" hidden></div>
       <div id="content"><p class="muted">Loading…</p></div>
     </main>
     <script src="/js/summary.js"></script>

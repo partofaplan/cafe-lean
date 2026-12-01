@@ -11,7 +11,7 @@ const fail = (error) => ({ ok: false, error });
 /**
  * Meeting: { id, adminTokenHash, topics: Topic[], votesByParticipant: Map<participantId, Map<topicId, count>>,
  *            maxVotesPerParticipant, durations, phase, phaseEndsAt, phasePaused, phaseRemainingMs, phaseTotalMs,
- *            currentTopicId, createdAt, lastActivityAt }
+ *            currentTopicId, endedAt, createdAt, lastActivityAt }
  * Topic:   { id, title, authorId, votes, column: 'todo'|'doing'|'done', createdAt }
  */
 function newMeeting({ id, adminTokenHash, config }) {
@@ -29,6 +29,7 @@ function newMeeting({ id, adminTokenHash, config }) {
     phaseRemainingMs: null,
     phaseTotalMs: null, // full length of the current timer, for progress bars
     currentTopicId: null,
+    endedAt: null, // set when the facilitator ends the meeting
     createdAt: now,
     lastActivityAt: now,
   };
@@ -90,15 +91,21 @@ function cleanTitle(raw) {
   return title || null;
 }
 
-function addTopic(meeting, participantId, rawTitle, { limits, makeId }) {
-  if (meeting.phase !== 'create') return fail('not_create_phase');
-  if (!phaseOpen(meeting, 'create')) return fail('time_up');
+const FACILITATOR = 'facilitator'; // authorId for topics the facilitator adds
+
+// Participants add topics while topics are being collected. The facilitator may add one at
+// any time (a late idea, or on behalf of someone without a device).
+function addTopic(meeting, authorId, rawTitle, { limits, makeId, byFacilitator = false }) {
+  if (!byFacilitator && meeting.phase !== 'create') return fail('not_create_phase');
+  if (!byFacilitator && !phaseOpen(meeting, 'create')) return fail('time_up');
   const title = cleanTitle(rawTitle);
   if (!title) return fail('invalid_title');
   if (meeting.topics.length >= limits.maxTopics) return fail('meeting_full');
-  const mine = meeting.topics.filter((t) => t.authorId === participantId).length;
-  if (mine >= limits.maxTopicsPerParticipant) return fail('too_many_topics');
-  const topic = { id: makeId(), title, authorId: participantId, votes: 0, column: 'todo', createdAt: Date.now() };
+  if (!byFacilitator) {
+    const mine = meeting.topics.filter((t) => t.authorId === authorId).length;
+    if (mine >= limits.maxTopicsPerParticipant) return fail('too_many_topics');
+  }
+  const topic = { id: makeId(), title, authorId: byFacilitator ? FACILITATOR : authorId, votes: 0, column: 'todo', createdAt: Date.now() };
   meeting.topics.push(topic);
   return ok({ topicId: topic.id });
 }
@@ -136,9 +143,51 @@ function moveTopic(meeting, topicId, column) {
   if (!COLUMNS.includes(column)) return fail('invalid_column');
   const topic = findTopic(meeting, topicId);
   if (!topic) return fail('unknown_topic');
-  topic.column = column;
-  if (column === 'doing') meeting.currentTopicId = topic.id;
-  else if (meeting.currentTopicId === topic.id) clearCurrentTopic(meeting);
+  if (column === 'doing') {
+    // One topic is discussed at a time: bringing in another finishes the previous one.
+    finishDiscussedTopics(meeting, topic.id);
+    if (meeting.phase === 'discuss' && meeting.currentTopicId !== topic.id) endPhase(meeting);
+    topic.column = 'doing';
+    meeting.currentTopicId = topic.id;
+  } else {
+    topic.column = column;
+    if (meeting.currentTopicId === topic.id) clearCurrentTopic(meeting);
+  }
+  return ok();
+}
+
+function finishDiscussedTopics(meeting, exceptId) {
+  for (const t of meeting.topics) {
+    if (t.column === 'doing' && t.id !== exceptId) t.column = 'done';
+  }
+}
+
+// The topic that should be discussed next: most votes first, then the oldest.
+function topTopic(meeting) {
+  return meeting.topics
+    .filter((t) => t.column === 'todo')
+    .sort((a, b) => b.votes - a.votes || a.createdAt - b.createdAt)[0] || null;
+}
+
+// One step for "we are done with this, what is next": finishes whatever is being discussed,
+// brings in the top remaining topic and starts its timer. With nothing left, the timer stops.
+function nextTopic(meeting) {
+  const next = topTopic(meeting);
+  finishDiscussedTopics(meeting, null);
+  meeting.currentTopicId = null;
+  if (!next) {
+    endPhase(meeting);
+    return ok({ topicId: null });
+  }
+  startPhase(meeting, { phase: 'discuss', topicId: next.id });
+  return ok({ topicId: next.id });
+}
+
+function endMeeting(meeting) {
+  finishDiscussedTopics(meeting, null);
+  meeting.currentTopicId = null;
+  endPhase(meeting);
+  meeting.endedAt = Date.now();
   return ok();
 }
 
@@ -190,6 +239,7 @@ function startPhase(meeting, { phase, minutes, topicId }) {
   if (phase === 'discuss') {
     const topic = findTopic(meeting, topicId) || findTopic(meeting, meeting.currentTopicId);
     if (!topic) return fail('no_topic');
+    finishDiscussedTopics(meeting, topic.id);
     topic.column = 'doing';
     meeting.currentTopicId = topic.id;
   }
@@ -200,6 +250,7 @@ function startPhase(meeting, { phase, minutes, topicId }) {
   meeting.phasePaused = false;
   meeting.phaseRemainingMs = null;
   meeting.phaseTotalMs = ms;
+  meeting.endedAt = null; // starting anything reopens an ended meeting
   return ok();
 }
 
@@ -285,6 +336,7 @@ function meetingStateForClient(meeting, { participants = 0 } = {}) {
     now: Date.now(),
     durations: meeting.durations,
     currentTopicId: meeting.currentTopicId,
+    ended: !!meeting.endedAt,
   };
 }
 
@@ -303,6 +355,10 @@ module.exports = {
   removeVote,
   moveTopic,
   deleteTopic,
+  topTopic,
+  nextTopic,
+  endMeeting,
+  FACILITATOR,
   setDurations,
   setVoteLimit,
   startPhase,

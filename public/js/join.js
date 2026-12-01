@@ -60,6 +60,7 @@ function refreshRemaining(){
 
 // Plain-language line telling the participant what is happening and what they can do.
 function bannerText(view){
+  if (state.ended) return 'The meeting has ended. Thank you for taking part!';
   if (!view.phase) {
     return state.topics.length === 0
       ? 'You are in. Waiting for the facilitator to start.'
@@ -84,6 +85,7 @@ function updatePhaseUI(){
   const text = bannerText(view);
   if (phaseBanner.textContent !== text) phaseBanner.textContent = text; // only changes are announced
   phaseBanner.className = `phase-banner ${view.phase ? `phase-${view.phase}` : 'phase-waiting'}`;
+  if (state.ended) document.getElementById('phaseLabel').textContent = 'Meeting ended';
   return view;
 }
 let lastExpired = false;

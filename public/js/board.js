@@ -8,7 +8,7 @@ let state = null;
 const progressBar = document.getElementById('phaseProgressBar');
 function updatePhase(){
   const view = timerView(state);
-  document.getElementById('phaseLabel').textContent = view.label;
+  document.getElementById('phaseLabel').textContent = state && state.ended ? 'Meeting ended' : view.label;
   document.getElementById('phaseTime').textContent = view.clock;
   progressBar.style.width = `${view.percent}%`;
 }

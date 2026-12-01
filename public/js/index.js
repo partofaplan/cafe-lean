@@ -16,16 +16,13 @@ if (missing !== null) {
   history.replaceState(null, '', '/');
 }
 
-startBtn.addEventListener('click', async () => {
-  const input = prompt('Choose a code for your new meeting (4-12 letters/numbers). People will use it to join:');
-  if (input === null) return;
-  const meetingId = norm(input);
-  if (!meetingId || meetingId.length < 4 || meetingId.length > 12) return toast('Invalid code. Use 4-12 letters/numbers.', 'error');
+// Creates a meeting (with a generated code unless one is given) and opens its setup page.
+async function createMeeting(meetingId){
   try {
-    const res = await fetch('/api/create-with-id', {
+    const res = await fetch(meetingId ? '/api/create-with-id' : '/api/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ meetingId })
+      body: JSON.stringify(meetingId ? { meetingId } : {})
     });
     if (!res.ok) {
       if (res.status === 409) {
@@ -42,6 +39,17 @@ startBtn.addEventListener('click', async () => {
   } catch (e) {
     toast('Network error creating meeting', 'error');
   }
+}
+
+startBtn.addEventListener('click', () => createMeeting());
+
+document.getElementById('customCode').addEventListener('click', (e) => {
+  e.preventDefault();
+  const input = prompt('Choose a code for your new meeting (4-12 letters/numbers). People will use it to join:');
+  if (input === null) return;
+  const meetingId = norm(input);
+  if (!meetingId || meetingId.length < 4 || meetingId.length > 12) return toast('Invalid code. Use 4-12 letters/numbers.', 'error');
+  createMeeting(meetingId);
 });
 
 joinBtn.addEventListener('click', () => {

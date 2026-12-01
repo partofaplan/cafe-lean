@@ -1,15 +1,15 @@
 // Browser-level regression tests for bugs found in the first review and user test.
 const { test, expect } = require('@playwright/test');
-const { openMeeting, addTopic } = require('./helpers');
+const { openMeeting, addTopic, step, more } = require('./helpers');
 
 test('a phone that loses its connection catches up when it comes back', async ({ browser, request }) => {
   const { admin, participants: [phone] } = await openMeeting(browser, request);
-  await admin.locator('#startCreate').click();
+  await step(admin, 'Start collecting topics');
   await expect(phone.locator('#phaseLabel')).toHaveText('Collecting topics');
 
   await phone.context().setOffline(true);
   await expect(phone.locator('#offlineBar')).toBeVisible({ timeout: 30_000 });
-  await admin.locator('#startVote').click();
+  await more(admin, '#startVote');
   await expect(admin.locator('#phaseLabel')).toHaveText('Voting');
 
   await phone.context().setOffline(false);
@@ -23,14 +23,14 @@ test('the facilitator keeps control after a reconnect', async ({ browser, reques
   await expect(admin.locator('#offlineBar')).toBeVisible({ timeout: 30_000 });
   await admin.context().setOffline(false);
   await expect(admin.locator('#offlineBar')).toBeHidden({ timeout: 30_000 });
-  await admin.locator('#startCreate').click();
+  await step(admin, 'Start collecting topics');
   await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
   await expect(admin.locator('#viewOnly')).toBeHidden();
 });
 
 test('the countdown is right even when the device clock is wrong', async ({ browser, request }) => {
   const { meetingId, admin } = await openMeeting(browser, request);
-  await admin.locator('#startCreate').click();
+  await step(admin, 'Start collecting topics');
   await expect(admin.locator('#phaseTime')).toHaveText(/^(5:00|4:5\d)$/);
 
   for (const skewMinutes of [-17, 42]) {
@@ -80,9 +80,9 @@ test('timer maths: totals, rounding and a wrong or laggy clock', async ({ page, 
 
 test('when time is up the participant controls close, and one more minute reopens them', async ({ browser, request }) => {
   const { admin, participants: [phone] } = await openMeeting(browser, request);
-  await admin.locator('#startCreate').click();
+  await step(admin, 'Start collecting topics');
   await addTopic(phone, 'A topic');
-  await admin.locator('#startVote').click();
+  await step(admin, 'Start voting');
   const up = phone.locator('.vote-arrow.up');
   await expect(up).toBeEnabled();
 
@@ -101,7 +101,7 @@ test('when time is up the participant controls close, and one more minute reopen
 
 test('pressing Enter twice does not add a topic twice', async ({ browser, request }) => {
   const { admin, participants: [phone] } = await openMeeting(browser, request);
-  await admin.locator('#startCreate').click();
+  await step(admin, 'Start collecting topics');
   await expect(phone.locator('#createCard')).toBeVisible();
   await phone.locator('#topicInput').fill('Only once');
   await phone.locator('#topicInput').press('Enter');
@@ -139,9 +139,9 @@ test('setup refuses empty or out-of-range numbers and shows what was saved', asy
 
 test('topics hold still while people vote, and votes are final afterwards', async ({ browser, request }) => {
   const { admin, participants: [alice, bob] } = await openMeeting(browser, request, { participants: 2 });
-  await admin.locator('#startCreate').click();
+  await step(admin, 'Start collecting topics');
   for (const title of ['First', 'Second', 'Third']) await addTopic(alice, title);
-  await admin.locator('#startVote').click();
+  await step(admin, 'Start voting');
   await expect(alice.locator('#phaseLabel')).toHaveText('Voting');
 
   // Bob piles votes on the last topic; Alice's list must not reorder under her finger
@@ -154,7 +154,7 @@ test('topics hold still while people vote, and votes are final afterwards', asyn
   await expect(alice.locator('#remaining')).toHaveText('2');
 
   // Voting closes: order now follows votes, and the take-back arrow is disabled
-  await admin.locator('#endPhase').click();
+  await more(admin, '#endPhase');
   await expect(alice.locator('#list .item .item-main')).toHaveText([/^Third/, /^First/, /^Second/]);
   await expect(alice.locator('#list .item', { hasText: 'First' }).locator('.vote-arrow.down')).toBeDisabled();
   await expect(alice.locator('#list .item', { hasText: 'First' }).locator('.vote-total')).toHaveText('1');
@@ -164,7 +164,7 @@ test('a participant sees what is happening before the meeting starts and when ti
   const { admin, participants: [phone] } = await openMeeting(browser, request);
   await expect(phone.locator('#phaseBanner')).toHaveText('You are in. Waiting for the facilitator to start.');
   await expect(phone.locator('#createCard')).toBeHidden();
-  await admin.locator('#startCreate').click();
+  await step(admin, 'Start collecting topics');
   await expect(phone.locator('#phaseBanner')).toHaveText('Add the topics you want to talk about.');
   await expect(phone.locator('#createCard')).toBeVisible();
 });
@@ -178,11 +178,11 @@ test('the landing page explains a link to a meeting that does not exist', async 
   expect(await page.locator('#notice img').count()).toBe(0);
 });
 
-test('starting a meeting with a code that is taken says so', async ({ page, request }) => {
+test('choosing a meeting code that is taken says so', async ({ page, request }) => {
   await request.post('/api/create-with-id', { data: { meetingId: 'TAKEN77' } });
   await page.goto('/');
   page.once('dialog', (dialog) => dialog.accept('taken77'));
-  await page.locator('#startBtn').click();
+  await page.locator('#customCode').click();
   await expect(page.locator('.toast.error')).toContainText('TAKEN77 is already in use');
   await expect(page).toHaveURL(/\/$/);
 });
@@ -213,5 +213,5 @@ test('setup saves every setting before starting, and is read-only without the to
 test('messages to the user are actually shown', async ({ browser, request }) => {
   const { admin } = await openMeeting(browser, request);
   await admin.locator('#copyLink').click();
-  await expect(admin.locator('.toast.success')).toHaveText('Link copied');
+  await expect(admin.locator('.toast.success')).toContainText('Join link copied');
 });

@@ -2,7 +2,17 @@ const { meetingId, plural } = CafeLean;
 let adminToken = '';
 try { adminToken = localStorage.getItem(`adminToken:${meetingId}`) || ''; } catch {}
 document.getElementById('code').textContent = meetingId;
-document.getElementById('shareLink').textContent = `${location.origin}/join/${meetingId}`;
+const joinUrl = `${location.origin}/join/${meetingId}`;
+const shareLink = document.getElementById('shareLink');
+shareLink.textContent = joinUrl.replace(/^https?:\/\//, '');
+shareLink.href = joinUrl;
+document.getElementById('boardLink').href = `/board/${meetingId}`;
+const copy = CafeLean.copyText;
+document.getElementById('copyJoin').onclick = () => copy(joinUrl, 'Join link copied. Send it to the people taking part.');
+document.getElementById('copyAdminLink').onclick = () => {
+  if (!adminToken) return toast('This device does not hold the facilitator key.', 'error');
+  copy(`${location.origin}/admin/${meetingId}#k=${adminToken}`, 'Facilitator link copied.');
+};
 
 const durCreate = document.getElementById('durCreate');
 const durVote = document.getElementById('durVote');
@@ -12,6 +22,7 @@ const voteLimitLabel = document.getElementById('voteLimitLabel');
 const votesInfo = document.getElementById('votesInfo');
 const saveBtn = document.getElementById('saveDur');
 const startBtn = document.getElementById('startCreate');
+const openAdminBtn = document.getElementById('openAdmin');
 const viewOnly = document.getElementById('viewOnly');
 
 let isFacilitator = false;
@@ -24,6 +35,7 @@ const socket = CafeLean.connect({
     viewOnly.style.display = isFacilitator ? 'none' : '';
     saveBtn.disabled = !isFacilitator;
     startBtn.disabled = !isFacilitator;
+    document.getElementById('copyAdminLink').disabled = !isFacilitator;
   },
 });
 
@@ -90,6 +102,12 @@ startBtn.onclick = async () => {
   const ok = (await saveSettings()) && (await CafeLean.send(socket, 'start_phase', { phase: 'create' })).ok;
   if (ok) location.href = `/admin/${meetingId}`;
   else startBtn.disabled = !isFacilitator;
+};
+
+// Going to the facilitator screen keeps what was typed here, without starting anything.
+openAdminBtn.onclick = async () => {
+  if (isFacilitator && edited && !(await saveSettings())) return;
+  location.href = `/admin/${meetingId}`;
 };
 
 socket.on('state', (state) => {

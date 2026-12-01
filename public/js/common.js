@@ -100,7 +100,27 @@ window.CafeLean = (function(){
     return topics.slice().sort((a, b) => (byVotes ? (b.votes - a.votes) : 0) || a.createdAt - b.createdAt);
   }
 
+  // Copies text and confirms it. The modern clipboard API only exists on https and localhost,
+  // so plain-http deployments fall back to the older selection-based copy.
+  async function copyText(text, message){
+    let copied = false;
+    try { await navigator.clipboard.writeText(text); copied = true; } catch { /* try the fallback */ }
+    if (!copied) {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+      document.body.appendChild(area);
+      area.select();
+      try { copied = document.execCommand('copy'); } catch { copied = false; }
+      area.remove();
+    }
+    if (copied) toast(message, 'success', 4000);
+    else toast(`Could not copy automatically. The link is: ${text}`, 'info', 15000);
+    return copied;
+  }
+
   function plural(n, word){ return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
-  return { meetingId, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, plural, PHASE_NAMES };
+  return { meetingId, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, plural, PHASE_NAMES };
 })();

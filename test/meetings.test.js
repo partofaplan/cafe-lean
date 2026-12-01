@@ -204,3 +204,76 @@ test('adding a minute to state saved without a total starts from the configured 
   rules.addMinute(m);
   assert.equal(m.phaseTotalMs, 6 * 60_000);
 });
+
+// ---- Facilitator flow ----
+
+function meetingWithTopics(votes) {
+  const m = meeting('create');
+  const ids = votes.map((count, i) => {
+    const id = add(m, `p${i}`, `Topic ${i}`).topicId;
+    m.topics.find((t) => t.id === id).votes = count;
+    m.topics.find((t) => t.id === id).createdAt = 1000 + i;
+    return id;
+  });
+  return { m, ids };
+}
+
+test('nextTopic walks through topics by votes, then by age, and stops at the end', () => {
+  const { m, ids } = meetingWithTopics([1, 3, 3, 0]);
+  m.phase = 'voting';
+  assert.deepEqual(rules.nextTopic(m), { ok: true, topicId: ids[1] });
+  assert.equal(m.phase, 'discuss');
+  assert.equal(m.currentTopicId, ids[1]);
+  assert.equal(m.phaseTotalMs, 5 * 60_000);
+  assert.deepEqual(m.topics.map((t) => t.column), ['todo', 'doing', 'todo', 'todo']);
+
+  assert.deepEqual(rules.nextTopic(m), { ok: true, topicId: ids[2] });
+  assert.deepEqual(m.topics.map((t) => t.column), ['todo', 'done', 'doing', 'todo']);
+  rules.nextTopic(m); rules.nextTopic(m);
+  assert.deepEqual(m.topics.map((t) => t.column), ['done', 'done', 'done', 'doing']);
+
+  assert.deepEqual(rules.nextTopic(m), { ok: true, topicId: null });
+  assert.deepEqual(m.topics.map((t) => t.column), ['done', 'done', 'done', 'done']);
+  assert.equal(m.phase, null);
+  assert.equal(m.currentTopicId, null);
+});
+
+test('only one topic is discussed at a time', () => {
+  const { m, ids } = meetingWithTopics([2, 1, 0]);
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });
+  // Dragging another topic in finishes the first and stops its timer
+  rules.moveTopic(m, ids[1], 'doing');
+  assert.deepEqual(m.topics.map((t) => t.column), ['done', 'doing', 'todo']);
+  assert.equal(m.currentTopicId, ids[1]);
+  assert.equal(m.phase, null);
+  // Starting a timer directly on a third does the same
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[2] });
+  assert.deepEqual(m.topics.map((t) => t.column), ['done', 'done', 'doing']);
+  // Re-dropping the current topic where it already is changes nothing
+  rules.moveTopic(m, ids[2], 'doing');
+  assert.equal(m.phase, 'discuss');
+});
+
+test('the facilitator can add a topic at any time; participants only while collecting', () => {
+  for (const phase of [null, 'create', 'voting', 'discuss']) {
+    const m = meeting(phase);
+    const res = rules.addTopic(m, null, 'From the facilitator', { limits, makeId, byFacilitator: true });
+    assert.equal(res.ok, true, String(phase));
+    assert.equal(m.topics[0].authorId, rules.FACILITATOR);
+  }
+  // The per-participant cap does not apply, the meeting cap does
+  const m = meeting('voting');
+  for (let i = 0; i < 5; i += 1) assert.equal(rules.addTopic(m, null, `t${i}`, { limits, makeId, byFacilitator: true }).ok, true);
+  assert.deepEqual(rules.addTopic(m, null, 'one more', { limits, makeId, byFacilitator: true }), { ok: false, error: 'meeting_full' });
+});
+
+test('ending the meeting finishes the current topic and is undone by starting again', () => {
+  const { m, ids } = meetingWithTopics([1, 0]);
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });
+  rules.endMeeting(m);
+  assert.equal(m.phase, null);
+  assert.deepEqual(m.topics.map((t) => t.column), ['done', 'todo']);
+  assert.equal(rules.meetingStateForClient(m).ended, true);
+  rules.startPhase(m, { phase: 'create' });
+  assert.equal(rules.meetingStateForClient(m).ended, false);
+});

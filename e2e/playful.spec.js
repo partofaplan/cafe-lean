@@ -125,7 +125,7 @@ test('the board reveals the winner, and the chime can be switched on', async ({ 
   await bell.click();
   await expect(bell).toHaveAttribute('aria-pressed', 'true');
   await expect(bell).toHaveText('Chime on');
-  await expect(board.locator('.toast.info')).toContainText('you will hear a ding when time is up');
+  await expect(board.locator('.toast.info')).toContainText('it dings when time is up');
   expect(await board.evaluate(() => localStorage.getItem('cafeLeanSound'))).toBe('on');
 
   await step(admin, 'Start collecting topics');
@@ -229,7 +229,7 @@ test('the host can switch reactions off; with less motion a reaction still shows
   await addTopic(alice, 'Talk of the town');
   await step(admin, 'Start voting');
   await step(admin, 'Discuss the top topic');
-  await expect(alice.locator('.toast.info')).toContainText('nobody sees who sent it'); // explained the first time
+  await expect(alice.locator('.toast.info')).toContainText('Nobody sees who sent it'); // explained the first time
   await calm.getByRole('button', { name: 'Thumbs up' }).tap();
   await expect(calm.locator('.fly.still')).toHaveText('👍');
   expect(await calm.locator('.fly.still').evaluate((node) => getComputedStyle(node).animationName)).toBe('none');

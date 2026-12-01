@@ -96,6 +96,7 @@ test('the hidden-totals choice can be made on the setup page', async ({ browser,
   const { meetingId, admin } = await openMeeting(browser, request);
   const setup = await admin.context().newPage();
   await setup.goto(`/setup/${meetingId}`);
+  await setup.locator('#settingsDetails summary').click(); // timers and votes are folded away by default
   await expect(setup.locator('#hideVotes')).not.toBeChecked();
   await setup.locator('#hideVotes').check();
   await setup.locator('#saveDur').click();

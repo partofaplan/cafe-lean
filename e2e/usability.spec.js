@@ -73,7 +73,7 @@ test('the facilitator role moves to a phone with a private code shown on the fac
   admin.on('request', (r) => urls.push(r.url()));
   await more(admin, '#handoff');
   await expect(admin.locator('#handoffOverlay')).toBeVisible();
-  await expect(admin.locator('#handoffOverlay')).toContainText('Anyone who scans this code or opens this link can run the meeting');
+  await expect(admin.locator('#handoffOverlay')).toContainText('anyone who has it can run the meeting');
   await expect(admin.locator('#handoffQr')).toBeHidden(); // never shown until asked for
   await admin.locator('#handoffShow').click();
   const link = await scanQr(admin.locator('#handoffQr'));

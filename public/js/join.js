@@ -18,7 +18,7 @@ const socket = CafeLean.connect({
     let tried = false;
     try { tried = sessionStorage.getItem('rejoinTried') === '1'; sessionStorage.setItem('rejoinTried', '1'); } catch { tried = true; }
     if (!tried) location.reload();
-    else toast('You can watch, but adding topics and voting need cookies to be allowed for this site.', 'error', 8000);
+    else toast('Allow cookies for this site to add topics and vote.', 'error', 8000);
   },
 });
 
@@ -334,7 +334,7 @@ $('nameReset').onclick = () => saveName('');
 // The first time the reactions appear, say what they are and who sees them
 function explainReactions(){
   try { if (sessionStorage.getItem('reactionsExplained')) return; sessionStorage.setItem('reactionsExplained', '1'); } catch { /* say it anyway */ }
-  toast('Tap an emoji to react. Everyone sees it float by; nobody sees who sent it.', 'info', 6000);
+  toast('Tap to react. Nobody sees who sent it.', 'info', 4000);
 }
 for (const button of document.querySelectorAll('#reactBar .react')) {
   // One reaction every third of a second is all the server takes; show that instead of dropping taps silently

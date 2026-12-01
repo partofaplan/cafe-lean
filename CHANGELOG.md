@@ -13,6 +13,7 @@ A redesign for fun. The 2.0 look was clear but bland; this release keeps the sam
 - Confetti when the meeting ends and when the board reveals the winning topic; highlights at the top of the summary (most wanted, longest chat, how much was covered).
 
 ### Changed
+- Much less text on every screen: short headlines instead of paragraphs, pictures for the three steps, the join code shown as a QR on the setup page, timers and votes folded away showing their current values, and help that no longer pops up by itself.
 - New visual design in both themes: bright "sticker" style, coloured paper notes for topics, the Fredoka display font (self-hosted).
 - Votes are shown as coffee beans: the beans you have left in the header and the beans you gave on each topic.
 - Font sizes follow the browser's default-font-size setting.

@@ -7,9 +7,10 @@ const shareLink = document.getElementById('shareLink');
 shareLink.textContent = joinUrl.replace(/^https?:\/\//, '');
 shareLink.href = joinUrl;
 document.getElementById('localNote').hidden = !CafeLean.localOnly;
+CafeLean.showQr(document.getElementById('joinQr'), joinUrl, 'QR code to join this meeting');
 document.getElementById('boardLink').href = `/board/${meetingId}`;
 const copy = CafeLean.copyText;
-document.getElementById('copyJoin').onclick = () => copy(joinUrl, 'Join link copied. Send it to the people taking part.');
+document.getElementById('copyJoin').onclick = () => copy(joinUrl, 'Join link copied!');
 const adminLink = () => `${location.origin}/admin/${meetingId}#k=${adminToken}`;
 document.getElementById('copyAdminLink').onclick = () => {
   if (!adminToken) return toast('This device does not hold the facilitator key.', 'error');
@@ -106,6 +107,10 @@ function showState(state){
     renderVoteLimit(state.config.maxVotesPerParticipant);
   }
   if (state.config) hideVotesInput.checked = !!state.config.hideVotes;
+  // The folded settings say what they are set to, so most people never need to open them
+  if (state.durations && state.config) {
+    document.getElementById('settingsSummary').textContent = `${state.durations.create} · ${state.durations.voting} · ${state.durations.discuss} min, ${plural(state.config.maxVotesPerParticipant, 'vote')} each`;
+  }
 }
 
 // Saves every setting on the page. Resolves true when the server accepted them all.

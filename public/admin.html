@@ -31,8 +31,7 @@
       </div>
     </header>
     <div id="viewOnly" class="notice notice-bar" role="status" hidden>
-      <strong>View only.</strong> This device is not signed in as the facilitator, so it cannot run the meeting.
-      On the device that created the meeting, press <em>Continue on another device</em> (under More) and scan the code it shows, or open the link it copies.
+      <strong>View only.</strong> To run the meeting here, open your host link on this device.
       <details>
         <summary>Or paste the facilitator key</summary>
         <div class="inline-form">
@@ -100,18 +99,17 @@
       <section class="column" aria-labelledby="colDone"><h2 id="colDone">Done <span id="countDone" class="count">0</span></h2><div id="done" class="list"></div></section>
     </main>
     <footer class="footer">
-      People join at <a id="shareLink" class="break"></a>. Move topics with the buttons on each card, or drag them between columns.
+      Join at <a id="shareLink" class="break"></a>
     </footer>
 
     <div id="timersOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="timersTitle">
       <div class="dialog">
         <h2 id="timersTitle">Settings</h2>
-        <p class="muted small">Timer lengths are in minutes and apply the next time each timer starts.</p>
         <div class="field"><label class="field-text" for="mDurCreate">Collecting topics</label><div class="field-control"><input id="mDurCreate" type="number" inputmode="numeric" min="1" max="60" /><span class="muted">min</span></div></div>
         <div class="field"><label class="field-text" for="mDurVote">Voting</label><div class="field-control"><input id="mDurVote" type="number" inputmode="numeric" min="1" max="60" /><span class="muted">min</span></div></div>
-        <div class="field"><label class="field-text" for="mDurDiscuss">Discussing each topic</label><div class="field-control"><input id="mDurDiscuss" type="number" inputmode="numeric" min="1" max="60" /><span class="muted">min</span></div></div>
+        <div class="field"><label class="field-text" for="mDurDiscuss">Each topic</label><div class="field-control"><input id="mDurDiscuss" type="number" inputmode="numeric" min="1" max="60" /><span class="muted">min</span></div></div>
         <div class="field"><label class="field-text" for="mVoteLimit">Votes per person</label><div class="field-control"><input id="mVoteLimit" type="number" inputmode="numeric" min="1" max="10" /><span class="muted">votes</span></div></div>
-        <label class="check"><input id="mHideVotes" type="checkbox" /> <span>Hide vote totals until voting ends <span class="muted small">(so early votes do not sway later ones)</span></span></label>
+        <label class="check"><input id="mHideVotes" type="checkbox" /> <span>Hide vote totals until voting ends</span></label>
         <div class="dialog-actions">
           <button id="mCancel" class="btn" type="button">Cancel</button>
           <button id="mSave" class="btn btn-primary" type="button">Save</button>
@@ -126,7 +124,7 @@
         <input id="tTitle" type="text" maxlength="200" autocomplete="off" />
         <label for="tNotes">Decisions, notes and action items</label>
         <textarea id="tNotes" maxlength="2000" placeholder="What was decided? Who does what next?"></textarea>
-        <p class="hint">Everyone in the meeting can see these, and they appear in the summary.</p>
+        <p class="hint">Everyone can see these.</p>
         <div class="dialog-actions">
           <button id="tCancel" class="btn" type="button">Cancel</button>
           <button class="btn btn-primary" type="submit">Save</button>
@@ -137,7 +135,6 @@
     <div id="qrOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
       <div class="dialog">
         <h2 id="qrTitle">Join this meeting</h2>
-        <p class="muted">Scan this with a phone camera, or type the address.</p>
         <div id="joinQr" class="qr qr-lg"></div>
         <div id="joinUrlBig" class="join-url"></div>
         <div class="dialog-actions"><button id="qrClose" class="btn btn-primary" type="button">Close</button></div>
@@ -147,30 +144,28 @@
     <div id="handoffOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="handoffTitle">
       <div class="dialog">
         <h2 id="handoffTitle">Continue on another device</h2>
-        <p>Run this meeting from your phone or another computer. Scan your private code with that device, or copy the link and open it there. This device keeps working too.</p>
-        <p class="notice small"><strong>Private.</strong> Anyone who scans this code or opens this link can run the meeting, and it cannot be taken back. Do not show it while this screen is shared, projected or recorded. For people joining, use <em>Show join code</em> instead.</p>
+        <p>Scan the code with your other device, or copy the link.</p>
+        <p class="hint"><strong>Keep it private:</strong> anyone who has it can run the meeting.</p>
         <div class="row">
           <button id="handoffShow" class="btn" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#qr"></use></svg><span id="handoffShowText">Show my private code</span></button>
           <button id="handoffCopy" class="btn" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg>Copy the private link</button>
         </div>
         <div id="handoffQr" class="qr qr-lg" hidden></div>
-        <p id="handoffNote" class="hint" hidden>The code hides itself after 30 seconds.</p>
+        <p id="handoffNote" class="hint" hidden>Hides after 30 seconds.</p>
         <div class="dialog-actions"><button id="handoffClose" class="btn btn-primary" type="button">Done</button></div>
       </div>
     </div>
 
     <div id="helpOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
       <div class="dialog">
-        <h2 id="helpTitle">Running a Lean Coffee</h2>
-        <ol>
-          <li><strong>Collect topics.</strong> Share the join link or show the join code. Everyone adds what they want to talk about.</li>
-          <li><strong>Vote.</strong> Each person gets <strong id="adminVoteAllowance">3 votes</strong> to spend on the topics they care about most.</li>
-          <li><strong>Discuss.</strong> Topics are taken one at a time, most votes first, each with a timer. When time is up the room says whether to keep going; add a minute or move on.</li>
+        <h2 id="helpTitle">Running a meeting</h2>
+        <ol class="mini-steps">
+          <li><span class="emoji" aria-hidden="true">💡</span><span><strong>Collect topics</strong></span></li>
+          <li><span class="emoji beans" aria-hidden="true"><span class="token"></span><span class="token"></span><span class="token"></span></span><span><strong>Vote:</strong> <strong id="adminVoteAllowance">3 votes</strong> each</span></li>
+          <li><span class="emoji" aria-hidden="true">💬</span><span><strong>Discuss</strong> the winners, on a timer</span></li>
         </ol>
-        <p class="muted">The large button always shows the usual next step. Put the board on a shared screen with <em>Open board</em>.</p>
-        <p class="muted">This screen runs the meeting; it does not vote. To add your own topics and votes like everyone else, open the join link on your phone or in another tab.</p>
-        <p class="muted">While a topic is discussed, people can send reactions that float across every screen. The bell at the top turns on a chime for when time runs out.</p>
-        <p class="muted">Keyboard: <kbd>N</kbd> next step, <kbd>P</kbd> pause or resume, <kbd>+</kbd> add a minute.</p>
+        <p class="muted">The big button is always the next step. To vote yourself, open the join link.</p>
+        <p class="muted"><kbd>N</kbd> next step · <kbd>P</kbd> pause · <kbd>+</kbd> add a minute</p>
         <div class="dialog-actions"><button id="hClose" class="btn btn-primary" type="button">Got it</button></div>
       </div>
     </div>

@@ -443,6 +443,7 @@ html:has(.statusbar) { scroll-padding-top: 130px; }
 .deck-actions { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
 .deck-tools { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; max-width: min(560px, 45vw); }
 .deck-tools .people { justify-content: flex-end; }
+.headcount.alone { padding: 1px 8px; border-radius: 999px; background: var(--sun); color: var(--on-color); font-weight: 700; }
 [data-phase="ended"] #addTopicForm { display: none; }
 .view-only .facilitator-only, .view-only .topic-actions { display: none !important; }
 .menu-wrap { position: relative; }
@@ -467,7 +468,8 @@ html:has(.statusbar) { scroll-padding-top: 130px; }
   .columns .column:has(#doing .topic) { order: -1; }
   .next-hint { font-size: 0.9375rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .next-hint.urgent { -webkit-line-clamp: 4; } /* time is up: what the room said and what comes next must both show */
-  .deck-tools { align-items: flex-start; padding: 12px 16px; background: var(--surface-2); border-bottom: 2px dashed var(--line); }
+  .deck-tools { align-items: flex-start; max-width: none; padding: 12px 16px; background: var(--surface-2); border-bottom: 2px dashed var(--line); }
+  .deck-tools .people { justify-content: flex-start; }
   .menu { right: auto; left: 0; }
 }
 /* On a phone the menu is a sheet at the bottom of the screen, so no item can fall off the edge */

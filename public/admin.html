@@ -54,7 +54,7 @@
           <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
         </div>
         <div class="deck-next">
-          <div id="nextHint" class="next-hint"></div>
+          <div class="hint-row"><div id="nextHint" class="next-hint"></div><button id="undoStep" class="link-btn undo-btn facilitator-only" type="button" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-left"></use></svg><span id="undoLabel">Undo</span></button></div>
           <div class="deck-actions facilitator-only">
             <button id="primaryAction" class="btn btn-primary btn-lg" type="button">Start collecting topics</button>
             <button id="currentNotes" class="btn btn-lg" type="button" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#note"></use></svg>Notes</button>
@@ -166,7 +166,7 @@
           <li><span class="emoji" aria-hidden="true">💬</span><span><strong>Discuss</strong> the winners, on a timer</span></li>
         </ol>
         <p class="muted">The big button is always the next step. You vote too, on each topic while voting is open.</p>
-        <p class="muted"><kbd>N</kbd> next step · <kbd>P</kbd> pause · <kbd>+</kbd> add a minute</p>
+        <p class="muted">Keyboard (press twice): <kbd>N</kbd> next step · <kbd>P</kbd> pause · <kbd>+</kbd> add a minute</p>
         <div class="dialog-actions"><button id="hClose" class="btn btn-primary" type="button">Got it</button></div>
       </div>
     </div>

@@ -287,18 +287,30 @@ test('dialogs take focus, keep it, close on Escape and give it back', async ({ b
   await expect(admin.locator('#adjustTimers')).toBeFocused();
 });
 
-test('keyboard shortcuts: N runs the next step and P pauses', async ({ browser, request }) => {
+test('keyboard shortcuts act on a second press: N runs the next step and P pauses', async ({ browser, request }) => {
   const { admin } = await openMeeting(browser, request);
+  // One press only says what a second would do
+  await admin.locator('body').press('n');
+  await expect(admin.locator('.toast.info').last()).toHaveText('Press N again to "Start collecting topics"');
+  await admin.waitForTimeout(300);
+  await expect(admin.locator('#phaseLabel')).toHaveText('Not started yet');
   await admin.locator('body').press('n');
   await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
+  await admin.locator('body').press('p');
   await admin.locator('body').press('p');
   await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics (paused)');
   await expect(admin.locator('#pauseResume')).toHaveText('Resume');
   await admin.locator('body').press('p');
+  await admin.locator('body').press('p');
+  await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
+  // Two different keys do not add up to one action
+  await admin.locator('body').press('n');
+  await admin.locator('body').press('p');
+  await admin.waitForTimeout(300);
   await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
   // Typing in a field never triggers shortcuts (real key presses, not a programmatic fill)
-  await admin.locator('#addTopicInput').pressSequentially('pnp+');
-  await expect(admin.locator('#addTopicInput')).toHaveValue('pnp+');
+  await admin.locator('#addTopicInput').pressSequentially('nnpp++');
+  await expect(admin.locator('#addTopicInput')).toHaveValue('nnpp++');
   await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
   // Nor does a held key repeat the action
   await admin.locator('#addTopicInput').fill('');
@@ -306,9 +318,10 @@ test('keyboard shortcuts: N runs the next step and P pauses', async ({ browser, 
   await admin.keyboard.down('+');
   for (let i = 0; i < 5; i += 1) await admin.keyboard.down('+'); // auto-repeat
   await admin.keyboard.up('+');
-  await expect(admin.locator('#phaseTime')).toHaveText(/^(6:00|5:5\d)$/);
+  await expect(admin.locator('#phaseTime')).toHaveText(/^(5:00|4:5\d)$/);
   // Not while the More menu is open
   await admin.locator('#moreMenu summary').click();
+  await admin.keyboard.press('n');
   await admin.keyboard.press('n');
   await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
 });

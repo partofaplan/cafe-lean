@@ -36,3 +36,42 @@ test('P0-2: starting the discussion with no votes asks first', async ({ browser,
   await expect(admin.locator('#phaseLabel')).toHaveText('Discussing: A topic');
   await expect(admin.locator('#confirmText')).toHaveCount(0);
 });
+
+test('P0-3: one stray N changes nothing, and any step can be undone for a few seconds', async ({ browser, request }) => {
+  const { admin, participants: [alice] } = await openMeeting(browser, request);
+  await step(admin, 'Start collecting topics');
+  await addTopic(alice, 'Alpha');
+  await addTopic(alice, 'Beta');
+  await expect(admin.locator('#primaryAction')).toBeEnabled();
+  await admin.locator('body').press('n');
+  await admin.waitForTimeout(1600); // too slow for a double press
+  await admin.locator('body').press('n');
+  await admin.waitForTimeout(400);
+  await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
+
+  // A step taken by mistake (here, starting the vote) can be taken back
+  await step(admin, 'Start voting');
+  await expect(admin.locator('#undoStep')).toHaveText('Undo: Start voting');
+  await admin.locator('#undoStep').click();
+  await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
+  await expect(alice.locator('#phaseBanner')).toHaveText('Add the topics you want to talk about.');
+  await expect(admin.locator('.toast.success').last()).toHaveText('Undone: Start voting');
+  await expect(admin.locator('#undoStep')).toBeHidden();
+
+  // So can a card moved by hand, and the end of the meeting
+  await admin.locator('#todo .card', { hasText: 'Alpha' }).dragTo(admin.locator('#doing'));
+  await expect(admin.locator('#doing .card')).toContainText('Alpha');
+  await expect(admin.locator('#undoStep')).toHaveText('Undo: Discuss "Alpha"');
+  await admin.locator('#undoStep').click();
+  await expect(admin.locator('#doing .card')).toHaveCount(0);
+  await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
+  await admin.locator('#endNow').click();
+  await admin.locator('#confirmOk').click();
+  await expect(alice.locator('#phaseBanner')).toContainText('The meeting has ended');
+  await admin.locator('#undoStep').click();
+  await expect(alice.locator('#phaseBanner')).toHaveText('Add the topics you want to talk about.');
+  // The Undo goes away by itself
+  await step(admin, 'Start voting');
+  await expect(admin.locator('#undoStep')).toBeVisible();
+  await expect(admin.locator('#undoStep')).toBeHidden({ timeout: 12_000 });
+});

@@ -457,6 +457,17 @@ function createApp(options = {}) {
       });
     }
 
+    // A step of the meeting the host can take back for a few seconds (see snapshotStep).
+    function step(meeting, label, apply) {
+      const previous = meeting.undo;
+      meeting.undo = rules.snapshotStep(meeting, label); // in place before the broadcast, so the host sees Undo
+      const result = commit(meeting, apply(), { timer: true });
+      if (!result.ok) meeting.undo = previous;
+      return result;
+    }
+    const titleOf = (meeting, topicId) => { const topic = meeting.topics.find((t) => t.id === topicId); return topic ? `"${topic.title}"` : 'the topic'; };
+    const PHASE_STEP = { create: 'Collect topics', voting: 'Start voting', discuss: 'Start the discussion' };
+
     // Applies a rule result: on success, record activity, tell the room and save.
     function commit(meeting, result, { timer = false } = {}) {
       if (!result.ok) return result;
@@ -606,7 +617,7 @@ function createApp(options = {}) {
     ));
 
     handle('move_topic', { admin: true }, (payload, meeting) => (
-      commit(meeting, rules.moveTopic(meeting, payload.topicId, payload.column), { timer: true })
+      step(meeting, `Move ${titleOf(meeting, payload.topicId)}`, () => rules.moveTopic(meeting, payload.topicId, payload.column))
     ));
 
     // The facilitator may delete any topic; participants may take back their own while collecting.
@@ -636,7 +647,7 @@ function createApp(options = {}) {
     // Admin: finish the current topic and start discussing the top remaining one
     handle('next_topic', { admin: true }, (payload, meeting) => {
       const from = payload.from === undefined ? undefined : (typeof payload.from === 'string' ? payload.from : null);
-      return commit(meeting, rules.nextTopic(meeting, { from }), { timer: true });
+      return step(meeting, meeting.currentTopicId ? 'Next topic' : 'Start the discussion', () => rules.nextTopic(meeting, { from }));
     });
 
     handle('reopen_meeting', { admin: true }, (payload, meeting) => (
@@ -644,7 +655,11 @@ function createApp(options = {}) {
     ));
 
     handle('end_meeting', { admin: true }, (payload, meeting) => (
-      commit(meeting, rules.endMeeting(meeting), { timer: true })
+      step(meeting, 'End meeting', () => rules.endMeeting(meeting))
+    ));
+
+    handle('undo_step', { admin: true }, (payload, meeting) => (
+      commit(meeting, rules.undoStep(meeting), { timer: true })
     ));
 
     // Admin: set durations in minutes
@@ -658,7 +673,7 @@ function createApp(options = {}) {
 
     // Admin: start a phase with optional minutes override
     handle('start_phase', { admin: true }, (payload, meeting) => (
-      commit(meeting, rules.startPhase(meeting, payload, { minMs: limits.minPhaseMs }), { timer: true })
+      step(meeting, payload.phase === 'discuss' ? `Discuss ${titleOf(meeting, payload.topicId)}` : (PHASE_STEP[payload.phase] || 'Start'), () => rules.startPhase(meeting, payload, { minMs: limits.minPhaseMs }))
     ));
 
     // Admin: add one minute to current phase timer
@@ -668,7 +683,7 @@ function createApp(options = {}) {
 
     // Admin: end current phase without advancing
     handle('end_phase', { admin: true }, (payload, meeting) => (
-      commit(meeting, rules.endPhase(meeting), { timer: true })
+      step(meeting, 'Stop the timer', () => rules.endPhase(meeting))
     ));
 
     // Admin: pause/resume controls

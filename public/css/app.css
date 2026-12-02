@@ -410,6 +410,8 @@ html:has(.statusbar) { scroll-padding-top: 130px; }
 .deck-next { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; min-width: 0; }
 .next-hint { font-size: 1rem; color: var(--text-muted); overflow-wrap: anywhere; }
 .next-hint { white-space: pre-line; }
+.hint-row { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+.undo-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 2px 8px; }
 .next-hint.urgent { color: var(--danger); font-weight: 700; }
 .btn.nudge { background: var(--sun); color: var(--on-color); box-shadow: 0 0 0 4px var(--accent), var(--shadow-1); }
 [data-timer="idle"] .deck .progress { visibility: hidden; } /* nothing is running: no bar to show */

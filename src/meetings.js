@@ -463,6 +463,56 @@ function expirePhase(meeting) {
   meeting.continueVote = meeting.phase === 'discuss' ? new Map() : null;
 }
 
+// ----- Undo for the last step -----
+// Before each step of the meeting (a phase starting or stopping, the next topic, a topic moved,
+// the end) the parts of the meeting that the step can change are copied. For a short while the
+// host can put them back. Topics, votes and notes added in the meantime are kept; the clock
+// carries on from where it was when the step was taken.
+const UNDO_MS = 10_000;
+function snapshotStep(meeting, label, now = Date.now()) {
+  const running = meeting.phase && !meeting.phasePaused && meeting.phaseEndsAt;
+  const runningFor = (t) => (meeting.discussingSince && meeting.currentTopicId === t.id
+    ? Math.max(0, Math.min(now, meeting.phaseEndsAt || now) - meeting.discussingSince) : 0);
+  return {
+    label,
+    until: now + UNDO_MS,
+    phase: meeting.phase,
+    phasePaused: meeting.phasePaused,
+    remainingMs: running ? Math.max(0, meeting.phaseEndsAt - now) : meeting.phaseRemainingMs,
+    phaseTotalMs: meeting.phaseTotalMs,
+    currentTopicId: meeting.currentTopicId,
+    lastPhase: meeting.lastPhase,
+    endedAt: meeting.endedAt,
+    votesRevealed: meeting.votesRevealed,
+    discussing: !!meeting.discussingSince,
+    continueVote: meeting.continueVote ? new Map(meeting.continueVote) : null,
+    topics: new Map(meeting.topics.map((t) => [t.id, {
+      column: t.column, doneAt: t.doneAt || null, discussedMs: (t.discussedMs || 0) + runningFor(t), partly: !!t.partly,
+    }])),
+  };
+}
+function undoStep(meeting, now = Date.now()) {
+  const snap = meeting.undo;
+  meeting.undo = null;
+  if (!snap || now > snap.until) return fail('nothing_to_undo');
+  for (const t of meeting.topics) {
+    const before = snap.topics.get(t.id);
+    if (!before) continue; // added since: stays as it is
+    t.column = before.column; t.doneAt = before.doneAt; t.discussedMs = before.discussedMs; t.partly = before.partly;
+  }
+  meeting.phase = snap.phase;
+  meeting.phasePaused = snap.phasePaused;
+  meeting.phaseTotalMs = snap.phaseTotalMs;
+  if (snap.phase && !snap.phasePaused) { meeting.phaseEndsAt = now + (snap.remainingMs || 0); meeting.phaseRemainingMs = null; } else { meeting.phaseEndsAt = null; meeting.phaseRemainingMs = snap.remainingMs; }
+  meeting.currentTopicId = findTopic(meeting, snap.currentTopicId) ? snap.currentTopicId : null;
+  meeting.lastPhase = snap.lastPhase;
+  meeting.endedAt = snap.endedAt;
+  meeting.votesRevealed = snap.votesRevealed;
+  meeting.continueVote = snap.continueVote;
+  meeting.discussingSince = snap.discussing && meeting.currentTopicId ? now : null;
+  return ok({ label: snap.label });
+}
+
 const CONTINUE_CHOICES = ['up', 'neutral', 'down']; // keep going / not sure / move on
 
 // One answer per participant; answering again changes it.
@@ -532,11 +582,16 @@ function meetingStateForClient(meeting, { participants = 0, people = [] } = {}) 
     lastPhase: meeting.lastPhase || null,
     // Lets screens show time spent on the current topic as it grows
     discussingSince: meeting.discussingSince,
+    // The step the host can still take back, and until when
+    undo: meeting.undo && meeting.undo.until > Date.now() ? { label: meeting.undo.label, until: meeting.undo.until } : null,
     createdAt: meeting.createdAt,
   };
 }
 
 module.exports = {
+  snapshotStep,
+  undoStep,
+  UNDO_MS,
   COLUMNS,
   PHASES,
   TITLE_MAX,

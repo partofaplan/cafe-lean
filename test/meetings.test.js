@@ -679,3 +679,30 @@ test('adding the same waiting topic again returns the existing one instead of a 
   assert.equal(add(m, 'p1', 'Roadmap for Q3').ok, true);
   assert.equal(m.topics.length, 3);
 });
+
+test('a step can be undone for a short while: phase, timer, topic columns and revealed votes come back', () => {
+  const m = meeting('voting');
+  m.phaseEndsAt = Date.now() + 120_000; m.phaseTotalMs = 180_000; m.lastPhase = 'voting';
+  m.hideVotes = true; m.votesRevealed = false;
+  const a = add(Object.assign(m, { phase: 'create' }), 'p1', 'Alpha').topicId;
+  m.phase = 'voting';
+  const before = rules.snapshotStep(m, 'Start the discussion');
+  m.undo = before;
+  assert.equal(rules.nextTopic(m, {}).ok, true);
+  assert.equal(m.phase, 'discuss');
+  assert.equal(m.votesRevealed, true);
+  // A topic added since stays
+  m.topics.push({ id: 'late', title: 'Late', column: 'todo', votes: 0, createdAt: Date.now(), discussedMs: 0 });
+  const undone = rules.undoStep(m);
+  assert.deepEqual(undone, { ok: true, label: 'Start the discussion' });
+  assert.equal(m.phase, 'voting');
+  assert.equal(m.votesRevealed, false);
+  assert.equal(m.currentTopicId, null);
+  assert.equal(m.topics.find((t) => t.id === a).column, 'todo');
+  assert.ok(m.topics.some((t) => t.id === 'late'));
+  assert.ok(m.phaseEndsAt - Date.now() > 115_000 && m.phaseEndsAt - Date.now() <= 120_000);
+  // Only once, and only for a while
+  assert.deepEqual(rules.undoStep(m), { ok: false, error: 'nothing_to_undo' });
+  m.undo = Object.assign(rules.snapshotStep(m, 'x'), { until: Date.now() - 1 });
+  assert.deepEqual(rules.undoStep(m), { ok: false, error: 'nothing_to_undo' });
+});

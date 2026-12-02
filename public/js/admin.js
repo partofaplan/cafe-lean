@@ -412,6 +412,7 @@ function render(){
   $('voteLimit').textContent = voteLimit;
   $('participants').textContent = (state.totals && state.totals.participants) || 0;
   CafeLean.showPeople($('people'), state, 6);
+  renderUndo();
   renderMyVotes(view);
   $('voters').textContent = (state.totals && state.totals.voters) || 0;
   const allowance = $('adminVoteAllowance');
@@ -563,7 +564,27 @@ $('hClose').onclick = () => helpDialog.close();
 
 // (Help is behind the ? button. It no longer opens by itself: the big button says what to do.)
 
-// Keyboard shortcuts. They act only when nothing else has the keyboard's attention.
+// ----- Undo -----
+// For a few seconds after the meeting moves on (however it was moved), the host can take it back.
+let undoTimer = null;
+function renderUndo(){
+  const undo = state && state.undo;
+  const left = undo ? undo.until - CafeLean.now() : 0;
+  const show = isFacilitator && left > 0;
+  $('undoStep').hidden = !show;
+  clearTimeout(undoTimer);
+  if (!show) return;
+  $('undoLabel').textContent = `Undo: ${undo.label}`;
+  undoTimer = setTimeout(renderUndo, Math.min(left, 10_000) + 50);
+}
+$('undoStep').onclick = async () => {
+  $('undoStep').hidden = true;
+  const res = await send('undo_step');
+  if (res.ok) toast(`Undone: ${res.label}`, 'success', 2500);
+};
+
+// Keyboard shortcuts. They act only when nothing else has the keyboard's attention, and only
+// on a second press within a moment, so one stray key never moves the meeting on.
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     // Closing the menu must not leave keyboard focus on an item that is no longer shown
@@ -573,13 +594,22 @@ document.addEventListener('keydown', (e) => {
   const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
   if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   if (!state || !isFacilitator || CafeLean.anyDialogOpen() || $('moreMenu').open) return;
-  const key = e.key.toLowerCase();
-  if (key === 'p'){
-    // Nothing to pause or resume once time has run out: that is what + is for
-    if (state.phase && !timerView(state).expired) send(state.phasePaused ? 'resume_phase' : 'pause_phase');
-  } else if (key === '+' || key === '='){
-    if (state.phase) send('add_minute');
-  } else if (key === 'n'){
-    primary.click();
+  const key = e.key.toLowerCase() === '=' ? '+' : e.key.toLowerCase();
+  const actions = {
+    p: { what: state.phasePaused ? 'resume' : 'pause', can: () => state.phase && !timerView(state).expired, run: () => send(state.phasePaused ? 'resume_phase' : 'pause_phase') },
+    '+': { what: 'add a minute', can: () => !!state.phase, run: () => send('add_minute') },
+    n: { what: currentStep ? `"${currentStep.label}"` : 'go on', can: () => !!currentStep && !primary.disabled, run: () => primary.click() },
+  };
+  const action = actions[key];
+  if (!action || !action.can()) return;
+  const now = Date.now();
+  if (armedKey === key && now - armedAt < 1500) {
+    armedKey = null;
+    action.run();
+  } else {
+    armedKey = key; armedAt = now;
+    toast(`Press ${key.toUpperCase()} again to ${action.what}`, 'info', 1500);
   }
 });
+let armedKey = null;
+let armedAt = 0;

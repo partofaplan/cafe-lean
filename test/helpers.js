@@ -10,7 +10,8 @@ async function startApp(options = {}) {
   const ownsDataDir = !options.dataDir && !options.keepDataDir;
   const dataDir = options.dataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'cafe-lean-test-'));
   // Tests see every state change at once; coalescing is tested on its own.
-  const instance = createApp({ ...options, dataDir, limits: { broadcastMs: 0, ...(options.limits || {}) } });
+  // Most tests are about counting votes, so they see totals; the hidden-by-default rule has its own test.
+  const instance = createApp({ ...options, dataDir, config: { hideVotes: false, ...(options.config || {}) }, limits: { broadcastMs: 0, ...(options.limits || {}) } });
   await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
   const { port } = instance.server.address();
   const url = `http://127.0.0.1:${port}`;

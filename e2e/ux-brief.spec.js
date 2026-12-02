@@ -259,3 +259,17 @@ test('P1-3: no per-topic Discuss button while topics are collected or voted on',
   await discuss.click();
   await expect(admin.locator('#phaseLabel')).toHaveText('Discussing: One');
 });
+
+test('P1-4: the board puts the most-voted topics first as votes come in, and the host list holds still', async ({ browser, request }) => {
+  const { meetingId, admin, participants: [alice] } = await openMeeting(browser, request);
+  const board = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await board.goto(`/board/${meetingId}`);
+  await step(admin, 'Start collecting topics');
+  for (const title of ['First', 'Second', 'Third']) await addTopic(alice, title);
+  await step(admin, 'Start voting');
+  await alice.locator('#list .item', { hasText: 'Third' }).locator('.vote-arrow.up').tap();
+  await alice.locator('#list .item', { hasText: 'Third' }).locator('.vote-arrow.up').tap();
+  await alice.locator('#list .item', { hasText: 'Second' }).locator('.vote-arrow.up').tap();
+  await expect(board.locator('#todo .card .title')).toHaveText(['Third', 'Second', 'First']);
+  await expect(admin.locator('#todo .card .title')).toHaveText(['First', 'Second', 'Third']);
+});

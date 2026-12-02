@@ -90,6 +90,7 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 
 - `PORT`: server port (default `3000`)
 - `MAX_VOTES`: votes per participant (default `3`)
+- `HIDE_VOTES`: set to `false` to show vote totals while people vote (by default they stay hidden until voting ends, so early votes do not sway later ones; the host can change it per meeting)
 - `DATA_DIR`: where `state.json` is written (default `./data`)
 - `SESSION_SECRET`: secret used to sign the identity cookie (at least 32 characters). If unset, one is generated and kept in `DATA_DIR/secret.key`
 - `TRUST_PROXY`: number of reverse proxies in front of the app (default `0`, or `1` on Cloud Run). Set it when running behind an ingress or load balancer so limits apply per visitor; Cloud Run behind an external load balancer needs `2`

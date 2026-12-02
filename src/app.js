@@ -43,6 +43,8 @@ function configFromEnv(env = process.env) {
     votingMin: intFromEnv(env.DEFAULT_VOTING_MIN, 3, { max: 60 }),
     discussMin: intFromEnv(env.DEFAULT_DISCUSS_MIN, 5, { max: 60 }),
     maxVotes: intFromEnv(env.MAX_VOTES, 3, { max: 10 }),
+    // New meetings keep vote totals hidden until voting ends, so early votes do not sway later ones
+    hideVotes: env.HIDE_VOTES !== 'false',
   };
 }
 

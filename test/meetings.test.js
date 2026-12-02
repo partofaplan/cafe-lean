@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const rules = require('../src/meetings');
 
-const config = { createMin: 5, votingMin: 3, discussMin: 5, maxVotes: 3 };
+const config = { createMin: 5, votingMin: 3, discussMin: 5, maxVotes: 3, hideVotes: false };
 const limits = { maxTopics: 5, maxTopicsPerParticipant: 2 };
 let n = 0;
 const makeId = () => `t${++n}`;
@@ -760,4 +760,10 @@ test('similar topic titles: same words ignoring case, spacing, punctuation and a
   assert.equal(rules.similarTitles('Pairing rota', 'Retro format'), false);
   assert.equal(rules.similarTitles('Move standup to 9am please', 'Move standup to 10am please'), false); // numbers matter
   assert.equal(rules.similarTitles('CI', 'CD'), false);
+});
+
+test('new meetings hide vote totals until voting ends unless told otherwise', () => {
+  const m = rules.newMeeting({ id: 'HIDE', adminTokenHash: 'x', config: { createMin: 5, votingMin: 3, discussMin: 5, maxVotes: 3 } });
+  assert.equal(m.hideVotes, true);
+  assert.equal(rules.newMeeting({ id: 'SHOW', adminTokenHash: 'x', config: { createMin: 5, votingMin: 3, discussMin: 5, maxVotes: 3, hideVotes: false } }).hideVotes, false);
 });

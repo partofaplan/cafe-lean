@@ -35,7 +35,7 @@ function newMeeting({ id, adminTokenHash, config }) {
     currentTopicId: null,
     endedAt: null, // set when the facilitator ends the meeting
     lastPhase: null, // the most recent phase that ran, kept after it ends
-    hideVotes: false, // keep vote counts secret until voting ends
+    hideVotes: config.hideVotes !== false, // keep vote counts secret until voting ends (on unless switched off)
     votesRevealed: true, // false from the start of a hidden vote until a discussion starts or the meeting ends
     continueVote: null, // open while a discussion's time is up: keep going or move on?
     discussingSince: null,

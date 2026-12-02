@@ -48,6 +48,8 @@ socket.on('state', (next) => {
   // More waiting topics than fit one column at reading size: switch to the denser layout
   document.body.classList.toggle('crowded', state.topics.filter((t) => (t.column || 'todo') === 'todo').length > 7);
   const cols = { todo: document.getElementById('todo'), doing: document.getElementById('doing'), done: document.getElementById('done') };
+  // Where every card is before the redraw, so cards that change place can glide there
+  const before = new Map(Array.from(document.querySelectorAll('.columns .card[data-topic]')).map((card) => [card.dataset.topic, card.getBoundingClientRect()]));
   for (const k of Object.keys(cols)) cols[k].innerHTML = '';
   const byCol = { todo: [], doing: [], done: [] };
   for (const t of state.topics) (byCol[t.column] || byCol.todo).push(t);
@@ -56,6 +58,7 @@ socket.on('state', (next) => {
     if (byCol[col].length === 0) cols[col].appendChild(el('div', 'empty', emptyHint(col)));
     for (const t of sortTopics(byCol[col])){
       const c = el('div', `card topic ${CafeLean.noteClass(t.id)} status-${col}${state.currentTopicId === t.id && col === 'doing' ? ' current' : ''}`);
+      c.dataset.topic = t.id;
       // Title and its numbers share one line, so more topics fit on a screen nobody can scroll
       const head = el('div', 'topic-head');
       head.appendChild(el('div', 'title topic-title', t.title));
@@ -75,6 +78,16 @@ socket.on('state', (next) => {
       c.appendChild(head);
       if (t.notes) c.appendChild(el('div', 'notes topic-notes', t.notes));
       cols[col].appendChild(c);
+    }
+  }
+  // Votes change the order (most votes first): moved cards glide from where they were
+  if (!Fun.reduced()) {
+    for (const card of document.querySelectorAll('.columns .card[data-topic]')) {
+      const was = before.get(card.dataset.topic);
+      if (!was) continue;
+      const now = card.getBoundingClientRect();
+      const dx = was.left - now.left; const dy = was.top - now.top;
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) card.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 350, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
     }
   }
   // What is being talked about right now, large enough to read from the back of the room

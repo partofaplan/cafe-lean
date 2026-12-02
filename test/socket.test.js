@@ -941,3 +941,20 @@ test('the host has a ballot too', async (t) => {
     }
   });
 });
+
+test('a new meeting hides vote totals by default; HIDE_VOTES=false turns that off', async (t) => {
+  const app = await startApp({ config: { hideVotes: undefined } });
+  t.after(() => app.stop());
+  const { m, admin, p, startPhase, addTopic } = await setup(app, 'HIDDEN1');
+  assert.equal(admin.lastState.config.hideVotes, true);
+  await startPhase('create');
+  const a = (await addTopic('A')).id;
+  await startPhase('voting');
+  await call(p, 'vote', { meetingId: m.meetingId, topicId: a });
+  const voting = await stateWhere(admin, (s) => s.totals.votesCast === 1);
+  assert.equal(voting.topics[0].votes, null);
+  assert.equal(voting.votesHidden, true);
+  const { configFromEnv } = require('../src/app');
+  assert.equal(configFromEnv({}).hideVotes, true);
+  assert.equal(configFromEnv({ HIDE_VOTES: 'false' }).hideVotes, false);
+});

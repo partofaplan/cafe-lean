@@ -13,7 +13,7 @@
     <circle cx="43" cy="64" r="4.6" fill="#26180f"/><circle cx="69" cy="64" r="4.6" fill="#26180f"/>
     <path d="M47 74q9 9 18 0" fill="none" stroke="#26180f" stroke-width="4.5" stroke-linecap="round"/>
   </g>
-  <g font-family="Fredoka,ui-rounded,'SF Pro Rounded','Arial Rounded MT Bold',system-ui,sans-serif" font-weight="700" fill="#26180f">
+  <g font-family="'Bricolage Grotesque',system-ui,sans-serif" font-weight="700" fill="#26180f">
     <text x="330" y="150" font-size="96">Cafe Lean</text>
     <rect x="322" y="196" width="536" height="26" fill="#ffc83d"/>
     <text x="330" y="216" font-size="40" textLength="520" lengthAdjust="spacingAndGlyphs">Meetings people actually like</text>

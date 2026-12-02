@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.1 (2026-12-02)
+
+### Changed
+- A less playful typeface: headings, buttons and labels use Bricolage Grotesque (self-hosted, SIL Open Font License) instead of the rounded Fredoka. The mascot, beans, reactions and confetti are unchanged.
+
 ## 3.1.0 (2026-12-02)
 
 ### Added

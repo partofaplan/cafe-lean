@@ -767,3 +767,19 @@ test('new meetings hide vote totals until voting ends unless told otherwise', ()
   assert.equal(m.hideVotes, true);
   assert.equal(rules.newMeeting({ id: 'SHOW', adminTokenHash: 'x', config: { createMin: 5, votingMin: 3, discussMin: 5, maxVotes: 3, hideVotes: false } }).hideVotes, false);
 });
+
+test('a meeting can have a name: optional, tidied, capped, and clearable', () => {
+  const { m } = meetingWithTopics([0]);
+  assert.equal(rules.meetingStateForClient(m).name, '');
+  assert.equal(rules.setOptions(m, { name: '  Team\n  retro  ' }).ok, true);
+  assert.equal(rules.meetingStateForClient(m).name, 'Team retro');
+  assert.equal(rules.setOptions(m, { name: 'x'.repeat(200) }).ok, true);
+  assert.equal(m.name.length, rules.NAME_MAX);
+  assert.deepEqual(rules.setOptions(m, { name: 42 }), { ok: false, error: 'invalid_option' });
+  assert.deepEqual(rules.setOptions(m, { name: '\u200b\u200b' }), { ok: false, error: 'invalid_option' });
+  // A bad value changes nothing, not even the other option sent with it
+  assert.deepEqual(rules.setOptions(m, { name: 42, hideVotes: true }), { ok: false, error: 'invalid_option' });
+  assert.equal(m.hideVotes, false);
+  assert.equal(rules.setOptions(m, { name: '' }).ok, true);
+  assert.equal(m.name, '');
+});

@@ -108,6 +108,7 @@ window.CafeLean = (function(){
     // (The device's own offline/online signals need no handling here: the connection library
     // closes and reopens the socket on them, which arrives as disconnect and connect.)
     socket.on('state', syncClock);
+    socket.on('state', showMeetingName);
     // Reactions from the room float up this screen (bigger on the shared board)
     socket.on('reactions', (counts) => {
       if (!counts || typeof counts !== 'object') return;
@@ -394,6 +395,22 @@ window.CafeLean = (function(){
   const STEPS = ['create', 'voting', 'discuss'];
   let wasExpired = null; // null until the first state: arriving at an expired timer or an ended meeting is not news
   let wasEnded = null;
+  // The meeting's name, when the host gave it one: beside the code in the header and in the tab title
+  const baseTitle = document.title;
+  function showMeetingName(state){
+    const name = (state && typeof state.name === 'string') ? state.name : '';
+    let slot = document.getElementById('meetingName');
+    const chip = document.querySelector('.topbar .code-chip');
+    if (!slot && chip && name) {
+      slot = document.createElement('span');
+      slot.id = 'meetingName';
+      slot.className = 'meeting-name';
+      chip.after(slot);
+    }
+    if (slot) { slot.textContent = name; slot.title = name; slot.hidden = !name; }
+    document.title = name ? `${name} · ${baseTitle}` : baseTitle;
+  }
+
   function showPhase(state, view){
     document.body.dataset.phase = state.ended ? 'ended' : (view.phase || 'idle');
     document.body.dataset.timer = !view.phase ? 'idle' : (view.expired ? 'expired' : (view.paused ? 'paused' : 'running'));
@@ -477,5 +494,5 @@ window.CafeLean = (function(){
 
   function plural(n, word){ return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
-  return { meetingId, joinUrl, localOnly, shortUrl, confirm: confirmDialog, similarTitles, discussedCount, partlyCount, allCovered, noteClass, showPeople, react, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, isOffline, idleLabel, CONTINUE_LABELS, PHASE_NAMES };
+  return { meetingId, showMeetingName, joinUrl, localOnly, shortUrl, confirm: confirmDialog, similarTitles, discussedCount, partlyCount, allCovered, noteClass, showPeople, react, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, isOffline, idleLabel, CONTINUE_LABELS, PHASE_NAMES };
 })();

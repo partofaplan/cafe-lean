@@ -527,13 +527,14 @@ const timersDialog = CafeLean.dialog($('timersOverlay'));
 const helpDialog = CafeLean.dialog($('helpOverlay'));
 function preloadTimersModal(){
   if (timersDialog.isOpen()) return; // do not overwrite what the facilitator is typing
+  $('mName').value = (state && state.name) || '';
   $('mDurCreate').value = durations.create;
   $('mDurVote').value = durations.voting;
   $('mDurDiscuss').value = durations.discuss;
   $('mVoteLimit').value = voteLimit;
   $('mHideVotes').checked = !!(state && state.config && state.config.hideVotes);
 }
-function openTimersModal(){ preloadTimersModal(); timersDialog.open($('mDurCreate')); }
+function openTimersModal(){ preloadTimersModal(); timersDialog.open($('mName')); }
 $('mCancel').onclick = () => timersDialog.close();
 $('mSave').onclick = async () => {
   const c = Number($('mDurCreate').value)||durations.create;
@@ -541,11 +542,13 @@ $('mSave').onclick = async () => {
   const s = Number($('mDurDiscuss').value)||durations.discuss;
   const votesVal = Number($('mVoteLimit').value);
   const hide = $('mHideVotes').checked;
+  const name = $('mName').value.trim();
   timersDialog.close(true);
   const res = await send('set_durations', { create: c, voting: v, discuss: s });
   if (!res.ok) return;
   if (Number.isFinite(votesVal) && votesVal >= 1 && votesVal !== voteLimit) await send('set_vote_limit', { maxVotes: votesVal });
   if (hide !== !!(state && state.config && state.config.hideVotes)) await send('set_options', { hideVotes: hide });
+  if (name !== ((state && state.name) || '')) await send('set_options', { name });
   toast('Settings saved', 'success');
 };
 

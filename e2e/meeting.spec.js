@@ -275,7 +275,7 @@ test('keyboard focus stays on a card button while the meeting updates around it'
 test('dialogs take focus, keep it, close on Escape and give it back', async ({ browser, request }) => {
   const { admin } = await openMeeting(browser, request);
   await admin.locator('#adjustTimers').click();
-  await expect(admin.locator('#mDurCreate')).toBeFocused();
+  await expect(admin.locator('#mName')).toBeFocused();
   // Tab cycles inside the dialog instead of wandering into the page behind it
   for (let i = 0; i < 12; i += 1) {
     await admin.keyboard.press('Tab');

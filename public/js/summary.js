@@ -51,7 +51,7 @@ function renderHighlights(){
   const top = counted.sort((a, b) => b.votes - a.votes || a.createdAt - b.createdAt)[0];
   if (top) tiles.push(['Most wanted', top.title, plural(top.votes, 'vote')]);
   const talked = state.topics.map((t) => [t, timeSpent(state, t)]).filter(([, ms]) => ms >= 1000).sort((a, b) => b[1] - a[1])[0];
-  if (talked) tiles.push(['Longest chat', talked[0].title, formatDuration(talked[1])]);
+  if (talked && (!top || talked[0].id !== top.id)) tiles.push(['Longest chat', talked[0].title, formatDuration(talked[1])]);
   const done = CafeLean.discussedCount(state);
   const partly = CafeLean.partlyCount(state);
   const left = state.topics.length - done - partly;
@@ -75,6 +75,7 @@ function render(){
   const content = document.getElementById('content');
   content.textContent = '';
   document.getElementById('date').textContent = dateText();
+  document.getElementById('summaryTitle').textContent = state.name || 'Meeting summary';
   document.getElementById('live').hidden = !!state.ended;
   document.getElementById('totals').textContent = totalsText();
   renderHighlights();
@@ -105,7 +106,7 @@ const escapeMdLine = (line) => escapeMd(line).replace(/^(\s*)([-+=])/, '$1\\$2')
 
 function toMarkdown(){
   const date = new Date(state.createdAt || Date.now()).toISOString().slice(0, 10);
-  const lines = [`# Meeting summary: ${meetingId}`, '', `Date: ${date}`, ''];
+  const lines = [`# Meeting summary: ${state.name ? escapeMd(state.name) : meetingId}`, '', `${state.name ? `Code: ${meetingId}  \n` : ''}Date: ${date}`, ''];
   for (const group of groups()) {
     lines.push(`## ${group.title}`, '');
     group.topics.forEach((topic, i) => {

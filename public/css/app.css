@@ -127,6 +127,15 @@ strong { font-weight: 700; }
 .brand .icon { width: 30px; height: 30px; color: var(--accent); stroke-width: 2.6; }
 .code-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 12px; border-radius: 999px; background: var(--sun); border: var(--bw) solid var(--outline); font: 600 0.9375rem/1.2 var(--font-display); color: var(--on-color); }
 .code-chip strong { letter-spacing: 0.08em; font-weight: 700; }
+.meeting-name { flex: 0 1 auto; min-width: 0; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 1.0625rem/1.2 var(--font-display); }
+/* The board: the name sits under the code (the header is as tall as the big cup anyway), and the
+   wordmark makes way for it */
+.board-id { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.page-board .board-id .meeting-name { max-width: 24ch; font-size: clamp(1rem, 1.2vw, 1.25rem); }
+.page-board .topbar:has(.meeting-name:not([hidden])) .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.page-summary .topbar .meeting-name { display: none; } /* the page heading is the name */
+/* On a phone the name gets a line of its own under the code and the buttons */
+@media (max-width: 560px) { .topbar > .meeting-name { order: 10; flex-basis: 100%; max-width: none; } }
 .btn-short { display: none; }
 .topbar-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
@@ -179,6 +188,12 @@ textarea { min-height: 140px; resize: vertical; }
 .field-text { min-width: 0; }
 .field-text .muted { display: block; font: 400 0.9375rem/1.4 var(--font); }
 .field-control { display: flex; align-items: center; gap: 8px; flex: none; }
+/* A text field: label above, box the full width */
+.field-wide { flex-direction: column; align-items: stretch; gap: 6px; border-bottom: 0; }
+.field-wide .field-text .muted { display: inline; }
+.field-wide .field-control { flex: 1; }
+.field-wide input[type="text"] { flex: 1; min-width: 0; }
+.name-field { padding: 0; }
 .check { display: flex; gap: 10px; align-items: flex-start; padding: 12px 0; font: 400 1.0625rem/1.5 var(--font); cursor: pointer; }
 .check input { width: 22px; height: 22px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
 .error-text { color: var(--danger); font-size: 0.9375rem; font-weight: 600; margin-top: 8px; }
@@ -691,6 +706,7 @@ input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 2px 
   .hide-phone { display: none !important; }
   /* (the facilitator's header also drops the link home: there is no room, and leaving mid-meeting by accident helps nobody) */
   .page-admin .brand { display: none; }
+  .page-admin .meeting-name { display: none; } /* (and no room for the name: it is on the summary and the board) */
   .page-admin .topbar, .page-admin .topbar-actions { gap: 4px; flex-wrap: nowrap; }
   .page-admin .topbar .btn { width: var(--tap); min-width: var(--tap); padding: 0; box-shadow: 2px 2px 0 var(--shadow-c); }
   /* The sharing buttons keep a word under the icon, so nobody has to guess which is which */

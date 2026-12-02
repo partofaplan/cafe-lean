@@ -43,6 +43,7 @@ const durVote = document.getElementById('durVote');
 const durDiscuss = document.getElementById('durDiscuss');
 const voteLimitInput = document.getElementById('voteLimit');
 const hideVotesInput = document.getElementById('hideVotes');
+const nameInput = document.getElementById('meetingNameInput');
 const startBtn = document.getElementById('startCreate');
 const openAdminBtn = document.getElementById('openAdmin');
 const viewOnly = document.getElementById('viewOnly');
@@ -55,7 +56,7 @@ const socket = CafeLean.connect({
   onJoined: (res) => {
     isFacilitator = !!res.ok && res.role === 'admin';
     viewOnly.hidden = isFacilitator;
-    for (const input of [durCreate, durVote, durDiscuss, voteLimitInput, hideVotesInput]) input.disabled = !isFacilitator;
+    for (const input of [durCreate, durVote, durDiscuss, voteLimitInput, hideVotesInput, nameInput]) input.disabled = !isFacilitator;
     startBtn.disabled = !isFacilitator;
     document.getElementById('copyAdminLink').disabled = !isFacilitator;
     openAdminBtn.disabled = false;
@@ -104,6 +105,24 @@ for (const input of [durCreate, durVote, durDiscuss, voteLimitInput, hideVotesIn
     autosaveTimer = setTimeout(autosave, 600);
   });
 }
+// The name saves itself a moment after typing stops, on its own (it is never invalid: empty means none)
+let nameTimer = null;
+nameInput.addEventListener('input', () => {
+  document.getElementById('nameSaved').textContent = '';
+  clearTimeout(nameTimer);
+  nameTimer = setTimeout(saveName, 600);
+});
+async function saveName(){
+  clearTimeout(nameTimer);
+  nameTimer = null;
+  if (!isFacilitator) return true;
+  const name = nameInput.value.trim();
+  if (lastState && name === (lastState.name || '')) return true;
+  const res = await CafeLean.send(socket, 'set_options', { name });
+  if (res.ok) document.getElementById('nameSaved').textContent = 'Saved';
+  return res.ok;
+}
+
 async function autosave(){
   if (!isFacilitator || FIELDS.some(([input, max]) => !checkField(input, max))) return;
   if (await saveSettings({ quiet: true })) savedNote.textContent = 'Saved';
@@ -142,7 +161,7 @@ startBtn.onclick = async () => {
   hideAdminQr();
   startBtn.disabled = true;
   // Save what is on screen first, then start, and only leave once the server confirms.
-  const ok = (await saveSettings()) && (await CafeLean.send(socket, 'start_phase', { phase: 'create' })).ok;
+  const ok = (await saveName()) && (await saveSettings()) && (await CafeLean.send(socket, 'start_phase', { phase: 'create' })).ok;
   if (ok) location.href = `/admin/${meetingId}`;
   else startBtn.disabled = !isFacilitator;
 };
@@ -150,6 +169,7 @@ startBtn.onclick = async () => {
 // Going to the facilitator screen keeps what was typed here, without starting anything.
 openAdminBtn.disabled = true; // until we know whether this device may save
 openAdminBtn.onclick = async () => {
+  if (isFacilitator && !(await saveName())) return;
   if (isFacilitator && edited && !(await saveSettings())) return;
   location.href = `/admin/${meetingId}`;
 };
@@ -157,4 +177,5 @@ openAdminBtn.onclick = async () => {
 socket.on('state', (state) => {
   lastState = state;
   if (!edited) showState(state);
+  if (document.activeElement !== nameInput && !nameTimer) nameInput.value = state.name || '';
 });

@@ -188,6 +188,8 @@ test('meetings survive a restart', async (t) => {
   await votesWhere(p, (v) => v.topicCounts[topic.id] === 1);
   admin.emit('set_vote_limit', { ...auth, maxVotes: 5 });
   await stateWhere(admin, (x) => x.config.maxVotesPerParticipant === 5);
+  admin.emit('set_options', { ...auth, name: 'Team retro' });
+  await stateWhere(admin, (x) => x.name === 'Team retro');
   await first.stop();
 
   const second = await startApp({ dataDir: first.dataDir });
@@ -198,6 +200,7 @@ test('meetings survive a restart', async (t) => {
   assert.equal(s.topics[0].votes, 1);
   assert.equal(s.phase, 'voting');
   assert.equal(s.config.maxVotesPerParticipant, 5);
+  assert.equal(s.name, 'Team retro');
 
   // The original admin token still works after the restart
   const admin2 = await second.joinAdmin(m);

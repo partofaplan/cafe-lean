@@ -4,6 +4,7 @@
 const COLUMNS = ['todo', 'doing', 'done'];
 const PHASES = ['create', 'voting', 'discuss'];
 const TITLE_MAX = 200;
+const NAME_MAX = 80; // an optional meeting name, shown in headers and on the summary
 const NOTES_MAX = 2000;
 
 const ok = (extra) => ({ ok: true, ...extra });
@@ -23,6 +24,7 @@ function newMeeting({ id, adminTokenHash, config }) {
   return {
     id,
     adminTokenHash,
+    name: '', // optional, set by the host
     topics: [],
     votesByParticipant: new Map(),
     maxVotesPerParticipant: config.maxVotes,
@@ -97,11 +99,11 @@ function phaseOpen(meeting, phase) {
 // visible is left. Direction overrides and zero-width characters are dropped so a title cannot
 // be blank-looking or visually reordered; the cap counts whole characters, never half an emoji.
 // Zero-width joiners stay: family and flag emoji, Persian and Indic text depend on them.
-function cleanTitle(raw) {
+function cleanTitle(raw, max = TITLE_MAX) {
   if (typeof raw !== 'string') return null;
   // eslint-disable-next-line no-control-regex
   const visible = raw.slice(0, 4000).replace(/[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
-  const title = Array.from(visible.replace(/\s+/g, ' ').trim()).slice(0, TITLE_MAX).join('').trim();
+  const title = Array.from(visible.replace(/\s+/g, ' ').trim()).slice(0, max).join('').trim();
   // Joiners are kept (emoji sequences and several scripts need them), but they are not content
   return title.replace(/[\u200c\u200d]/g, '').trim() ? title : null;
 }
@@ -583,7 +585,16 @@ function continueTally(meeting) {
   return tally;
 }
 
-function setOptions(meeting, { hideVotes }) {
+function setOptions(meeting, { hideVotes, name }) {
+  // Validate everything before changing anything
+  let cleanName;
+  if (name !== undefined) {
+    if (typeof name !== 'string') return fail('invalid_option');
+    cleanName = name.trim() === '' ? '' : cleanTitle(name, NAME_MAX);
+    if (cleanName === null) return fail('invalid_option');
+  }
+  if (hideVotes !== undefined && typeof hideVotes !== 'boolean') return fail('invalid_option');
+  if (cleanName !== undefined) meeting.name = cleanName;
   if (hideVotes !== undefined) {
     if (typeof hideVotes !== 'boolean') return fail('invalid_option');
     // Switching it on while people are voting hides from now on; switching it off is the
@@ -604,6 +615,7 @@ function meetingStateForClient(meeting, { participants = 0, people = [] } = {}) 
   }
   return {
     id: meeting.id,
+    name: meeting.name || '',
     topics: meeting.topics.map((t) => ({
       id: t.id,
       title: t.title,
@@ -652,6 +664,7 @@ module.exports = {
   COLUMNS,
   PHASES,
   TITLE_MAX,
+  NAME_MAX,
   newMeeting,
   normalizeVoteRecordValue,
   votesUsed,

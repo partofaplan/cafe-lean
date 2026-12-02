@@ -478,3 +478,40 @@ test('P2-8: after the end the host header says so once, and the timing controls 
   await more(admin, '#reopenMeeting');
   await expect(admin.locator('#adjustTimers')).toBeEnabled();
 });
+
+test('P2-9: an optional meeting name shows on every screen and the summary; one topic is not highlighted twice', async ({ browser, request }) => {
+  const { meetingId, admin, participants: [alice] } = await openMeeting(browser, request);
+  const board = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await board.goto(`/board/${meetingId}`);
+  // Named on the setup page, saved as it is typed
+  await admin.goto(`/setup/${meetingId}`);
+  await admin.locator('#meetingNameInput').fill('Team retro');
+  await expect(admin.locator('#nameSaved')).toHaveText('Saved');
+  await admin.goto(`/admin/${meetingId}`);
+  await expect(admin.locator('.topbar .meeting-name')).toHaveText('Team retro');
+  await expect(admin).toHaveTitle(/^Team retro · /);
+  await expect(board.locator('.topbar .meeting-name')).toHaveText('Team retro');
+  await expect(alice.locator('.topbar .meeting-name')).toHaveText('Team retro');
+  // Renamed by the host from Settings
+  await admin.locator('#adjustTimers').click();
+  await expect(admin.locator('#mName')).toHaveValue('Team retro');
+  await admin.locator('#mName').fill('Sprint 42 retro');
+  await admin.locator('#mSave').click();
+  await expect(board.locator('.topbar .meeting-name')).toHaveText('Sprint 42 retro');
+
+  // One topic, most wanted and longest discussed: it is named once in the highlights
+  await step(admin, 'Start collecting topics');
+  await addTopic(alice, 'Only topic');
+  await step(admin, 'Start voting');
+  await alice.locator('.vote-arrow.up').tap();
+  await expect(admin.locator('#voters')).toHaveText('1');
+  await step(admin, 'Discuss the top topic');
+  await admin.waitForTimeout(1200);
+  await admin.locator('#endNow').click();
+  await admin.locator('#confirmOk').click();
+  const summary = await (await browser.newContext()).newPage();
+  await summary.goto(`/summary/${meetingId}`);
+  await expect(summary.getByRole('heading', { level: 1 })).toHaveText('Sprint 42 retro');
+  await expect(summary.locator('#highlights')).toContainText('Most wanted');
+  await expect(summary.locator('#highlights')).not.toContainText('Longest chat');
+});

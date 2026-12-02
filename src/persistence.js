@@ -1,7 +1,7 @@
 // File-backed persistence for meetings (<dataDir>/state.json).
 const fs = require('fs');
 const path = require('path');
-const { normalizeVoteRecordValue, settleDiscussionTime, COLUMNS, PHASES } = require('./meetings');
+const { normalizeVoteRecordValue, settleDiscussionTime, cleanTitle, COLUMNS, PHASES, NAME_MAX } = require('./meetings');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const { hashToken } = require('./security');
@@ -31,6 +31,7 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
         currentTopicId: m.currentTopicId,
         endedAt: m.endedAt,
         lastPhase: m.lastPhase,
+        name: m.name || '',
         hideVotes: !!m.hideVotes,
         votesRevealed: m.votesRevealed !== false,
         discussingSince: m.discussingSince,
@@ -113,6 +114,7 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
       currentTopicId: byId.has(m.currentTopicId) ? m.currentTopicId : null,
       endedAt: Number(m.endedAt) || null,
       lastPhase: PHASES.includes(m.lastPhase) ? m.lastPhase : (PHASES.includes(m.phase) ? m.phase : null),
+      name: (typeof m.name === 'string' && cleanTitle(m.name, NAME_MAX)) || '',
       hideVotes: m.hideVotes === true,
       votesRevealed: m.votesRevealed !== false,
       discussingSince: Number(m.discussingSince) || null,

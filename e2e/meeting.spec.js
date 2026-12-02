@@ -318,6 +318,8 @@ test('pressing the next-step button twice quickly does one step', async ({ brows
   await step(admin, 'Start collecting topics');
   for (const title of ['One', 'Two', 'Three']) await addTopic(person, title);
   await step(admin, 'Start voting');
+  await person.locator('#list .item', { hasText: 'One' }).locator('.vote-arrow.up').tap();
+  await expect(admin.locator('#voters')).toHaveText('1');
   await expect(admin.locator('#primaryAction')).toHaveText('Discuss the top topic');
   await expect(admin.locator('#primaryAction')).toBeEnabled();
   await admin.locator('#primaryAction').dblclick();

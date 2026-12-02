@@ -235,6 +235,12 @@ function settleUnconfirmedTopic(){
 // Tells the server which topic this screen believed was current, so that two facilitator
 // devices pressing the button together advance by one topic, not two.
 const nextTopic = () => send('next_topic', { from: state.currentTopicId || null });
+// Moving from voting to discussion with no votes at all is almost always a slip
+async function discussTop(){
+  const votes = (state.totals && state.totals.votesCast) || 0;
+  if (votes === 0 && !(await CafeLean.confirm('No one has voted yet. Start discussing anyway?', { okLabel: 'Start discussing', cancelLabel: 'Keep voting' }))) return { ok: false, error: 'cancelled' };
+  return nextTopic();
+}
 
 // Works out the one thing the facilitator most likely wants to do next.
 function nextStep(view){
@@ -258,7 +264,7 @@ function nextStep(view){
     if (!top) return { hint: 'Nothing to vote on. Add a topic, or stop voting.', label: 'Stop voting', run: () => send('end_phase') };
     return {
       hint: view.expired ? 'Voting time is up. Add a minute or start the discussion.' : `${plural(votesCast, 'vote')} from ${voters === 1 ? '1 person' : `${voters} people`} so far.`,
-      urgent: view.expired, label: state.votesHidden ? 'Reveal votes and discuss the top topic' : 'Discuss the top topic', run: nextTopic,
+      urgent: view.expired, label: state.votesHidden ? 'Reveal votes and discuss the top topic' : 'Discuss the top topic', run: discussTop,
     };
   }
   if (view.phase === 'discuss') {
@@ -279,8 +285,8 @@ function nextStep(view){
   if (!top) return { hint: 'Every topic has been discussed.', label: 'End meeting', run: endMeeting };
   // What comes next depends on the step that just finished
   if (state.lastPhase === 'create' || !state.lastPhase) return { hint: 'Topics are in. Time to vote.', label: 'Start voting', run: () => send('start_phase', { phase: 'voting' }) };
-  if (state.votesHidden) return { hint: 'Voting has stopped. Totals stay hidden until the discussion starts.', label: 'Reveal votes and discuss the top topic', run: nextTopic };
-  return { hint: `Up next: ${top.title}`, label: state.lastPhase === 'voting' ? 'Discuss the top topic' : 'Discuss next topic', run: nextTopic };
+  if (state.votesHidden) return { hint: 'Voting has stopped. Totals stay hidden until the discussion starts.', label: 'Reveal votes and discuss the top topic', run: discussTop };
+  return { hint: `Up next: ${top.title}`, label: state.lastPhase === 'voting' ? 'Discuss the top topic' : 'Discuss next topic', run: state.lastPhase === 'voting' ? discussTop : nextTopic };
 }
 async function endMeeting(){
   const left = inColumn('todo').length;
@@ -291,11 +297,21 @@ async function endMeeting(){
 let currentStep = null;
 const primary = $('primaryAction');
 let stepRunning = false;
+// Right after the meeting moves on, the big button (now showing the next step, in the same
+// place) ignores clicks for a moment, so a double-click cannot skip a step
+const SETTLE_MS = 1000;
+let settledAt = 0;
+let stageKey = null;
+function settle(){
+  settledAt = Date.now() + SETTLE_MS;
+  setTimeout(render, SETTLE_MS + 20);
+}
 primary.onclick = async () => {
-  if (!currentStep || primary.disabled || stepRunning) return;
+  if (!currentStep || primary.disabled || stepRunning || Date.now() < settledAt) return;
   stepRunning = true; primary.disabled = true;
   const result = await currentStep.run();
   stepRunning = false;
+  if (!result || result.ok !== false) settle();
   // Another device got there first: nothing to report, the screen already shows the new state
   if (result && result.ok === false && result.error === 'stale') { /* ignored */ }
   render();
@@ -368,7 +384,11 @@ function render(){
   $('nextHint').classList.toggle('urgent', !!currentStep.urgent);
   primary.textContent = currentStep.label;
   // Never look pressable while a step is in flight, or while nothing can be sent
-  primary.disabled = !!currentStep.disabled || stepRunning || CafeLean.isOffline();
+  // A move made on another device also counts as the meeting moving on
+  const stage = `${state.phase}|${state.lastPhase}|${state.currentTopicId}|${state.ended}`;
+  if (stageKey !== null && stage !== stageKey && Date.now() >= settledAt) settle();
+  stageKey = stage;
+  primary.disabled = !!currentStep.disabled || stepRunning || CafeLean.isOffline() || Date.now() < settledAt;
   // Decisions for the topic on the table are one tap away, wherever the list is scrolled to
   const onTable = currentTopic();
   $('currentNotes').hidden = !onTable;

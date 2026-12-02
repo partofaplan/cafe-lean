@@ -55,11 +55,16 @@ async function addTopic(page, title) {
 }
 
 // Presses the facilitator's big "next step" button, checking it offers what the test expects.
+// Starting the discussion with no votes cast asks first; tests that do it on purpose say yes.
 async function step(admin, label) {
   const button = admin.locator('#primaryAction');
   await expect(button).toHaveText(label);
   await expect(button).toBeEnabled();
   await button.click();
+  if (/discuss the top topic/i.test(label)) {
+    const confirm = admin.locator('#confirmText', { hasText: 'No one has voted yet' });
+    if (await confirm.waitFor({ timeout: 400 }).then(() => true, () => false)) await admin.locator('#confirmOk').click();
+  }
 }
 
 // Uses one of the manual controls kept under "More".

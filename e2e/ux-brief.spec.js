@@ -288,3 +288,73 @@ test('P1-5: a pause is shown on every screen and announced to participants', asy
   for (const page of [alice, board, admin]) await expect(page.locator('.paused-badge')).toBeHidden();
   await expect(alice.locator('#phaseBanner')).toHaveText('Add the topics you want to talk about.');
 });
+
+test('P1-6: the host header never overlaps itself, whatever the width and however long the title', async ({ browser, request }) => {
+  const { admin, participants: [alice] } = await openMeeting(browser, request);
+  const spaced = 'Should we finally replace the deployment pipeline that everyone complains about with something that does not need a manual approval at three in the morning?!'.slice(0, 150);
+  const unbroken = 'Pneumonoultramicroscopicsilicovolcanoconiosis'.repeat(4).slice(0, 150);
+  await step(admin, 'Start collecting topics');
+  // A short label is left alone: no tooltip, no extra tab stop
+  await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
+  await expect(admin.locator('#phaseLabel')).not.toHaveAttribute('title', /./);
+  await expect(admin.locator('#phaseLabel')).not.toHaveAttribute('tabindex', /./);
+  await addTopic(alice, unbroken);
+  await addTopic(alice, spaced);
+  await step(admin, 'Start voting');
+  await alice.locator('.vote-arrow.up').first().tap();
+  await expect(admin.locator('#voters')).toHaveText('1');
+
+  const parts = ['#stepper', '.deck-clock', '#phaseLabel', '.hint-row', '#primaryAction', '.deck-tools'];
+  async function checkLayout(title) {
+    for (const [width, height] of [[1440, 900], [1280, 900], [900, 800], [390, 844]]) {
+      await admin.setViewportSize({ width, height });
+      const boxes = await admin.evaluate((sels) => sels.map((s) => {
+        const r = document.querySelector(s).getBoundingClientRect();
+        return { s, x: r.x, y: r.y, w: r.width, h: r.height };
+      }), parts);
+      const shown = boxes.filter((b) => b.w > 0 && b.h > 0);
+      for (let i = 0; i < shown.length; i++) {
+        for (let j = i + 1; j < shown.length; j++) {
+          const a = shown[i], b = shown[j];
+          const overlap = a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1;
+          expect(overlap, `${a.s} overlaps ${b.s} at ${width}px with "${title.slice(0, 20)}…"`).toBe(false);
+        }
+      }
+      // At most two lines of title, the rest on hover and focus; nothing wider than the screen
+      const label = admin.locator('#phaseLabel');
+      const lines = await label.evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight));
+      expect(lines, `label lines at ${width}px`).toBeLessThanOrEqual(2.05);
+      // Cut short, it offers the whole title on hover and as a tab stop; whole already, neither
+      const cut = await label.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+      if (width === 390) expect(cut).toBe(true);
+      if (cut) {
+        await expect(label).toHaveAttribute('title', `Discussing: ${title}`);
+        await expect(label).toHaveAttribute('tabindex', '0');
+      } else {
+        await expect(label).not.toHaveAttribute('title', /./);
+        await expect(label).not.toHaveAttribute('tabindex', /./);
+      }
+      expect(await admin.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+  }
+
+  await step(admin, 'Discuss the top topic');
+  const first = (await admin.locator('#phaseLabel').textContent()).replace('Discussing: ', '');
+  expect([spaced, unbroken]).toContain(first);
+  await checkLayout(first);
+  await step(admin, 'Next topic');
+  const second = first === spaced ? unbroken : spaced;
+  await expect(admin.locator('#phaseLabel')).toHaveText(`Discussing: ${second}`);
+  await checkLayout(second);
+
+  // Keyboard focus shows the whole title
+  await admin.setViewportSize({ width: 1280, height: 900 });
+  const label = admin.locator('#phaseLabel');
+  const clamped = await label.evaluate((el) => el.clientHeight);
+  await label.focus();
+  await admin.keyboard.press('Shift+Tab');
+  await admin.keyboard.press('Tab');
+  await expect(label).toBeFocused();
+  expect(await label.evaluate((el) => el.clientHeight)).toBeGreaterThan(clamped);
+
+});

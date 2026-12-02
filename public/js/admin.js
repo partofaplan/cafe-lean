@@ -351,6 +351,18 @@ document.addEventListener('click', (e) => { if (!$('moreMenu').contains(e.target
 let durations = { create: 5, voting: 3, discuss: 5 };
 let voteLimit = 3;
 
+// The label stops at two lines. When that hides part of it, the full text is offered on hover
+// (title) and the label can take keyboard focus, which shows it whole.
+function showLabel(text){
+  const el = $('phaseLabel');
+  if (el.textContent !== text) el.textContent = text;
+  if (document.activeElement === el) return; // unclamped while focused: measuring now would mislead
+  const cut = el.scrollHeight > el.clientHeight + 1;
+  if (cut) { el.setAttribute('tabindex', '0'); el.title = text; }
+  else { el.removeAttribute('tabindex'); el.removeAttribute('title'); }
+}
+window.addEventListener('resize', () => showLabel($('phaseLabel').textContent));
+
 function updatePhaseUI(){
   const view = timerView(state);
   let label = view.label;
@@ -358,7 +370,7 @@ function updatePhaseUI(){
   if (view.phase === 'discuss' && current) label = `Discussing: ${current.title}${view.expired ? ' (time is up)' : ''}`;
   else if (view.paused) label = view.name; // the badge says it is paused
   if (state && state.ended) label = 'Meeting ended';
-  $('phaseLabel').textContent = label;
+  showLabel(label);
   $('phaseTime').textContent = view.clock;
   $('phaseProgressBar').style.width = `${view.percent}%`;
   if (state) CafeLean.showPhase(state, view);

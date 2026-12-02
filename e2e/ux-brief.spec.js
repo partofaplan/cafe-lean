@@ -465,3 +465,16 @@ test('P2-7: a bad link lands on a friendly page that can still get you into a me
   await page.locator('#joinBtn').click();
   await expect(page).toHaveURL(new RegExp(`/join/${meetingId}$`));
 });
+
+test('P2-8: after the end the host header says so once, and the timing controls are off until reopened', async ({ browser, request }) => {
+  const { admin, participants: [alice] } = await openMeeting(browser, request);
+  await step(admin, 'Start collecting topics');
+  await addTopic(alice, 'Left over');
+  await admin.locator('#endNow').click();
+  await admin.locator('#confirmOk').click();
+  await expect(admin.locator('#phaseLabel')).toHaveText('Meeting ended');
+  await expect(admin.locator('#nextHint')).toHaveText('To carry on, use Reopen under More.');
+  for (const id of ['#adjustTimers', '#pauseResume', '#addMin']) await expect(admin.locator(id)).toBeDisabled();
+  await more(admin, '#reopenMeeting');
+  await expect(admin.locator('#adjustTimers')).toBeEnabled();
+});

@@ -259,7 +259,7 @@ function nextStep(view){
   const voters = (state.totals && state.totals.voters) || 0;
   const addMinute = () => send('add_minute');
   // Once it is over, the useful next thing is what was said; reopening lives under More
-  if (state.ended) return { hint: 'Meeting ended. To carry on, use Reopen under More.', label: 'See the meeting summary', run: () => { location.href = `/summary/${meetingId}`; } };
+  if (state.ended) return { hint: 'To carry on, use Reopen under More.', label: 'See the meeting summary', run: () => { location.href = `/summary/${meetingId}`; } };
   if (view.phase === 'create') {
     const count = state.topics.length;
     if (count === 0 && view.expired) return { hint: 'Time is up and there are no topics yet. Add a minute, or add one yourself.', urgent: true, label: 'Add 1 minute', run: addMinute };
@@ -431,8 +431,9 @@ function render(){
 
   const timerActive = !!view.phase;
   $('pauseResume').textContent = state.phasePaused && !view.expired ? 'Resume' : 'Pause';
-  $('pauseResume').disabled = !timerActive || view.expired;
-  $('addMin').disabled = !timerActive;
+  $('pauseResume').disabled = !timerActive || view.expired || !!state.ended;
+  $('addMin').disabled = !timerActive || !!state.ended;
+  $('adjustTimers').disabled = !!state.ended; // nothing left to time once it is over (Reopen brings it back)
   $('addMin').classList.toggle('nudge', !!view.expired); // time is up: this is how to keep going
   $('endPhase').disabled = !timerActive;
   $('voteLimit').textContent = voteLimit;

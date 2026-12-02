@@ -91,9 +91,26 @@ async function createMeeting(meetingId){
 
 $('startBtn').addEventListener('click', () => createMeeting());
 
+// Only letters and numbers can go in, as they are typed or pasted, so the hint is all anyone needs
+$('customCode').addEventListener('input', (e) => {
+  const input = e.target;
+  const typed = input.value;
+  const clean = norm(typed).slice(0, 12);
+  if (clean !== typed) {
+    const caret = norm(typed.slice(0, input.selectionStart ?? typed.length)).length;
+    input.value = clean;
+    input.setSelectionRange(Math.min(caret, clean.length), Math.min(caret, clean.length));
+  }
+  mark(input, false); showError($('startError'), '');
+});
+
 $('customForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const meetingId = norm($('customCode').value);
-  if (meetingId.length < 4 || meetingId.length > 12) return showError($('startError'), 'Use 4 to 12 letters or numbers for your code.');
-  createMeeting(meetingId);
+  const input = $('customCode');
+  const meetingId = norm(input.value);
+  if (meetingId.length < 4) {
+    mark(input, true);
+    return showError($('startError'), meetingId ? `Add ${4 - meetingId.length} more.` : 'Type a code first.');
+  }
+  createMeeting(meetingId.slice(0, 12));
 });

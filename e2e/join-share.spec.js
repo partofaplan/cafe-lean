@@ -74,9 +74,14 @@ test.describe('landing page', () => {
     await request.post('/api/create-with-id', { data: { meetingId: 'TAKEN88' } });
     await page.goto('/');
     await page.locator('#customDetails summary').click();
-    await page.locator('#customCode').fill('abc');
+    // Anything but letters and numbers never makes it into the box
+    await page.locator('#customCode').pressSequentially('a-b c!');
+    await expect(page.locator('#customCode')).toHaveValue('ABC');
     await page.locator('#customBtn').click();
-    await expect(page.locator('#startError')).toContainText('4 to 12 letters or numbers');
+    await expect(page.locator('#startError')).toHaveText('Add 1 more.');
+    await expect(page.locator('#customCode')).toHaveAttribute('aria-invalid', 'true');
+    await page.locator('#customCode').pressSequentially('d');
+    await expect(page.locator('#startError')).toHaveText('');
     await page.locator('#customCode').fill('taken88');
     await page.locator('#customBtn').click();
     await expect(page.locator('#startError')).toContainText('TAKEN88 is already in use');

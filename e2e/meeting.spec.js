@@ -301,7 +301,8 @@ test('keyboard shortcuts act on a second press: N runs the next step and P pause
   await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
   await admin.locator('body').press('p');
   await admin.locator('body').press('p');
-  await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics (paused)');
+  await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
+  await expect(admin.locator('.paused-badge')).toBeVisible();
   await expect(admin.locator('#pauseResume')).toHaveText('Resume');
   await admin.locator('body').press('p');
   await admin.locator('body').press('p');

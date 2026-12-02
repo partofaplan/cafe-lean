@@ -273,3 +273,18 @@ test('P1-4: the board puts the most-voted topics first as votes come in, and the
   await expect(board.locator('#todo .card .title')).toHaveText(['Third', 'Second', 'First']);
   await expect(admin.locator('#todo .card .title')).toHaveText(['First', 'Second', 'Third']);
 });
+
+test('P1-5: a pause is shown on every screen and announced to participants', async ({ browser, request }) => {
+  const { meetingId, admin, participants: [alice] } = await openMeeting(browser, request);
+  const board = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await board.goto(`/board/${meetingId}`);
+  await step(admin, 'Start collecting topics');
+  for (const page of [alice, board, admin]) await expect(page.locator('.paused-badge')).toBeHidden();
+  await admin.locator('#pauseResume').click();
+  for (const page of [alice, board, admin]) await expect(page.locator('.paused-badge')).toBeVisible();
+  await expect(alice.locator('#phaseBanner')).toHaveText('Paused by the host. Add the topics you want to talk about.');
+  await expect(alice.locator('#phaseBanner')).toHaveAttribute('aria-live', 'polite');
+  await admin.locator('#pauseResume').click();
+  for (const page of [alice, board, admin]) await expect(page.locator('.paused-badge')).toBeHidden();
+  await expect(alice.locator('#phaseBanner')).toHaveText('Add the topics you want to talk about.');
+});

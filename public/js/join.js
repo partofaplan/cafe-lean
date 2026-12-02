@@ -143,6 +143,11 @@ function refreshRemaining(view){
 // ----- What is happening, in plain words -----
 function bannerText(view){
   if (state.ended) return 'The meeting has ended. Thank you for taking part!';
+  // (said first, so it is also what a screen reader hears)
+  if (view.paused) return `Paused by the host. ${activeText(view)}`;
+  return activeText(view);
+}
+function activeText(view){
   if (!view.phase) {
     return state.topics.length === 0
       ? 'You are in. Waiting for the host to start.'

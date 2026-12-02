@@ -226,6 +226,10 @@ textarea { min-height: 140px; resize: vertical; }
 [data-timer="idle"] .statusbar .timer-clock, [data-timer="idle"] .deck .timer-clock { display: none; }
 [data-timer="expired"] .timer-clock { color: var(--danger); }
 [data-timer="paused"] .timer-clock { color: var(--text-muted); }
+.paused-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 2px solid var(--outline); border-radius: 999px; background: var(--sun); color: var(--on-color); font: 700 0.875rem/1.2 var(--font-display); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+.paused-badge::before { content: "\23F8\FE0E"; }
+.statusbar-top .paused-badge { margin-left: auto; margin-right: 8px; }
+.board-clock .paused-badge { font-size: clamp(0.9375rem, 1.3vw, 1.375rem); margin-top: 4px; }
 .progress { position: relative; height: 14px; background: var(--surface-3); border: 2px solid var(--outline); border-radius: 999px; overflow: hidden; }
 .progress .bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.4s linear; }
 [data-phase="create"] .progress .bar { background: var(--create); }

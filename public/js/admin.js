@@ -355,7 +355,8 @@ function updatePhaseUI(){
   const view = timerView(state);
   let label = view.label;
   const current = state && topicById(state.currentTopicId);
-  if (view.phase === 'discuss' && current) label = `Discussing: ${current.title}${view.status ? ` (${view.status})` : ''}`;
+  if (view.phase === 'discuss' && current) label = `Discussing: ${current.title}${view.expired ? ' (time is up)' : ''}`;
+  else if (view.paused) label = view.name; // the badge says it is paused
   if (state && state.ended) label = 'Meeting ended';
   $('phaseLabel').textContent = label;
   $('phaseTime').textContent = view.clock;

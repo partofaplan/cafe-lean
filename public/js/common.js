@@ -397,6 +397,8 @@ window.CafeLean = (function(){
   function showPhase(state, view){
     document.body.dataset.phase = state.ended ? 'ended' : (view.phase || 'idle');
     document.body.dataset.timer = !view.phase ? 'idle' : (view.expired ? 'expired' : (view.paused ? 'paused' : 'running'));
+    // Everyone can see that the clock is stopped on purpose, not frozen
+    for (const badge of document.querySelectorAll('.paused-badge')) badge.hidden = !view.paused;
     // The coffee cup empties as the timer runs down, the mascot follows the mood of the
     // meeting, the chime rings once when time runs out, and the end gets confetti.
     document.body.style.setProperty('--timer-left', `${100 - view.percent}%`);

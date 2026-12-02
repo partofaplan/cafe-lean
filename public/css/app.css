@@ -296,6 +296,9 @@ textarea { min-height: 140px; resize: vertical; }
 .topic-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .topic-foot .topic-meta { margin-top: 0; }
 .vote-box { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+/* On the host's cards the control sits on its own row, above the card's buttons */
+.host-vote { margin: 12px 0 0; justify-content: flex-end; }
+.deck-tools .votes-left { font-size: 0.9375rem; }
 .vote-arrow { display: inline-flex; align-items: center; justify-content: center; width: 54px; height: 48px; border-radius: 14px; border: var(--bw) solid var(--outline); background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); cursor: pointer; transition: transform 0.08s, box-shadow 0.08s; }
 .vote-arrow .icon { width: 24px; height: 24px; stroke-width: 3; }
 .vote-arrow.up { background: var(--accent); color: var(--on-color); }

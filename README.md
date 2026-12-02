@@ -5,7 +5,7 @@
 Run a [Lean Coffee](https://leancoffee.org/) in a browser: everyone suggests topics from their phone, votes on what matters, and the group talks through the top ones against a timer. No accounts and nothing to install for participants.
 
 - **Participants** open a link (or scan the code on the board) and follow along: add topics, drop their votes (coffee beans) on the ones they care about, send reactions while a topic is discussed, and say whether to keep going when time runs out. Everyone gets a friendly nickname for the meeting (or types their own name); topics and votes stay anonymous.
-- **The facilitator** has one button that always offers the next step, plus pause, add a minute, notes and settings.
+- **The facilitator** has one button that always offers the next step, plus pause, add a minute, notes and settings, and can vote from the same screen.
 - **The board** goes on a shared screen: how to join, a coffee-cup timer that empties, what is being discussed, who is here, and the reactions floating by.
 - **The summary** at the end lists what was discussed with votes, time spent and notes, ready to paste into a chat or email (or download as Markdown).
 
@@ -116,7 +116,7 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 
 - **Facilitator:** creating a meeting returns an admin token once. Only its SHA-256 hash is stored. A browser proves it holds the token when it connects; after that the connection is the facilitator and the token is not sent again.
 - **Participants:** opening `/join/:MEETING_ID` sets one signed, HttpOnly cookie that identifies the browser. Who that browser is inside a meeting is derived on the server from the cookie, the meeting and its creation time, so one browser has one ballot however many tabs or connections it opens, identities cannot be linked across meetings, and nothing carries over to a later meeting that reuses a code.
-- **What anonymous voting cannot prevent:** someone who clears cookies (or scripts fresh ones) gets a new ballot. The per-address limit on new browsers bounds the rate, and the facilitator screen shows how many different people the votes came from next to how many are connected, so a stuffed tally stands out. Preventing it entirely would need sign-in.
+- **What anonymous voting cannot prevent:** someone who clears cookies (or scripts fresh ones) gets a new ballot. The per-address limit on new browsers bounds the rate, and the facilitator screen shows how many different people the votes came from next to how many are connected, so a stuffed tally stands out (the host has one ballot of their own, the same on every device they run the meeting from, and counts as one more person there). Preventing it entirely would need sign-in.
 - **Everyone else** (the board, or a facilitator page without the token) is read-only.
 - All socket messages are validated; malformed input is rejected, never thrown. Events are rate limited per connection and per address, connections are capped per address and per meeting, and state updates to a meeting are merged to a few per second, so load from one source stays bounded. These are application-level limits; a public deployment should still sit behind a platform that limits connections and bandwidth.
 - Responses carry a Content-Security-Policy that only allows same-origin scripts, plus the standard hardening headers.

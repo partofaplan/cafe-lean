@@ -138,11 +138,14 @@ test('participant identity cannot be chosen or multiplied by the client', async 
     await attempt(app.connect(), 'not joined');
   });
 
-  await t.test('viewers and facilitators have no ballot', async () => {
+  await t.test('viewers have no ballot (the host has exactly one: see the host ballot tests)', async () => {
     const viewer = app.connect();
     await call(viewer, 'join', { meetingId: m.meetingId, role: 'viewer', id: 'made-up' });
     await attempt(viewer, 'viewer');
-    await attempt(admin, 'admin', { mayAddTopics: true }); // the facilitator may add topics, but has no ballot
+    // Claiming to be the host without the key is a viewer like any other
+    const impostor = app.connect();
+    await call(impostor, 'join', { meetingId: m.meetingId, role: 'admin', adminToken: 'not-the-key' });
+    await attempt(impostor, 'host without the key');
   });
 
   await t.test('claiming the participant role without a server-issued cookie gives a viewer', async () => {

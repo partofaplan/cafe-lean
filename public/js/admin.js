@@ -423,6 +423,8 @@ function render(){
   $('startVote').textContent = state.lastPhase === 'voting' || state.lastPhase === 'discuss' ? 'Vote again' : 'Start voting';
   $('reopenMeeting').hidden = !state.ended;
   $('endNow').hidden = !!state.ended;
+  $('showQr').hidden = !!state.ended; // nobody left to invite
+  if (state.ended && qrDialog.isOpen()) qrDialog.close();
   const reactionsOn = !(state.config && state.config.reactions === false);
   $('reactionsToggle').setAttribute('aria-checked', String(reactionsOn));
   $('reactionsState').textContent = reactionsOn ? 'On' : 'Off';
@@ -638,6 +640,7 @@ const qrDialog = CafeLean.dialog($('qrOverlay'));
 $('showQr').onclick = () => {
   CafeLean.showQr($('joinQr'), joinUrl, 'QR code to join this meeting');
   $('joinUrlBig').textContent = CafeLean.shortUrl(joinUrl);
+  $('joinCodeBig').textContent = meetingId;
   qrDialog.open($('qrClose'));
 };
 $('qrClose').onclick = () => qrDialog.close();

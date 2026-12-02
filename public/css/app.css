@@ -549,6 +549,10 @@ html:has(.statusbar) { scroll-padding-top: 130px; }
 .qr { width: 132px; flex: none; padding: 6px; border-radius: 12px; background: #ffffff; border: var(--bw) solid #26180f; line-height: 0; }
 .qr svg { width: 100%; height: auto; display: block; }
 .qr-lg { width: min(300px, 70vw); margin: 12px auto; }
+/* The code itself, big enough to read across a room and type in */
+.code-big { display: flex; flex-direction: column; align-items: center; margin: 4px 0 0; }
+.code-big-label { font: 700 0.875rem/1.2 var(--font-display); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
+.code-big-value { font: 800 clamp(2.75rem, 12vw, 4.5rem)/1 var(--font-display); letter-spacing: 0.12em; margin-right: -0.12em; }
 /* The QR script did not load: a readable message instead of an empty white box */
 .qr.qr-missing { width: auto; max-width: 300px; padding: 10px 12px; background: transparent; border: 2px dashed var(--text-muted); color: var(--text-muted); font-size: 0.9375rem; line-height: 1.4; }
 .join-note { margin-top: 6px; font-size: 0.9375rem; font-weight: 600; color: var(--text-muted); }

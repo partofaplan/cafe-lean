@@ -145,8 +145,15 @@ test.describe('sharing', () => {
     await admin.locator('#showQr').click();
     const joinUrl = new URL(`/join/${meetingId}`, admin.url()).href;
     expect(await scanQr(admin.locator('#joinQr'))).toBe(joinUrl);
+    // The code itself, in type large enough to read out and type in
+    await expect(admin.locator('#joinCodeBig')).toHaveText(meetingId);
+    expect(parseFloat(await admin.locator('#joinCodeBig').evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(44);
     await admin.keyboard.press('Escape');
     await expect(admin.locator('#qrOverlay')).toBeHidden();
+    // Once the meeting is over there is nobody left to invite
+    await admin.locator('#endNow').click();
+    await admin.locator('#confirmOk').click();
+    await expect(admin.locator('#showQr')).toBeHidden();
   });
 
   test('setup offers a code to move the facilitator role to a phone, without sending the key anywhere', async ({ browser, request }) => {

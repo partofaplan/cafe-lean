@@ -66,9 +66,10 @@
       <section id="createCard" class="card" hidden>
         <label for="topicInput" class="sr-only">Add a topic</label>
         <form id="createForm" class="inline-form" novalidate>
-          <input id="topicInput" type="text" maxlength="200" autocomplete="off" placeholder="Add a topic…" />
+          <input id="topicInput" type="text" maxlength="200" autocomplete="off" placeholder="Add a topic…" aria-describedby="topicError" />
           <button id="submitBtn" class="btn btn-primary" type="submit"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus"></use></svg>Add</button>
         </form>
+        <div id="topicError" class="error-text" role="alert"></div>
         <p class="hint">Nobody sees who added what.</p>
       </section>
       <h2 class="section-title">Topics <span id="topicCount" class="count">0</span></h2>

@@ -31,7 +31,7 @@ let joined = false;
 const socket = CafeLean.connect({
   role: 'admin',
   getToken: () => candidateKey || activeKey,
-  onStatus: () => render(),
+  onStatus: (online) => { render(); if (online && pendingTopics.length) setTimeout(sendTopics, 0); },
   onJoined: (res) => {
     const accepted = !!res.ok && res.role === 'admin';
     if (candidateKey) {
@@ -209,26 +209,34 @@ function renderMyVotes(view){
   $('myVotesText').textContent = left === 0 ? 'You have used your votes' : `You have ${plural(left, 'vote')} left`;
 }
 
-// The facilitator can add a topic at any time
+// The facilitator can add a topic at any time. As on the participant screen, each topic leaves
+// the box the moment Enter is pressed and is sent in order, so typing fast cannot lose one.
+const pendingTopics = [];
 let addingTopic = false;
-$('addTopicForm').addEventListener('submit', async (e) => {
+$('addTopicForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (addingTopic) return; // Enter pressed twice must not add the topic twice
   const input = $('addTopicInput');
   const title = input.value.trim(); if (!title) return;
-  addingTopic = true;
-  const res = await send('submit_topic', { title });
-  addingTopic = false;
-  if (res.ok) input.value = '';
-  // No answer (the connection stalled): if the topic turns up in the list it was added after all
-  else if (res.error === 'unknown') unconfirmedTitle = title.replace(/\s+/g, ' ');
+  input.value = '';
+  pendingTopics.push(title);
+  sendTopics();
 });
-let unconfirmedTitle = null;
-function settleUnconfirmedTopic(){
-  if (!unconfirmedTitle || !state.topics.some((t) => t.title === unconfirmedTitle)) return;
+async function sendTopics(){
+  if (addingTopic) return;
+  addingTopic = true;
   const input = $('addTopicInput');
-  if (input.value.trim().replace(/\s+/g, ' ') === unconfirmedTitle) input.value = '';
-  unconfirmedTitle = null;
+  while (pendingTopics.length) {
+    const title = pendingTopics[0];
+    const res = await send('submit_topic', { title });
+    if (res.ok) { pendingTopics.shift(); continue; }
+    // No connection or no answer: keep it and send it again when the connection is back
+    // (the same waiting topic sent twice is added once)
+    if (res.error === 'unknown' || res.error === 'offline') break;
+    const refused = pendingTopics.splice(0);
+    if (!input.value.trim()) input.value = refused[0];
+    break;
+  }
+  addingTopic = false;
 }
 
 // ----- The guided next step -----
@@ -483,7 +491,6 @@ socket.on('state', (next) => {
   if (state.config && typeof state.config.maxVotesPerParticipant === 'number') voteLimit = state.config.maxVotesPerParticipant;
   preloadTimersModal();
   checkTopicDialog();
-  settleUnconfirmedTopic();
   render();
 });
 

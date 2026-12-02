@@ -258,18 +258,25 @@ test('an action whose answer never arrives is reported as unknown, not refused, 
   // The connection stalls after the topic has reached the server: the answer is lost
   await alice.evaluate(() => {
     const emit = socket.emit.bind(socket);
-    socket.emit = (event, payload, ack) => (event === 'submit_topic' ? emit(event, payload, () => {}) : emit(event, payload, ack));
+    let lost = false; // only the first answer is lost, as in a real stall
+    socket.emit = (event, payload, ack) => {
+      if (event === 'submit_topic' && !lost) { lost = true; return emit(event, payload, () => {}); }
+      return emit(event, payload, ack);
+    };
   });
   await alice.locator('#topicInput').fill('Roadmap for Q3');
   await alice.locator('#submitBtn').tap();
   await expect(admin.locator('#todo .card')).toHaveCount(1); // the server did add it
-  // After four seconds the page shows the connection bar and reconnects; the list that comes
-  // back settles the question: the topic is there, so the box is cleared and it is confirmed
+  // After four seconds the page shows the connection bar and says the topic is waiting
   await expect(alice.locator('#offlineBar')).toBeVisible({ timeout: 8000 });
+  await expect(alice.locator('#topicError')).toHaveText('Not sent yet. It will be added when the connection is back.');
+  // Once reconnected it is sent again; the server recognises it, so there is still one
   await expect(alice.locator('#offlineBar')).toBeHidden({ timeout: 15_000 });
-  await expect(alice.locator('#list .item')).toHaveCount(1);
-  await expect(alice.locator('#topicInput')).toHaveValue('');
   await expect(alice.locator('.toast.success').last()).toHaveText('Topic added');
+  await expect(alice.locator('#topicError')).toHaveText('');
+  await expect(alice.locator('#list .item')).toHaveCount(1);
+  await expect(admin.locator('#todo .card')).toHaveCount(1);
+  await expect(alice.locator('#topicInput')).toHaveValue('');
   // Typing it again anyway does not create a second copy
   await alice.evaluate(() => { delete socket.emit; });
   await alice.locator('#topicInput').fill('Roadmap for Q3');

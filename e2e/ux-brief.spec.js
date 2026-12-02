@@ -107,3 +107,34 @@ test('P0-4: notes typed in the dialog survive Escape, a click outside and Done',
   await summary.goto(`/summary/${meetingId}`);
   await expect(summary.locator('.summary-list .notes')).toHaveText('Decision: move in April');
 });
+
+test('P0-5: five topics submitted as fast as possible all arrive, from a participant and from the host', async ({ browser, request }) => {
+  const { meetingId, admin, participants: [alice] } = await openMeeting(browser, request);
+  const board = await (await browser.newContext()).newPage();
+  await board.goto(`/board/${meetingId}`);
+  await step(admin, 'Start collecting topics');
+  for (let i = 1; i <= 5; i += 1) {
+    await alice.locator('#topicInput').fill(`Fast topic ${i}`);
+    await alice.locator('#topicInput').press('Enter');
+  }
+  for (const page of [alice, board]) await expect(page.locator('.topic', { hasText: 'Fast topic' })).toHaveCount(5);
+  await expect(admin.locator('#todo .card', { hasText: 'Fast topic' })).toHaveCount(5);
+  await expect(alice.locator('#topicInput')).toHaveValue('');
+  for (let i = 1; i <= 5; i += 1) {
+    await admin.locator('#addTopicInput').fill(`Host topic ${i}`);
+    await admin.locator('#addTopicInput').press('Enter');
+  }
+  await expect(board.locator('.topic', { hasText: 'Host topic' })).toHaveCount(5);
+  await expect(admin.locator('#addTopicInput')).toHaveValue('');
+});
+
+test('P0-5: a topic the server refuses stays in the box with the reason under it', async ({ browser, request }) => {
+  const { admin, participants: [alice] } = await openMeeting(browser, request);
+  await step(admin, 'Start collecting topics');
+  for (let i = 1; i <= 10; i += 1) await addTopic(alice, `Allowed ${i}`); // ten each
+  await alice.locator('#topicInput').fill('One too many');
+  await alice.locator('#topicInput').press('Enter');
+  await expect(alice.locator('#topicError')).toHaveText('You have added the maximum number of topics.');
+  await expect(alice.locator('#topicInput')).toHaveValue('One too many');
+  await expect(alice.locator('#topicInput')).toHaveAttribute('aria-invalid', 'true');
+});

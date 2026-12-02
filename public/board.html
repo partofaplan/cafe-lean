@@ -19,7 +19,7 @@
   <body class="page-board">
     <header class="topbar board-top">
       <a class="brand" href="/"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#coffee"></use></svg><span>Cafe Lean</span></a>
-      <span class="code-chip">Meeting <strong id="code"></strong></span>
+      <div class="board-id"><span class="code-chip">Meeting <strong id="code"></strong></span><span id="meetingName" class="meeting-name" hidden></span></div>
       <ol id="stepper" class="stepper" aria-label="Meeting steps">
           <li data-step="create"><span class="step-num">1</span><span class="step-name">Topics</span></li>
           <li data-step="voting"><span class="step-num">2</span><span class="step-name">Vote</span></li>
@@ -29,7 +29,7 @@
         <span class="cup-wrap" aria-hidden="true"><span class="cup"><span class="cup-fill"></span></span></span>
         <div class="board-clock">
           <div id="phaseLabel" class="timer-label">Connecting…</div>
-          <div class="timer-clock" role="timer" aria-label="Time left"><span id="phaseTime"></span></div>
+          <div class="timer-clock" role="timer" aria-label="Time left"><span id="phaseTime"></span></div><span class="paused-badge" hidden>Paused</span>
           <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
         </div>
       </div>

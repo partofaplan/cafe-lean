@@ -62,9 +62,10 @@ test('the mascot follows the meeting and the cup empties with the timer', async 
   // (the level glides, so wait for it to settle rather than measuring mid-way)
   const cup = await alice.locator('.statusbar .cup').boundingBox();
   await expect.poll(async () => (await alice.locator('.statusbar .cup-fill').boundingBox()).height).toBeLessThan(cup.height * 0.62);
-  await more(admin, '#endMeeting');
+  // Ending with the topic cut short: a contented face, not a party (that is for a meeting that got through everything)
+  await admin.locator('#endNow').click();
   await admin.locator('#confirmOk').click();
-  await expect(mood).toHaveAttribute('data-mood', 'party');
+  await expect(mood).toHaveAttribute('data-mood', 'happy');
 });
 
 test('reactions float across every screen while a topic is discussed', async ({ browser, request }) => {
@@ -97,11 +98,15 @@ test('the end of a meeting is celebrated once, and people who want less motion a
   await calm.goto(`/join/${meetingId}`);
   await step(admin, 'Start collecting topics');
   await addTopic(alice, 'Almost done');
+  await step(admin, 'Start voting');
+  await step(admin, 'Discuss the top topic');
+  await step(admin, 'Finish topic'); // every topic covered: this one earns the confetti
   await expect(alice.locator('.confetti')).toHaveCount(0);
-  await more(admin, '#endMeeting');
+  await admin.locator('#endNow').click();
   await admin.locator('#confirmOk').click();
   await expect(alice.locator('#phaseBanner')).toContainText('The meeting has ended');
   expect(await alice.locator('.confetti-layer .confetti').count()).toBeGreaterThan(20);
+  await expect(alice.locator('.statusbar ~ main svg.mascot, .coach svg.mascot').first()).toHaveAttribute('data-mood', 'party');
   expect(await calm.locator('.confetti').count()).toBe(0);
   await expect(calm.locator('#phaseBanner')).toContainText('The meeting has ended');
   // Opening a meeting that already ended is not news
@@ -111,8 +116,7 @@ test('the end of a meeting is celebrated once, and people who want less motion a
   expect(await late.locator('.confetti').count()).toBe(0);
   // The summary shows what stood out
   await alice.locator('#summaryLink').tap();
-  await expect(alice.locator('#highlights .highlight-label')).toHaveText(['Covered']);
-  await expect(alice.locator('#highlights .highlight-value')).toHaveText(['0 of 1 topic']);
+  await expect(alice.locator('#highlights .highlight', { hasText: 'Covered' })).toContainText('1 of 1 topicEvery single one');
   expect(await alice.locator('.confetti').count()).toBe(0); // one celebration is enough
 });
 
@@ -182,7 +186,7 @@ test('the host can end from the main controls, and the board says goodbye proper
   await expect(admin.locator('#confirmText')).toContainText('End the meeting');
   await admin.locator('#confirmOk').click();
   await expect(board.locator('#heroLabel')).toHaveText("That's a wrap!");
-  await expect(board.locator('#currentTopic')).toHaveText('Thanks, everyone. 1 topic discussed.');
+  await expect(board.locator('#currentTopic')).toHaveText('Thanks, everyone. 0 topics discussed, 1 partly.'); // ended mid-topic
   await expect(board.locator('#heroSummary')).toHaveAttribute('href', `/summary/${meetingId}`);
   await expect(admin.locator('#endNow')).toBeHidden();
   // The cup is drained once it is over
@@ -215,7 +219,7 @@ test('the meeting still works when the playful script fails to load', async ({ b
   await expect(page.locator('#remaining')).toHaveText('2');
   await step(admin, 'Discuss the top topic');
   await expect(board.locator('#currentTopic')).toHaveText('Plain but working');
-  await more(admin, '#endMeeting');
+  await admin.locator('#endNow').click();
   await admin.locator('#confirmOk').click();
   await expect(page.locator('#phaseBanner')).toContainText('The meeting has ended');
   expect(problems).toEqual([]);
@@ -244,7 +248,8 @@ test('the host can switch reactions off; with less motion a reaction still shows
   await expect(alice.locator('#reactBar')).toBeHidden();
   await expect(calm.locator('#reactBar')).toBeHidden();
   await admin.locator('#moreMenu summary').click();
-  await expect(admin.locator('#reactionsToggle')).toHaveText(/Reactions off/);
+  await expect(admin.getByRole('switch', { name: 'Reactions' })).toHaveAttribute('aria-checked', 'false');
+  await expect(admin.locator('#reactionsToggle')).toContainText('Off');
   await admin.locator('#reactionsToggle').click();
   await expect(alice.locator('#reactBar')).toBeVisible();
 });

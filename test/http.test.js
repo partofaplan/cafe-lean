@@ -94,3 +94,20 @@ test('joining and sharing endpoints', async (t) => {
     assert.match(await res.text(), /QR Code Generator/);
   });
 });
+
+test('generated meeting codes never use characters that look alike', () => {
+  const { newMeetingCode } = require('../src/app');
+  for (let i = 0; i < 5000; i++) {
+    const code = newMeetingCode();
+    assert.match(code, /^[A-Z0-9]{6}$/);
+    assert.doesNotMatch(code, /[0O1IL2Z5S8B]/, code);
+  }
+});
+
+test('a created meeting gets an unambiguous code', async (t) => {
+  const app = await startApp();
+  t.after(() => app.stop());
+  const res = await app.api('POST', '/api/create', {});
+  const { meetingId } = await res.json();
+  assert.match(meetingId, /^[34679ACDEFGHJKMNPQRTUVWXY]{6}$/);
+});

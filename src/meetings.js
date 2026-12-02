@@ -4,6 +4,7 @@
 const COLUMNS = ['todo', 'doing', 'done'];
 const PHASES = ['create', 'voting', 'discuss'];
 const TITLE_MAX = 200;
+const NAME_MAX = 80; // an optional meeting name, shown in headers and on the summary
 const NOTES_MAX = 2000;
 
 const ok = (extra) => ({ ok: true, ...extra });
@@ -14,7 +15,8 @@ const fail = (error) => ({ ok: false, error });
  *            maxVotesPerParticipant, durations, phase, phaseEndsAt, phasePaused, phaseRemainingMs, phaseTotalMs,
  *            currentTopicId, endedAt, createdAt, lastActivityAt,
  *            hideVotes, continueVote: null | Map<participantId, 'up'|'neutral'|'down'> }
- * Topic:   { id, title, authorId, votes, column: 'todo'|'doing'|'done', createdAt, notes, discussedMs }
+ * Topic:   { id, title, authorId, votes, column: 'todo'|'doing'|'done', createdAt, notes, discussedMs,
+ *            partly: true when the meeting ended while it was being discussed }
  * discussingSince: when the current topic's discussion clock last started running (null if stopped)
  */
 function newMeeting({ id, adminTokenHash, config }) {
@@ -22,6 +24,7 @@ function newMeeting({ id, adminTokenHash, config }) {
   return {
     id,
     adminTokenHash,
+    name: '', // optional, set by the host
     topics: [],
     votesByParticipant: new Map(),
     maxVotesPerParticipant: config.maxVotes,
@@ -34,7 +37,7 @@ function newMeeting({ id, adminTokenHash, config }) {
     currentTopicId: null,
     endedAt: null, // set when the facilitator ends the meeting
     lastPhase: null, // the most recent phase that ran, kept after it ends
-    hideVotes: false, // keep vote counts secret until voting ends
+    hideVotes: config.hideVotes !== false, // keep vote counts secret until voting ends (on unless switched off)
     votesRevealed: true, // false from the start of a hidden vote until a discussion starts or the meeting ends
     continueVote: null, // open while a discussion's time is up: keep going or move on?
     discussingSince: null,
@@ -96,11 +99,11 @@ function phaseOpen(meeting, phase) {
 // visible is left. Direction overrides and zero-width characters are dropped so a title cannot
 // be blank-looking or visually reordered; the cap counts whole characters, never half an emoji.
 // Zero-width joiners stay: family and flag emoji, Persian and Indic text depend on them.
-function cleanTitle(raw) {
+function cleanTitle(raw, max = TITLE_MAX) {
   if (typeof raw !== 'string') return null;
   // eslint-disable-next-line no-control-regex
   const visible = raw.slice(0, 4000).replace(/[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
-  const title = Array.from(visible.replace(/\s+/g, ' ').trim()).slice(0, TITLE_MAX).join('').trim();
+  const title = Array.from(visible.replace(/\s+/g, ' ').trim()).slice(0, max).join('').trim();
   // Joiners are kept (emoji sequences and several scripts need them), but they are not content
   return title.replace(/[\u200c\u200d]/g, '').trim() ? title : null;
 }
@@ -259,6 +262,7 @@ function finishDiscussedTopics(meeting, exceptId) {
 function setColumn(topic, column) {
   topic.column = column;
   topic.doneAt = column === 'done' ? (topic.doneAt || Date.now()) : null;
+  topic.partly = false; // moved on purpose: whatever it is now, it is that
 }
 
 // The topic that should be discussed next: most votes first, then the oldest.
@@ -301,7 +305,11 @@ function reopenMeeting(meeting) {
 function endMeeting(meeting) {
   meeting.votesRevealed = true;
   settleDiscussionTime(meeting);
-  finishDiscussedTopics(meeting, null);
+  // A topic still being talked about when the meeting ends was not finished: it is recorded
+  // as partly discussed, not done
+  for (const t of meeting.topics) {
+    if (t.column === 'doing') { setColumn(t, 'done'); t.partly = true; }
+  }
   meeting.currentTopicId = null;
   endPhase(meeting);
   meeting.endedAt = Date.now();
@@ -328,6 +336,54 @@ function deleteTopic(meeting, topicId) {
   if (meeting.currentTopicId === topic.id) clearCurrentTopic(meeting);
   startDiscussionClock(meeting);
   return ok({ voters });
+}
+
+// Two topics that are the same thing: the second is folded into the first. Votes move with it
+// (each person's votes on both are added together, so nobody gains or loses any), notes are
+// joined, and the merged topic takes the title the host chose. Both must still be waiting.
+function mergeTopics(meeting, { sourceId, targetId, title }) {
+  if (meeting.endedAt) return fail('meeting_ended');
+  const source = findTopic(meeting, sourceId);
+  const target = findTopic(meeting, targetId);
+  if (!source || !target) return fail('unknown_topic');
+  if (source.id === target.id) return fail('same_topic');
+  if (source.column !== 'todo' || target.column !== 'todo') return fail('topic_closed');
+  const newTitle = title === undefined || title === null || title === '' ? target.title : cleanTitle(title);
+  if (!newTitle) return fail('invalid_title');
+  const voters = [];
+  for (const [participantId, record] of meeting.votesByParticipant) {
+    const moved = record.get(source.id);
+    if (!moved) continue;
+    record.delete(source.id);
+    record.set(target.id, (record.get(target.id) || 0) + moved);
+    voters.push(participantId);
+  }
+  target.votes += source.votes;
+  target.title = newTitle;
+  const notes = [target.notes, source.notes].filter(Boolean).join('\n');
+  target.notes = notes ? (cleanNotes(notes) || '') : '';
+  meeting.topics = meeting.topics.filter((t) => t.id !== source.id);
+  return ok({ voters, topicId: target.id });
+}
+
+// How two topic titles compare for "a similar topic already exists": the same words, ignoring
+// case, spacing, punctuation and accents, or nearly the same set of words.
+function topicKey(title) {
+  return String(title || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/(\d)[.,:/](?=\d)/g, '$1x').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+function similarTitles(a, b) {
+  const x = topicKey(a); const y = topicKey(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const wx = new Set(x.split(' ')); const wy = new Set(y.split(' '));
+  if (wx.size < 3 || wy.size < 3) return false;
+  // Numbers carry meaning ("standup at 9" is not "standup at 10", "from 9 to 10" is not
+  // "from 10 to 9", "1.2" is not "2.1"): the same numbers, in the same order
+  const numbers = (key) => key.split(' ').filter((w) => /\d/.test(w)).join(' ');
+  if (numbers(x) !== numbers(y)) return false;
+  let shared = 0;
+  for (const w of wx) if (wy.has(w)) shared += 1;
+  return shared / (wx.size + wy.size - shared) >= 0.75;
 }
 
 function toInt(value) {
@@ -463,6 +519,64 @@ function expirePhase(meeting) {
   meeting.continueVote = meeting.phase === 'discuss' ? new Map() : null;
 }
 
+// ----- Undo for the last step -----
+// Before each step of the meeting (a phase starting or stopping, the next topic, a topic moved,
+// the end) the parts of the meeting that the step can change are copied. For a short while the
+// host can put them back. Topics, votes and notes added in the meantime are kept; the clock
+// carries on from where it was when the step was taken.
+const UNDO_MS = 10_000;
+function snapshotStep(meeting, label, now = Date.now()) {
+  const running = meeting.phase && !meeting.phasePaused && meeting.phaseEndsAt;
+  const runningFor = (t) => (meeting.discussingSince && meeting.currentTopicId === t.id
+    ? Math.max(0, Math.min(now, meeting.phaseEndsAt || now) - meeting.discussingSince) : 0);
+  return {
+    label,
+    until: now + UNDO_MS,
+    phase: meeting.phase,
+    phasePaused: meeting.phasePaused,
+    remainingMs: running ? Math.max(0, meeting.phaseEndsAt - now) : meeting.phaseRemainingMs,
+    phaseTotalMs: meeting.phaseTotalMs,
+    currentTopicId: meeting.currentTopicId,
+    lastPhase: meeting.lastPhase,
+    endedAt: meeting.endedAt,
+    votesRevealed: meeting.votesRevealed,
+    discussing: !!meeting.discussingSince,
+    continueVote: meeting.continueVote ? new Map(meeting.continueVote) : null,
+    topics: new Map(meeting.topics.map((t) => [t.id, {
+      column: t.column, doneAt: t.doneAt || null, discussedMs: (t.discussedMs || 0) + runningFor(t), partly: !!t.partly,
+    }])),
+  };
+}
+function undoStep(meeting, now = Date.now()) {
+  const snap = meeting.undo;
+  meeting.undo = null;
+  if (!snap || now > snap.until) return fail('nothing_to_undo');
+  for (const t of meeting.topics) {
+    const before = snap.topics.get(t.id);
+    if (!before) continue; // added since: stays as it is
+    t.column = before.column; t.doneAt = before.doneAt; t.discussedMs = before.discussedMs; t.partly = before.partly;
+  }
+  meeting.phase = snap.phase;
+  meeting.phasePaused = snap.phasePaused;
+  meeting.phaseTotalMs = snap.phaseTotalMs;
+  if (snap.phase && !snap.phasePaused) { meeting.phaseEndsAt = now + (snap.remainingMs || 0); meeting.phaseRemainingMs = null; } else { meeting.phaseEndsAt = null; meeting.phaseRemainingMs = snap.remainingMs; }
+  meeting.currentTopicId = findTopic(meeting, snap.currentTopicId) ? snap.currentTopicId : null;
+  meeting.lastPhase = snap.lastPhase;
+  meeting.endedAt = snap.endedAt;
+  // Undo can hide totals again but never reveal them: undoing "Start voting" after people have
+  // voted must not show counts that were hidden while they voted
+  meeting.votesRevealed = snap.votesRevealed && meeting.votesRevealed;
+  meeting.continueVote = snap.continueVote;
+  meeting.discussingSince = snap.discussing && meeting.currentTopicId ? now : null;
+  // The topic that was being discussed has since been deleted: no clock runs for nothing
+  if (meeting.phase === 'discuss' && !meeting.currentTopicId) {
+    meeting.phase = null; meeting.phaseEndsAt = null; meeting.phasePaused = false;
+    meeting.phaseRemainingMs = null; meeting.phaseTotalMs = null; meeting.continueVote = null;
+    meeting.lastPhase = 'discuss';
+  }
+  return ok({ label: snap.label });
+}
+
 const CONTINUE_CHOICES = ['up', 'neutral', 'down']; // keep going / not sure / move on
 
 // One answer per participant; answering again changes it.
@@ -480,7 +594,16 @@ function continueTally(meeting) {
   return tally;
 }
 
-function setOptions(meeting, { hideVotes }) {
+function setOptions(meeting, { hideVotes, name }) {
+  // Validate everything before changing anything
+  let cleanName;
+  if (name !== undefined) {
+    if (typeof name !== 'string') return fail('invalid_option');
+    cleanName = name.trim() === '' ? '' : cleanTitle(name, NAME_MAX);
+    if (cleanName === null) return fail('invalid_option');
+  }
+  if (hideVotes !== undefined && typeof hideVotes !== 'boolean') return fail('invalid_option');
+  if (cleanName !== undefined) meeting.name = cleanName;
   if (hideVotes !== undefined) {
     if (typeof hideVotes !== 'boolean') return fail('invalid_option');
     // Switching it on while people are voting hides from now on; switching it off is the
@@ -501,6 +624,7 @@ function meetingStateForClient(meeting, { participants = 0, people = [] } = {}) 
   }
   return {
     id: meeting.id,
+    name: meeting.name || '',
     topics: meeting.topics.map((t) => ({
       id: t.id,
       title: t.title,
@@ -511,6 +635,7 @@ function meetingStateForClient(meeting, { participants = 0, people = [] } = {}) 
       notes: t.notes || '',
       discussedMs: t.discussedMs || 0,
       doneAt: t.doneAt || null,
+      partly: !!t.partly,
     })),
     // `voters` is how many different people the votes came from, so a facilitator can spot
     // a tally that does not match the room.
@@ -532,14 +657,23 @@ function meetingStateForClient(meeting, { participants = 0, people = [] } = {}) 
     lastPhase: meeting.lastPhase || null,
     // Lets screens show time spent on the current topic as it grows
     discussingSince: meeting.discussingSince,
+    // The step the host can still take back, and until when
+    undo: meeting.undo && meeting.undo.until > Date.now() ? { label: meeting.undo.label, until: meeting.undo.until } : null,
     createdAt: meeting.createdAt,
   };
 }
 
 module.exports = {
+  mergeTopics,
+  similarTitles,
+  topicKey,
+  snapshotStep,
+  undoStep,
+  UNDO_MS,
   COLUMNS,
   PHASES,
   TITLE_MAX,
+  NAME_MAX,
   newMeeting,
   normalizeVoteRecordValue,
   votesUsed,

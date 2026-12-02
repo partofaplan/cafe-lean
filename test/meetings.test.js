@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const rules = require('../src/meetings');
 
-const config = { createMin: 5, votingMin: 3, discussMin: 5, maxVotes: 3 };
+const config = { createMin: 5, votingMin: 3, discussMin: 5, maxVotes: 3, hideVotes: false };
 const limits = { maxTopics: 5, maxTopicsPerParticipant: 2 };
 let n = 0;
 const makeId = () => `t${++n}`;
@@ -144,7 +144,7 @@ test('client state never includes the admin token hash, participant ids or autho
   assert.ok(!json.includes('hash-of-token'));
   assert.ok(!json.includes('participant-one'));
   assert.deepEqual(state.totals, { participants: 4, votesCast: 1, voters: 1 });
-  assert.deepEqual(Object.keys(state.topics[0]).sort(), ['column', 'createdAt', 'discussedMs', 'doneAt', 'id', 'notes', 'title', 'votes']);
+  assert.deepEqual(Object.keys(state.topics[0]).sort(), ['column', 'createdAt', 'discussedMs', 'doneAt', 'id', 'notes', 'partly', 'title', 'votes']);
 });
 
 // ---- Expired and paused timers ----
@@ -678,4 +678,126 @@ test('adding the same waiting topic again returns the existing one instead of a 
   m.topics[0].column = 'done';
   assert.equal(add(m, 'p1', 'Roadmap for Q3').ok, true);
   assert.equal(m.topics.length, 3);
+});
+
+test('a step can be undone for a short while: phase, timer, topic columns and revealed votes come back', () => {
+  const m = meeting('voting');
+  m.phaseEndsAt = Date.now() + 120_000; m.phaseTotalMs = 180_000; m.lastPhase = 'voting';
+  m.hideVotes = true; m.votesRevealed = false;
+  const a = add(Object.assign(m, { phase: 'create' }), 'p1', 'Alpha').topicId;
+  m.phase = 'voting';
+  const before = rules.snapshotStep(m, 'Start the discussion');
+  m.undo = before;
+  assert.equal(rules.nextTopic(m, {}).ok, true);
+  assert.equal(m.phase, 'discuss');
+  assert.equal(m.votesRevealed, true);
+  // A topic added since stays
+  m.topics.push({ id: 'late', title: 'Late', column: 'todo', votes: 0, createdAt: Date.now(), discussedMs: 0 });
+  const undone = rules.undoStep(m);
+  assert.deepEqual(undone, { ok: true, label: 'Start the discussion' });
+  assert.equal(m.phase, 'voting');
+  assert.equal(m.votesRevealed, false);
+  assert.equal(m.currentTopicId, null);
+  assert.equal(m.topics.find((t) => t.id === a).column, 'todo');
+  assert.ok(m.topics.some((t) => t.id === 'late'));
+  assert.ok(m.phaseEndsAt - Date.now() > 115_000 && m.phaseEndsAt - Date.now() <= 120_000);
+  // Only once, and only for a while
+  assert.deepEqual(rules.undoStep(m), { ok: false, error: 'nothing_to_undo' });
+  m.undo = Object.assign(rules.snapshotStep(m, 'x'), { until: Date.now() - 1 });
+  assert.deepEqual(rules.undoStep(m), { ok: false, error: 'nothing_to_undo' });
+});
+
+test('ending the meeting marks the topic under discussion partly discussed, not done', () => {
+  const m = meeting('create');
+  const a = add(m, 'p1', 'Alpha').topicId;
+  const b = add(m, 'p2', 'Beta').topicId;
+  m.phase = null; m.lastPhase = 'voting';
+  assert.equal(rules.nextTopic(m, {}).ok, true);
+  const current = m.currentTopicId;
+  assert.equal(rules.endMeeting(m).ok, true);
+  const t = m.topics.find((x) => x.id === current);
+  assert.equal(t.column, 'done');
+  assert.equal(t.partly, true);
+  assert.equal(m.topics.find((x) => x.id !== current).partly, undefined);
+  assert.equal(rules.meetingStateForClient(m).topics.find((x) => x.id === current).partly, true);
+  // Moving it on purpose clears the mark
+  rules.reopenMeeting(m);
+  assert.equal(rules.moveTopic(m, current, 'todo').ok, true);
+  assert.equal(t.partly, false);
+  void a; void b;
+});
+
+test('merging folds one waiting topic into another: votes add up per person, notes join, the host picks the title', () => {
+  const m = meeting('create');
+  const a = add(m, 'p1', 'Flaky CI').topicId;
+  const b = add(m, 'p2', 'flaky ci!!').topicId;
+  m.phase = 'voting';
+  m.phaseEndsAt = Date.now() + 60_000;
+  rules.castVote(m, 'p1', a); rules.castVote(m, 'p1', b); rules.castVote(m, 'p2', b);
+  rules.setNotes(m, a, 'from A'); rules.setNotes(m, b, 'from B');
+  const result = rules.mergeTopics(m, { sourceId: b, targetId: a, title: 'Flaky CI builds' });
+  assert.deepEqual(result, { ok: true, voters: ['p1', 'p2'], topicId: a });
+  assert.equal(m.topics.length, 1);
+  const merged = m.topics[0];
+  assert.equal(merged.title, 'Flaky CI builds');
+  assert.equal(merged.votes, 3);
+  assert.equal(merged.notes, 'from A\nfrom B');
+  assert.equal(m.votesByParticipant.get('p1').get(a), 2);
+  assert.equal(m.votesByParticipant.get('p2').get(a), 1);
+  assert.equal(rules.votesUsed(m, 'p1'), 2); // nobody gains or loses votes
+  // Refused: the same topic, a topic no longer waiting, a missing one
+  const c = (m.phase = 'create', add(m, 'p3', 'Other').topicId);
+  assert.deepEqual(rules.mergeTopics(m, { sourceId: a, targetId: a }), { ok: false, error: 'same_topic' });
+  m.topics.find((t) => t.id === c).column = 'done';
+  assert.deepEqual(rules.mergeTopics(m, { sourceId: c, targetId: a }), { ok: false, error: 'topic_closed' });
+  assert.deepEqual(rules.mergeTopics(m, { sourceId: 'nope', targetId: a }), { ok: false, error: 'unknown_topic' });
+});
+
+test('similar topic titles: same words ignoring case, spacing, punctuation and accents, or nearly the same words', () => {
+  assert.equal(rules.similarTitles('Flaky CI builds', '  flaky   ci builds!! '), true);
+  assert.equal(rules.similarTitles('Café rota', 'cafe ROTA'), true);
+  assert.equal(rules.similarTitles('Should standup move to 10am', 'should the standup move to 10am'), true);
+  assert.equal(rules.similarTitles('Pairing rota', 'Retro format'), false);
+  assert.equal(rules.similarTitles('Move standup to 9am please', 'Move standup to 10am please'), false); // numbers matter
+  assert.equal(rules.similarTitles('CI', 'CD'), false);
+  // Numbers with a point or colon are one number, and order matters
+  assert.equal(rules.similarTitles('Topic 1.2', 'Topic 2.1'), false);
+  assert.equal(rules.similarTitles('Upgrade the API to 1.2', 'Upgrade the API to 2.1'), false);
+  assert.equal(rules.similarTitles('Move standup from 9 to 10', 'Move standup from 10 to 9'), false);
+  assert.equal(rules.similarTitles('Standup at 9:30', 'standup at 9.30'), true);
+  assert.equal(rules.similarTitles('Upgrade the API to 1.2', 'upgrade the api to 1.2!'), true);
+});
+
+test('new meetings hide vote totals until voting ends unless told otherwise', () => {
+  const m = rules.newMeeting({ id: 'HIDE', adminTokenHash: 'x', config: { createMin: 5, votingMin: 3, discussMin: 5, maxVotes: 3 } });
+  assert.equal(m.hideVotes, true);
+  assert.equal(rules.newMeeting({ id: 'SHOW', adminTokenHash: 'x', config: { createMin: 5, votingMin: 3, discussMin: 5, maxVotes: 3, hideVotes: false } }).hideVotes, false);
+});
+
+test('a meeting can have a name: optional, tidied, capped, and clearable', () => {
+  const { m } = meetingWithTopics([0]);
+  assert.equal(rules.meetingStateForClient(m).name, '');
+  assert.equal(rules.setOptions(m, { name: '  Team\n  retro  ' }).ok, true);
+  assert.equal(rules.meetingStateForClient(m).name, 'Team retro');
+  assert.equal(rules.setOptions(m, { name: 'x'.repeat(200) }).ok, true);
+  assert.equal(m.name.length, rules.NAME_MAX);
+  assert.deepEqual(rules.setOptions(m, { name: 42 }), { ok: false, error: 'invalid_option' });
+  assert.deepEqual(rules.setOptions(m, { name: '\u200b\u200b' }), { ok: false, error: 'invalid_option' });
+  // A bad value changes nothing, not even the other option sent with it
+  assert.deepEqual(rules.setOptions(m, { name: 42, hideVotes: true }), { ok: false, error: 'invalid_option' });
+  assert.equal(m.hideVotes, false);
+  assert.equal(rules.setOptions(m, { name: '' }).ok, true);
+  assert.equal(m.name, '');
+});
+
+test('undoing a step whose topic was deleted since leaves no clock running for nothing', () => {
+  const { m, ids } = meetingWithTopics([0, 0]);
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });
+  m.undo = rules.snapshotStep(m, 'Next topic');
+  rules.nextTopic(m);
+  rules.deleteTopic(m, ids[0]);
+  assert.equal(rules.undoStep(m).ok, true);
+  assert.equal(m.currentTopicId, null);
+  assert.equal(m.phase, null);
+  assert.equal(m.phaseEndsAt, null);
 });

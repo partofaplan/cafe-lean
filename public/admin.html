@@ -22,9 +22,9 @@
       <a class="brand" href="/"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#coffee"></use></svg><span>Cafe Lean</span></a>
       <span class="code-chip"><span class="chip-word">Meeting</span> <strong id="code"></strong></span>
       <div class="topbar-actions">
-        <a id="openBoard" class="btn btn-sm" target="_blank" rel="noopener" aria-label="Open board"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#screen"></use></svg><span class="btn-label">Open board</span></a>
-        <button id="showQr" class="btn btn-sm" type="button" aria-label="Show join code"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#qr"></use></svg><span class="btn-label">Show join code</span></button>
-        <button id="copyLink" class="btn btn-sm" type="button" aria-label="Copy join link"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg><span class="btn-label">Copy join link</span></button>
+        <a id="openBoard" class="btn btn-sm" target="_blank" rel="noopener" aria-label="Open board"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#screen"></use></svg><span class="btn-label">Open board</span><span class="btn-short" aria-hidden="true">Board</span></a>
+        <button id="showQr" class="btn btn-sm" type="button" aria-label="Show join code"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#qr"></use></svg><span class="btn-label">Show join code</span><span class="btn-short" aria-hidden="true">Code</span></button>
+        <button id="copyLink" class="btn btn-sm" type="button" aria-label="Copy join link"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg><span class="btn-label">Copy join link</span><span class="btn-short" aria-hidden="true">Link</span></button>
         <button id="soundToggle" class="btn icon-btn hide-phone" type="button" aria-pressed="false" aria-label="Chime when time is up: off"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#bell-off"></use></svg></button>
         <button id="helpBtn" class="btn icon-btn" type="button" aria-label="How to run the meeting"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#help"></use></svg></button>
         <button id="themeToggle" class="btn icon-btn" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg></button>
@@ -50,11 +50,11 @@
             <li data-step="discuss"><span class="step-num">3</span><span class="step-name">Discuss</span></li>
           </ol>
           <div id="phaseLabel" class="deck-label">Connecting…</div>
-          <div class="timer-clock" role="timer" aria-label="Time left"><span class="cup-wrap" aria-hidden="true"><span class="cup"><span class="cup-fill"></span></span></span><span id="phaseTime"></span></div>
+          <div class="deck-clock"><span class="paused-badge" hidden>Paused</span><div class="timer-clock" role="timer" aria-label="Time left"><span class="cup-wrap" aria-hidden="true"><span class="cup"><span class="cup-fill"></span></span></span><span id="phaseTime"></span></div></div>
           <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
         </div>
         <div class="deck-next">
-          <div id="nextHint" class="next-hint"></div>
+          <div class="hint-row"><div id="nextHint" class="next-hint"></div><button id="undoStep" class="link-btn undo-btn facilitator-only" type="button" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-left"></use></svg><span id="undoLabel">Undo</span></button></div>
           <div class="deck-actions facilitator-only">
             <button id="primaryAction" class="btn btn-primary btn-lg" type="button">Start collecting topics</button>
             <button id="currentNotes" class="btn btn-lg" type="button" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#note"></use></svg>Notes</button>
@@ -74,15 +74,14 @@
               <button id="startVote" class="btn btn-sm" type="button">Start voting</button>
               <button id="endPhase" class="btn btn-sm" type="button">Stop the timer</button>
               <a id="summaryLink" class="btn btn-sm" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#note"></use></svg>Meeting summary</a>
-              <button id="soundMenu" class="btn btn-sm" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#bell-off"></use></svg><span class="sound-label">Chime off</span></button>
-              <button id="reactionsToggle" class="btn btn-sm" type="button" aria-pressed="true"><span aria-hidden="true">👏</span><span id="reactionsLabel">Reactions on</span></button>
+              <button id="soundMenu" class="btn btn-sm menu-switch" type="button" role="switch" aria-checked="false"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#bell-off"></use></svg><span class="switch-name">Chime when time is up</span><span class="switch" aria-hidden="true"><span class="switch-state">Off</span></span></button>
+              <button id="reactionsToggle" class="btn btn-sm menu-switch" type="button" role="switch" aria-checked="true"><span aria-hidden="true">👏</span><span class="switch-name">Reactions</span><span class="switch" aria-hidden="true"><span id="reactionsState" class="switch-state">On</span></span></button>
               <button id="handoff" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#key"></use></svg>Continue on another device</button>
               <button id="reopenMeeting" class="btn btn-sm" type="button" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-left"></use></svg>Reopen the meeting</button>
-              <button id="endMeeting" class="btn btn-sm btn-danger" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#flag"></use></svg>End meeting</button>
             </div>
           </details>
         </div>
-        <div class="people"><span class="muted small"><span id="participants">0</span> taking part · <span id="voters">0</span> voted · <span id="voteLimit">3</span> votes each</span></div>
+        <div class="people"><span class="muted small"><span id="headcount" class="headcount"><span id="participants">0</span> <span id="peopleWord">people</span> + you</span> · <span id="voters">0</span> voted · <span id="voteLimit">3</span> votes each</span></div>
         <div id="myVotes" class="votes-left" hidden><span id="myTokens" class="tokens" aria-hidden="true"></span><span id="myVotesText"></span></div>
         <div id="people" class="people"></div>
       </section>
@@ -106,6 +105,7 @@
     <div id="timersOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="timersTitle">
       <div class="dialog">
         <h2 id="timersTitle">Settings</h2>
+        <div class="field field-wide"><label class="field-text" for="mName">Meeting name <span class="muted small">(optional)</span></label><input id="mName" type="text" maxlength="80" autocomplete="off" placeholder="Team retro" /></div>
         <div class="field"><label class="field-text" for="mDurCreate">Collecting topics</label><div class="field-control"><input id="mDurCreate" type="number" inputmode="numeric" min="1" max="60" /><span class="muted">min</span></div></div>
         <div class="field"><label class="field-text" for="mDurVote">Voting</label><div class="field-control"><input id="mDurVote" type="number" inputmode="numeric" min="1" max="60" /><span class="muted">min</span></div></div>
         <div class="field"><label class="field-text" for="mDurDiscuss">Discussing each topic</label><div class="field-control"><input id="mDurDiscuss" type="number" inputmode="numeric" min="1" max="60" /><span class="muted">min</span></div></div>
@@ -125,10 +125,24 @@
         <input id="tTitle" type="text" maxlength="200" autocomplete="off" />
         <label for="tNotes">Decisions, notes and action items</label>
         <textarea id="tNotes" maxlength="2000" placeholder="What was decided? Who does what next?"></textarea>
-        <p class="hint">Everyone can see these.</p>
+        <p class="hint">Everyone can see these. <span id="tStatus" role="status"></span></p>
         <div class="dialog-actions">
-          <button id="tCancel" class="btn" type="button">Cancel</button>
-          <button class="btn btn-primary" type="submit">Save</button>
+          <button class="btn btn-primary" type="submit">Done</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="mergeOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="mergeHeading">
+      <form id="mergeForm" class="dialog" novalidate>
+        <h2 id="mergeHeading">Merge topics</h2>
+        <p id="mergeSource"></p>
+        <fieldset class="merge-list"><legend class="sr-only">Merge into</legend><div id="mergeTargets"></div></fieldset>
+        <label for="mergeName">Title of the merged topic</label>
+        <input id="mergeName" type="text" maxlength="200" autocomplete="off" />
+        <p class="hint">Votes and notes are combined.</p>
+        <div class="dialog-actions">
+          <button id="mergeCancel" class="btn" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Merge</button>
         </div>
       </form>
     </div>
@@ -136,6 +150,7 @@
     <div id="qrOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
       <div class="dialog">
         <h2 id="qrTitle">Join this meeting</h2>
+        <p class="code-big"><span class="code-big-label">Code</span> <strong id="joinCodeBig" class="code-big-value"></strong></p>
         <div id="joinQr" class="qr qr-lg"></div>
         <div id="joinUrlBig" class="join-url"></div>
         <div class="dialog-actions"><button id="qrClose" class="btn btn-primary" type="button">Close</button></div>
@@ -166,7 +181,7 @@
           <li><span class="emoji" aria-hidden="true">💬</span><span><strong>Discuss</strong> the winners, on a timer</span></li>
         </ol>
         <p class="muted">The big button is always the next step. You vote too, on each topic while voting is open.</p>
-        <p class="muted"><kbd>N</kbd> next step · <kbd>P</kbd> pause · <kbd>+</kbd> add a minute</p>
+        <p class="muted">Keyboard (press twice): <kbd>N</kbd> next step · <kbd>P</kbd> pause · <kbd>+</kbd> add a minute</p>
         <div class="dialog-actions"><button id="hClose" class="btn btn-primary" type="button">Got it</button></div>
       </div>
     </div>

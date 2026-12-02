@@ -107,8 +107,11 @@ test('the meeting can be handed to a phone with the facilitator link, and run wi
   await phone.locator('#addTopicInput').fill('From the facilitator');
   await phone.locator('#addTopicForm button').tap();
   await expect(phone.locator('#todo .card')).toHaveCount(2);
-
-  // Card buttons do what drag-and-drop does
+  // No hand-picked discussion before the vote; once voting is over, card buttons do what drag-and-drop does
+  await expect(phone.locator('#todo .card').getByRole('button', { name: /^Discuss: / })).toHaveCount(0);
+  await step(phone, 'Start voting');
+  await phone.locator('#moreMenu summary').tap();
+  await phone.locator('#endPhase').tap();
   const card = phone.locator('#todo .card', { hasText: 'From the facilitator' });
   await card.getByRole('button', { name: /^Discuss: / }).tap();
   await expect(phone.locator('#doing .card')).toContainText('From the facilitator');
@@ -215,10 +218,10 @@ test('reopening an ended meeting starts no timer', async ({ browser, request }) 
   const { admin, participants: [person] } = await openMeeting(browser, request);
   await step(admin, 'Start collecting topics');
   await addTopic(person, 'Only');
-  await more(admin, '#endMeeting');
+  await admin.locator('#endNow').click();
   await admin.locator('#confirmOk').click();
   await expect(person.locator('#phaseBanner')).toContainText('The meeting has ended');
-  await expect(admin.locator('#endMeeting')).toBeHidden(); // nothing left to end
+  await expect(admin.locator('#endNow')).toBeHidden(); // nothing left to end
   await more(admin, '#reopenMeeting');
   await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics has stopped');
   await expect(admin.locator('#phaseTime')).toBeHidden();
@@ -262,7 +265,7 @@ test('keyboard focus stays on a card button while the meeting updates around it'
   const { admin, participants: [person] } = await openMeeting(browser, request);
   await step(admin, 'Start collecting topics');
   await addTopic(person, 'One');
-  const discuss = admin.locator('#todo .card').getByRole('button', { name: 'Discuss: One' });
+  const discuss = admin.locator('#todo .card').getByRole('button', { name: 'Notes: One' });
   await discuss.focus();
   await addTopic(person, 'Two'); // every card is redrawn
   await expect(admin.locator('#todo .card')).toHaveCount(2);
@@ -272,7 +275,7 @@ test('keyboard focus stays on a card button while the meeting updates around it'
 test('dialogs take focus, keep it, close on Escape and give it back', async ({ browser, request }) => {
   const { admin } = await openMeeting(browser, request);
   await admin.locator('#adjustTimers').click();
-  await expect(admin.locator('#mDurCreate')).toBeFocused();
+  await expect(admin.locator('#mName')).toBeFocused();
   // Tab cycles inside the dialog instead of wandering into the page behind it
   for (let i = 0; i < 12; i += 1) {
     await admin.keyboard.press('Tab');
@@ -287,18 +290,31 @@ test('dialogs take focus, keep it, close on Escape and give it back', async ({ b
   await expect(admin.locator('#adjustTimers')).toBeFocused();
 });
 
-test('keyboard shortcuts: N runs the next step and P pauses', async ({ browser, request }) => {
+test('keyboard shortcuts act on a second press: N runs the next step and P pauses', async ({ browser, request }) => {
   const { admin } = await openMeeting(browser, request);
+  // One press only says what a second would do
+  await admin.locator('body').press('n');
+  await expect(admin.locator('.toast.info').last()).toHaveText('Press N again to "Start collecting topics"');
+  await admin.waitForTimeout(300);
+  await expect(admin.locator('#phaseLabel')).toHaveText('Not started yet');
   await admin.locator('body').press('n');
   await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
   await admin.locator('body').press('p');
-  await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics (paused)');
-  await expect(admin.locator('#pauseResume')).toHaveText('Resume');
   await admin.locator('body').press('p');
   await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
+  await expect(admin.locator('.paused-badge')).toBeVisible();
+  await expect(admin.locator('#pauseResume')).toHaveText('Resume');
+  await admin.locator('body').press('p');
+  await admin.locator('body').press('p');
+  await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
+  // Two different keys do not add up to one action
+  await admin.locator('body').press('n');
+  await admin.locator('body').press('p');
+  await admin.waitForTimeout(300);
+  await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
   // Typing in a field never triggers shortcuts (real key presses, not a programmatic fill)
-  await admin.locator('#addTopicInput').pressSequentially('pnp+');
-  await expect(admin.locator('#addTopicInput')).toHaveValue('pnp+');
+  await admin.locator('#addTopicInput').pressSequentially('nnpp++');
+  await expect(admin.locator('#addTopicInput')).toHaveValue('nnpp++');
   await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
   // Nor does a held key repeat the action
   await admin.locator('#addTopicInput').fill('');
@@ -306,9 +322,10 @@ test('keyboard shortcuts: N runs the next step and P pauses', async ({ browser, 
   await admin.keyboard.down('+');
   for (let i = 0; i < 5; i += 1) await admin.keyboard.down('+'); // auto-repeat
   await admin.keyboard.up('+');
-  await expect(admin.locator('#phaseTime')).toHaveText(/^(6:00|5:5\d)$/);
+  await expect(admin.locator('#phaseTime')).toHaveText(/^(5:00|4:5\d)$/);
   // Not while the More menu is open
   await admin.locator('#moreMenu summary').click();
+  await admin.keyboard.press('n');
   await admin.keyboard.press('n');
   await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics');
 });
@@ -318,6 +335,8 @@ test('pressing the next-step button twice quickly does one step', async ({ brows
   await step(admin, 'Start collecting topics');
   for (const title of ['One', 'Two', 'Three']) await addTopic(person, title);
   await step(admin, 'Start voting');
+  await person.locator('#list .item', { hasText: 'One' }).locator('.vote-arrow.up').tap();
+  await expect(admin.locator('#voters')).toHaveText('1');
   await expect(admin.locator('#primaryAction')).toHaveText('Discuss the top topic');
   await expect(admin.locator('#primaryAction')).toBeEnabled();
   await admin.locator('#primaryAction').dblclick();

@@ -26,6 +26,9 @@ module.exports = defineConfig({
       // Every test creates a meeting from the same address; production limits would throttle the suite.
       // Lets tests run real (two second) timers instead of waiting out the one minute minimum
       MIN_PHASE_SECONDS: '2',
+      // Most flows here are about counting votes, so meetings show totals; hidden totals (the
+      // product default) have their own tests, which switch them on
+      HIDE_VOTES: 'false',
       RATE_CREATE: '10000',
       RATE_IDENTITIES: '10000',
       RATE_LOOKUPS: '10000',

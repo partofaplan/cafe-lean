@@ -108,6 +108,7 @@ window.CafeLean = (function(){
     // (The device's own offline/online signals need no handling here: the connection library
     // closes and reopens the socket on them, which arrives as disconnect and connect.)
     socket.on('state', syncClock);
+    socket.on('state', showMeetingName);
     // Reactions from the room float up this screen (bigger on the shared board)
     socket.on('reactions', (counts) => {
       if (!counts || typeof counts !== 'object') return;
@@ -394,16 +395,35 @@ window.CafeLean = (function(){
   const STEPS = ['create', 'voting', 'discuss'];
   let wasExpired = null; // null until the first state: arriving at an expired timer or an ended meeting is not news
   let wasEnded = null;
+  // The meeting's name, when the host gave it one: beside the code in the header and in the tab title
+  const baseTitle = document.title;
+  function showMeetingName(state){
+    const name = (state && typeof state.name === 'string') ? state.name : '';
+    let slot = document.getElementById('meetingName');
+    const chip = document.querySelector('.topbar .code-chip');
+    if (!slot && chip && name) {
+      slot = document.createElement('span');
+      slot.id = 'meetingName';
+      slot.className = 'meeting-name';
+      chip.after(slot);
+    }
+    if (slot) { slot.textContent = name; slot.title = name; slot.hidden = !name; }
+    document.title = name ? `${name} · ${baseTitle}` : baseTitle;
+  }
+
   function showPhase(state, view){
     document.body.dataset.phase = state.ended ? 'ended' : (view.phase || 'idle');
     document.body.dataset.timer = !view.phase ? 'idle' : (view.expired ? 'expired' : (view.paused ? 'paused' : 'running'));
+    // Everyone can see that the clock is stopped on purpose, not frozen
+    for (const badge of document.querySelectorAll('.paused-badge')) badge.hidden = !view.paused;
     // The coffee cup empties as the timer runs down, the mascot follows the mood of the
     // meeting, the chime rings once when time runs out, and the end gets confetti.
     document.body.style.setProperty('--timer-left', `${100 - view.percent}%`);
-    Fun.setMood(state.ended ? 'party' : (!view.phase ? 'wait' : (view.expired ? 'alarm' : { create: 'happy', voting: 'think', discuss: 'talk' }[view.phase])));
+    // Full celebration only when every topic was covered; otherwise a contented ending
+    Fun.setMood(state.ended ? (allCovered(state) ? 'party' : 'happy') : (!view.phase ? 'wait' : (view.expired ? 'alarm' : { create: 'happy', voting: 'think', discuss: 'talk' }[view.phase])));
     if (wasExpired === false && view.expired && Fun.soundOn()) Fun.chime();
     wasExpired = !!view.expired;
-    if (wasEnded === false && state.ended) Fun.confetti();
+    if (wasEnded === false && state.ended && allCovered(state)) Fun.confetti();
     wasEnded = !!state.ended;
     const stepper = document.getElementById('stepper');
     let current = STEPS.indexOf(view.phase);
@@ -431,6 +451,29 @@ window.CafeLean = (function(){
     }
   }
 
+  // Topics the meeting fully got through (a topic cut short by the end is only partly discussed)
+  const discussedCount = (state) => (state.topics || []).filter((t) => t.column === 'done' && !t.partly).length;
+  const partlyCount = (state) => (state.topics || []).filter((t) => t.partly).length;
+  const allCovered = (state) => (state.topics || []).length > 0 && discussedCount(state) === state.topics.length;
+
+  // "A similar topic already exists": the same words ignoring case, spacing, punctuation and
+  // accents, or nearly the same set of words (the server's rule, see similarTitles)
+  const topicKey = (title) => String(title || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/(\d)[.,:/](?=\d)/g, '$1x').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  function similarTitles(a, b){
+    const x = topicKey(a); const y = topicKey(b);
+    if (!x || !y) return false;
+    if (x === y) return true;
+    const wx = new Set(x.split(' ')); const wy = new Set(y.split(' '));
+    if (wx.size < 3 || wy.size < 3) return false;
+    // Numbers carry meaning ("standup at 9" is not "standup at 10", "from 9 to 10" is not
+    // "from 10 to 9", "1.2" is not "2.1"): the same numbers, in the same order
+    const numbers = (key) => key.split(' ').filter((w) => /\d/.test(w)).join(' ');
+    if (numbers(x) !== numbers(y)) return false;
+    let shared = 0;
+    for (const w of wx) if (wy.has(w)) shared += 1;
+    return shared / (wx.size + wy.size - shared) >= 0.75;
+  }
+
   // Each topic keeps one paper colour wherever it is shown
   function noteClass(id){
     let sum = 0;
@@ -452,5 +495,5 @@ window.CafeLean = (function(){
 
   function plural(n, word){ return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
-  return { meetingId, joinUrl, localOnly, shortUrl, confirm: confirmDialog, noteClass, showPeople, react, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, isOffline, idleLabel, CONTINUE_LABELS, PHASE_NAMES };
+  return { meetingId, showMeetingName, joinUrl, localOnly, shortUrl, confirm: confirmDialog, similarTitles, discussedCount, partlyCount, allCovered, noteClass, showPeople, react, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, isOffline, idleLabel, CONTINUE_LABELS, PHASE_NAMES };
 })();

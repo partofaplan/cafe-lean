@@ -961,3 +961,68 @@ test('a new meeting hides vote totals by default; HIDE_VOTES=false turns that of
   assert.equal(configFromEnv({}).hideVotes, true);
   assert.equal(configFromEnv({ HIDE_VOTES: 'false' }).hideVotes, false);
 });
+
+test('merging topics: host only, and each voter gets their combined votes', async (t) => {
+  const app = await startApp();
+  t.after(() => app.stop());
+  const { admin, p, auth, startPhase, addTopic } = await setup(app, 'MERGE1');
+  await startPhase('create');
+  const a = await addTopic('Flaky CI builds');
+  const b = await addTopic('CI builds are flaky');
+  await startPhase('voting');
+  p.emit('vote', { ...auth, topicId: a.id });
+  p.emit('vote', { ...auth, topicId: b.id });
+  await votesWhere(p, (v) => v.topicCounts[a.id] === 1 && v.topicCounts[b.id] === 1);
+
+  assert.deepEqual(await call(p, 'merge_topics', { ...auth, sourceId: b.id, targetId: a.id }), { ok: false, error: 'not_authorized' });
+  const res = await call(admin, 'merge_topics', { ...auth, sourceId: b.id, targetId: a.id, title: 'Flaky CI' });
+  assert.equal(res.ok, true);
+  const votes = await votesWhere(p, (v) => v.topicCounts[a.id] === 2);
+  assert.equal(votes.topicCounts[b.id], undefined);
+  const state = await stateWhere(admin, topicCount(1));
+  assert.equal(state.topics[0].title, 'Flaky CI');
+  assert.equal(state.topics[0].votes, 2);
+});
+
+test('undo: host only, takes back the last step, and never reveals hidden totals', async (t) => {
+  const app = await startApp({ config: { hideVotes: true } });
+  t.after(() => app.stop());
+  const { admin, p, auth, startPhase, addTopic } = await setup(app, 'UNDO1');
+  await startPhase('create');
+  const topic = await addTopic('Pairing rota');
+  await startPhase('voting');
+  assert.equal((await stateWhere(admin, (s) => !!s.undo)).undo.label, 'Start voting');
+  p.emit('vote', { ...auth, topicId: topic.id });
+  await votesWhere(p, (v) => v.topicCounts[topic.id] === 1);
+
+  // A step the server refuses leaves the previous undo in place
+  assert.equal((await call(admin, 'start_phase', { ...auth, phase: 'nonsense' })).ok, false);
+  assert.equal(admin.lastState.undo.label, 'Start voting');
+
+  assert.deepEqual(await call(p, 'undo_step', auth), { ok: false, error: 'not_authorized' });
+  assert.equal((await call(admin, 'undo_step', auth)).ok, true);
+  const back = await stateWhere(p, inPhase('create'));
+  assert.equal(back.votesHidden, true);
+  assert.equal(back.topics[0].votes, null);
+  assert.deepEqual(await call(admin, 'undo_step', auth), { ok: false, error: 'nothing_to_undo' });
+});
+
+test('undo brings back a keep-going question with each phone showing its own answer', async (t) => {
+  const app = await startApp({ limits: { minPhaseMs: 0 } });
+  t.after(() => app.stop());
+  const { admin, p, auth, startPhase, addTopic } = await setup(app, 'UNDO2');
+  await startPhase('create');
+  const one = await addTopic('One');
+  await addTopic('Two');
+  await startPhase('voting');
+  admin.emit('start_phase', { ...auth, phase: 'discuss', topicId: one.id, minutes: 0.001 });
+  await stateWhere(p, (s) => !!s.continueVote);
+  p.emit('continue_vote', { ...auth, choice: 'up' });
+  await votesWhere(p, (v) => v.continueChoice === 'up');
+  await call(admin, 'next_topic', auth);
+  await stateWhere(p, (s) => !s.continueVote);
+  p.lastVotes = null; // only a fresh message after the undo counts
+  assert.equal((await call(admin, 'undo_step', auth)).ok, true);
+  await stateWhere(p, (s) => !!s.continueVote && s.continueVote.up === 1);
+  await votesWhere(p, (v) => v.continueChoice === 'up');
+});

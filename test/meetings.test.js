@@ -789,3 +789,15 @@ test('a meeting can have a name: optional, tidied, capped, and clearable', () =>
   assert.equal(rules.setOptions(m, { name: '' }).ok, true);
   assert.equal(m.name, '');
 });
+
+test('undoing a step whose topic was deleted since leaves no clock running for nothing', () => {
+  const { m, ids } = meetingWithTopics([0, 0]);
+  rules.startPhase(m, { phase: 'discuss', topicId: ids[0] });
+  m.undo = rules.snapshotStep(m, 'Next topic');
+  rules.nextTopic(m);
+  rules.deleteTopic(m, ids[0]);
+  assert.equal(rules.undoStep(m).ok, true);
+  assert.equal(m.currentTopicId, null);
+  assert.equal(m.phase, null);
+  assert.equal(m.phaseEndsAt, null);
+});

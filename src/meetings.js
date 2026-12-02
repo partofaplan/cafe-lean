@@ -563,9 +563,17 @@ function undoStep(meeting, now = Date.now()) {
   meeting.currentTopicId = findTopic(meeting, snap.currentTopicId) ? snap.currentTopicId : null;
   meeting.lastPhase = snap.lastPhase;
   meeting.endedAt = snap.endedAt;
-  meeting.votesRevealed = snap.votesRevealed;
+  // Undo can hide totals again but never reveal them: undoing "Start voting" after people have
+  // voted must not show counts that were hidden while they voted
+  meeting.votesRevealed = snap.votesRevealed && meeting.votesRevealed;
   meeting.continueVote = snap.continueVote;
   meeting.discussingSince = snap.discussing && meeting.currentTopicId ? now : null;
+  // The topic that was being discussed has since been deleted: no clock runs for nothing
+  if (meeting.phase === 'discuss' && !meeting.currentTopicId) {
+    meeting.phase = null; meeting.phaseEndsAt = null; meeting.phasePaused = false;
+    meeting.phaseRemainingMs = null; meeting.phaseTotalMs = null; meeting.continueVote = null;
+    meeting.lastPhase = 'discuss';
+  }
   return ok({ label: snap.label });
 }
 

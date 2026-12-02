@@ -673,9 +673,12 @@ function createApp(options = {}) {
       step(meeting, 'End meeting', () => rules.endMeeting(meeting))
     ));
 
-    handle('undo_step', { admin: true }, (payload, meeting) => (
-      commit(meeting, rules.undoStep(meeting), { timer: true })
-    ));
+    handle('undo_step', { admin: true }, (payload, meeting) => {
+      const result = commit(meeting, rules.undoStep(meeting), { timer: true });
+      // A restored keep-going question comes back with each phone's own answer showing
+      if (result.ok && meeting.continueVote) for (const participantId of meeting.continueVote.keys()) sendVotesTo(meeting, participantId);
+      return result;
+    });
 
     // Admin: set durations in minutes
     handle('set_durations', { admin: true }, (payload, meeting) => (

@@ -268,3 +268,60 @@ test('adding a topic shows it, and a later arrival never moves the page under so
   await expect(alice.locator('#topicInput')).toBeInViewport();
   await expect(alice.locator('#topicInput')).toHaveValue('Half typed');
 });
+
+test('the host votes from the host screen, with the same beans and the same limit', async ({ browser, request }) => {
+  const { admin, participants: [alice] } = await openMeeting(browser, request);
+  await step(admin, 'Start collecting topics');
+  await addTopic(alice, 'First');
+  await addTopic(alice, 'Second');
+  // Nothing to vote with until voting starts
+  await expect(admin.locator('#todo .vote-box')).toHaveCount(0);
+  await expect(admin.locator('#myVotes')).toBeHidden();
+
+  await step(admin, 'Start voting');
+  await expect(admin.locator('#myVotesText')).toHaveText('You have 3 votes left');
+  await expect(admin.locator('#myTokens .token:not(.used)')).toHaveCount(3);
+  const first = admin.locator('#todo .card', { hasText: 'First' });
+  const second = admin.locator('#todo .card', { hasText: 'Second' });
+  await first.getByRole('button', { name: 'Add a vote to: First' }).click();
+  await first.getByRole('button', { name: 'Add a vote to: First' }).click();
+  await second.getByRole('button', { name: 'Add a vote to: Second' }).click();
+  await expect(first.locator('.your-votes')).toHaveText('2');
+  await expect(second.locator('.your-votes')).toHaveText('1');
+  await expect(admin.locator('#myVotesText')).toHaveText('You have used your votes');
+  await expect(first.getByRole('button', { name: 'Add a vote to: First' })).toBeDisabled();
+  // Everyone sees the totals move, and the host counts as someone who has voted, not as a participant
+  await expect(alice.locator('#list .item', { hasText: 'First' }).locator('.pill.total')).toHaveText('2 votes in total');
+  await expect(admin.locator('#voters')).toHaveText('1');
+  await expect(admin.locator('#participants')).toHaveText('1');
+  await expect(admin.locator('#nextHint')).toContainText('3 votes from 1 person');
+  // A vote can be moved
+  await first.getByRole('button', { name: 'Take back a vote from: First' }).click();
+  await expect(admin.locator('#myVotesText')).toHaveText('You have 1 vote left');
+  await second.getByRole('button', { name: 'Add a vote to: Second' }).click();
+  await expect(second.locator('.your-votes')).toHaveText('2');
+  // The ballot survives a reload of the host screen
+  await admin.reload();
+  await expect(admin.locator('#todo .card', { hasText: 'Second' }).locator('.your-votes')).toHaveText('2');
+  await expect(admin.locator('#myVotesText')).toHaveText('You have used your votes');
+
+  // Once the discussion starts the controls are gone and the votes have counted
+  await step(admin, 'Discuss the top topic');
+  await expect(admin.locator('.vote-box')).toHaveCount(0);
+  await expect(admin.locator('#myVotes')).toBeHidden();
+  await expect(admin.locator('#doing .card')).toContainText('Second');
+});
+
+test('a view-only device on the host page gets no ballot', async ({ browser, request }) => {
+  const { meetingId, admin, participants: [alice] } = await openMeeting(browser, request);
+  await step(admin, 'Start collecting topics');
+  await addTopic(alice, 'Only');
+  await step(admin, 'Start voting');
+  await expect(admin.locator('#todo .vote-box')).toHaveCount(1);
+  const viewer = await (await browser.newContext()).newPage();
+  await viewer.goto(`/admin/${meetingId}`);
+  await expect(viewer.locator('#viewOnly')).toBeVisible();
+  await expect(viewer.locator('#todo .card')).toHaveCount(1);
+  await expect(viewer.locator('.vote-box')).toHaveCount(0);
+  await expect(viewer.locator('#myVotes')).toBeHidden();
+});

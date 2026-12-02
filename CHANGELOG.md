@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.0 (2026-12-02)
+
+### Added
+- The host can vote from the host screen. While voting is open each topic there has the same − / bean / + control participants have, and the host's remaining votes are shown with the other numbers. The host has the same number of votes as everyone else, shares one ballot per browser with the participant page, counts as someone who has voted, and is still not listed or counted as a participant.
+
 ## 3.0.0 (2026-12-01)
 
 A redesign for fun. The 2.0 look was clear but bland; this release keeps the same meeting flow and gives it a personality.

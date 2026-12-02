@@ -47,6 +47,7 @@ const socket = CafeLean.connect({
     }
     joined = true;
     isFacilitator = accepted;
+    if (!accepted) canVote = false; // only the host's screen has a ballot
     viewOnly.hidden = isFacilitator;
     document.body.classList.toggle('view-only', !isFacilitator);
     document.body.dataset.role = isFacilitator ? 'facilitator' : 'viewer';
@@ -145,6 +146,68 @@ for (const [colName, listEl] of Object.entries(cols)){
     // Dropping into Discussing means "talk about this now", so the timer starts with it.
     if (colName === 'doing') startDiscuss(topic.id); else move(topic.id, colName);
   });
+}
+
+// ----- The host's own votes -----
+// The host votes like everyone else, from this screen: the same beans, the same limit. The
+// server sends this browser's ballot when it joins (and after every change).
+let canVote = false;
+let maxVotes = 3;
+let voted = new Map(); // topicId -> how many of my votes are on it
+let bumped = null; // the topic whose bean count just changed, and when
+const votesUsed = () => { let total = 0; voted.forEach((n) => { total += n; }); return total; };
+function adjustLocalVotes(topicId, delta){
+  const next = Math.max(0, (voted.get(topicId) || 0) + delta);
+  if (next === 0) voted.delete(topicId); else voted.set(topicId, next);
+}
+socket.on('your_votes', ({ topicCounts, max }) => {
+  canVote = true;
+  voted = new Map();
+  for (const [topicId, count] of Object.entries(topicCounts || {})) { if (Number(count) > 0) voted.set(topicId, Number(count)); }
+  if (typeof max === 'number' && Number.isFinite(max)) maxVotes = max;
+  render();
+});
+function voteButton(direction, topic, enabled, label, onPress){
+  const b = el('button', `vote-arrow ${direction}`);
+  b.type = 'button';
+  b.appendChild(icon(direction === 'up' ? 'plus' : 'minus'));
+  b.setAttribute('aria-label', `${label}: ${topic.title}`);
+  b.dataset.key = `vote-${direction}:${topic.id}`;
+  b.disabled = !enabled;
+  b.onclick = onPress;
+  return b;
+}
+// The − [beans] + control for one topic, shown on the host's cards while voting is open
+function voteBox(topic, open){
+  const mine = voted.get(topic.id) || 0;
+  const box = el('div', 'vote-box host-vote');
+  box.appendChild(el('span', 'vote-caption', 'Your votes'));
+  box.appendChild(voteButton('down', topic, open && mine > 0, 'Take back a vote from', async () => {
+    adjustLocalVotes(topic.id, -1); render();
+    const res = await send('unvote', { topicId: topic.id });
+    if (!res.ok) { adjustLocalVotes(topic.id, 1); render(); }
+  }));
+  const bean = el('span', `your-votes${mine === 0 ? ' none' : ''}`, String(mine));
+  if (bumped && bumped.id === topic.id && Date.now() - bumped.at < 350) { bean.classList.add('bump'); bean.style.animationDelay = `-${Date.now() - bumped.at}ms`; }
+  box.appendChild(bean);
+  box.appendChild(el('span', 'sr-only', mine === 1 ? ' vote from you' : ' votes from you'));
+  box.appendChild(voteButton('up', topic, open && votesUsed() < maxVotes, 'Add a vote to', async () => {
+    adjustLocalVotes(topic.id, 1); bumped = { id: topic.id, at: Date.now() }; render();
+    const res = await send('vote', { topicId: topic.id });
+    if (!res.ok) { adjustLocalVotes(topic.id, -1); render(); }
+  }));
+  return box;
+}
+// "2 votes left" with a bean per vote, next to the other numbers while voting is on
+function renderMyVotes(view){
+  const show = canVote && isFacilitator && view.phase === 'voting';
+  $('myVotes').hidden = !show;
+  if (!show) return;
+  const left = Math.max(0, maxVotes - votesUsed());
+  const tokens = $('myTokens');
+  tokens.textContent = '';
+  for (let i = 0; i < maxVotes; i += 1) tokens.appendChild(el('span', `token${i < left ? '' : ' used'}`));
+  $('myVotesText').textContent = left === 0 ? 'You have used your votes' : `You have ${plural(left, 'vote')} left`;
 }
 
 // The facilitator can add a topic at any time
@@ -330,6 +393,7 @@ function render(){
   $('voteLimit').textContent = voteLimit;
   $('participants').textContent = (state.totals && state.totals.participants) || 0;
   CafeLean.showPeople($('people'), state, 6);
+  renderMyVotes(view);
   $('voters').textContent = (state.totals && state.totals.voters) || 0;
   const allowance = $('adminVoteAllowance');
   if (allowance) allowance.textContent = plural(voteLimit, 'vote');
@@ -361,6 +425,8 @@ function render(){
       }
       c.appendChild(meta);
       if (t.notes) c.appendChild(el('div', 'notes topic-notes', t.notes));
+      // While voting is on, the host's own beans for this topic
+      if (col === 'todo' && view.phase === 'voting' && canVote && isFacilitator) c.appendChild(voteBox(t, !view.expired && !CafeLean.isOffline()));
       // Buttons do everything drag-and-drop does, for phones and keyboards.
       const bar = el('div', 'btnbar topic-actions');
       // Once the meeting has ended only notes can still be written; the rest comes back with Reopen

@@ -314,9 +314,6 @@ function createApp(options = {}) {
   app.get('/board/:id', (req, res) => {
     res.sendFile(path.join(PUBLIC_DIR, 'board.html'));
   });
-  app.get('/admin/:id', (req, res) => {
-    res.sendFile(path.join(PUBLIC_DIR, 'admin.html'));
-  });
   app.get('/setup/:id', (req, res) => {
     res.sendFile(path.join(PUBLIC_DIR, 'setup.html'));
   });
@@ -342,18 +339,23 @@ function createApp(options = {}) {
     message: 'Too many people joined from this network in a short time. Please wait a few minutes and reload.',
   });
 
-  // The participant page issues the identity cookie. It is the only source of participant
-  // identity: scripts cannot read it and clients cannot choose it.
-  app.get('/join/:id', identityLimiter, (req, res) => {
-    if (!hasIdentity(req)) {
-      const value = signBrowser(secret, newBrowserId());
-      const attrs = ['Path=/', 'Max-Age=31536000', 'HttpOnly', 'SameSite=Lax'];
-      if (req.secure) attrs.push('Secure');
-      res.setHeader('Set-Cookie', `${BROWSER_COOKIE}=${encodeURIComponent(value)}; ${attrs.join('; ')}`);
-    }
-    res.setHeader('Cache-Control', 'no-store');
-    res.sendFile(path.join(PUBLIC_DIR, 'join.html'));
-  });
+  // The pages people vote from issue the identity cookie: the participant page, and the host
+  // page (the host has a ballot too). It is the only source of voter identity: scripts cannot
+  // read it and clients cannot choose it.
+  function pageWithIdentity(file) {
+    return (req, res) => {
+      if (!hasIdentity(req)) {
+        const value = signBrowser(secret, newBrowserId());
+        const attrs = ['Path=/', 'Max-Age=31536000', 'HttpOnly', 'SameSite=Lax'];
+        if (req.secure) attrs.push('Secure');
+        res.setHeader('Set-Cookie', `${BROWSER_COOKIE}=${encodeURIComponent(value)}; ${attrs.join('; ')}`);
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.sendFile(path.join(PUBLIC_DIR, file));
+    };
+  }
+  app.get('/join/:id', identityLimiter, pageWithIdentity('join.html'));
+  app.get('/admin/:id', identityLimiter, pageWithIdentity('admin.html'));
 
   app.use((req, res) => {
     res.status(404).type('text/plain').send('Not found');
@@ -416,12 +418,15 @@ function createApp(options = {}) {
     const browserId = browserFromCookies(socket.handshake.headers.cookie);
     // What this connection is allowed to do. Set only by a successful `join`. It holds the
     // meeting object itself: if that meeting is removed and its code reused, the session is void.
-    const session = { meeting: null, participantId: null, isAdmin: false };
+    // `participantId` is this browser's ballot in the meeting. Participants have one, and so
+    // does a host whose browser has an identity. `counted` is true only for people who joined
+    // as participants: they are the ones shown and counted as taking part.
+    const session = { meeting: null, participantId: null, isAdmin: false, counted: false };
     let strikes = 0;
 
     // Registers a handler that can never throw into the server: payloads are checked,
     // the caller's role is enforced, and the outcome is returned through the ack.
-    function handle(event, { admin = false, participant = false, joined = true }, fn) {
+    function handle(event, { admin = false, participant = false, ballot = false, joined = true }, fn) {
       socket.on(event, (...args) => {
         const last = args[args.length - 1];
         const ack = typeof last === 'function' ? last : null;
@@ -439,7 +444,8 @@ function createApp(options = {}) {
             meeting = session.meeting && meetings.get(session.meeting.id) === session.meeting ? session.meeting : null;
             if (!meeting) return reply(fail('not_joined'));
             if (admin && !session.isAdmin) return reply(fail('not_authorized'));
-            if (participant && !session.participantId) return reply(fail('not_participant'));
+            if (participant && !session.counted) return reply(fail('not_participant'));
+            if (ballot && !session.participantId) return reply(fail('not_participant'));
           }
           reply(fn(payload, meeting) || { ok: true });
         } catch (e) {
@@ -472,10 +478,10 @@ function createApp(options = {}) {
       socket.leave(previous.id);
       if (session.participantId) socket.leave(participantRoom(previous, session.participantId));
       const stillThere = meetings.get(previous.id) === previous;
-      if (session.participantId && stillThere && trackParticipant(previous.id, session.participantId, -1)) {
+      if (session.counted && stillThere && trackParticipant(previous.id, session.participantId, -1)) {
         broadcast(previous);
       }
-      session.meeting = null; session.participantId = null; session.isAdmin = false;
+      session.meeting = null; session.participantId = null; session.isAdmin = false; session.counted = false;
     }
 
     // Client joins a meeting room. Roles are granted here and nowhere else:
@@ -495,9 +501,15 @@ function createApp(options = {}) {
       session.meeting = meeting;
       let role = 'viewer';
       if (payload.role === 'admin') {
-        if (tokenMatches(payload.adminToken, meeting.adminTokenHash)) { session.isAdmin = true; role = 'admin'; }
+        if (tokenMatches(payload.adminToken, meeting.adminTokenHash)) {
+          session.isAdmin = true; role = 'admin';
+          // The host votes like anyone else, with this browser's one ballot. They are the host,
+          // though, not one of the people counted and listed as taking part.
+          if (browserId) session.participantId = participantIdFor(secret, meeting, browserId);
+        }
       } else if (payload.role === 'participant' && browserId) {
         session.participantId = participantIdFor(secret, meeting, browserId);
+        session.counted = true;
         role = 'participant';
       }
       socket.join(meetingId);
@@ -505,6 +517,8 @@ function createApp(options = {}) {
       if (session.participantId) {
         socket.join(participantRoom(meeting, session.participantId));
         socket.emit('your_votes', privateView(meeting, session.participantId));
+      }
+      if (session.counted) {
         const firstVisit = noteJoined(meeting, session.participantId);
         if (trackParticipant(meetingId, session.participantId, 1) || firstVisit) broadcast(meeting);
       }
@@ -564,13 +578,13 @@ function createApp(options = {}) {
       return result;
     });
 
-    handle('vote', { participant: true }, (payload, meeting) => {
+    handle('vote', { ballot: true }, (payload, meeting) => {
       const result = commit(meeting, rules.castVote(meeting, session.participantId, payload.topicId));
       if (result.ok) sendYourVotes(meeting);
       return result;
     });
 
-    handle('unvote', { participant: true }, (payload, meeting) => {
+    handle('unvote', { ballot: true }, (payload, meeting) => {
       const result = commit(meeting, rules.removeVote(meeting, session.participantId, payload.topicId));
       if (result.ok) sendYourVotes(meeting);
       return result;

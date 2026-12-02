@@ -849,3 +849,85 @@ test('people can use their own name instead of the nickname', async (t) => {
   app.flush();
   assert.equal(require('fs').readFileSync(require('path').join(app.dataDir, 'state.json'), 'utf8').includes('Secret Name'), false);
 });
+
+test('the host has a ballot too', async (t) => {
+  const app = await startApp();
+  t.after(() => app.stop());
+  // A host as a browser really is one: the host page hands out the same identity cookie
+  const hostCookie = async (meetingId) => {
+    const res = await app.api('GET', `/admin/${meetingId}`);
+    return res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  };
+  const joinHost = async (m, cookie) => {
+    const socket = app.connect(cookie ? { extraHeaders: { cookie } } : {});
+    assert.deepEqual(await call(socket, 'join', { meetingId: m.meetingId, role: 'admin', adminToken: m.adminToken }), { ok: true, role: 'admin' });
+    return socket;
+  };
+
+  await t.test('the host votes within the same limit as everyone, and is not counted as a participant', async () => {
+    const { m, admin, p, startPhase, addTopic } = await setup(app, 'HOSTV1');
+    const host = await joinHost(m, await hostCookie(m.meetingId));
+    const ballot = await votesWhere(host, (v) => v.max === 3);
+    assert.deepEqual(ballot.topicCounts, {});
+    await startPhase('create');
+    const a = (await addTopic('A')).id;
+    const b = (await addTopic('B')).id;
+    await startPhase('voting');
+    assert.deepEqual(await call(host, 'vote', { meetingId: m.meetingId, topicId: a }), { ok: true });
+    assert.deepEqual(await call(host, 'vote', { meetingId: m.meetingId, topicId: a }), { ok: true });
+    assert.deepEqual(await call(host, 'vote', { meetingId: m.meetingId, topicId: b }), { ok: true });
+    assert.deepEqual(await call(host, 'vote', { meetingId: m.meetingId, topicId: b }), { ok: false, error: 'no_votes_left' });
+    assert.deepEqual((await votesWhere(host, (v) => v.topicCounts[a] === 2 && v.topicCounts[b] === 1)).topicCounts, { [a]: 2, [b]: 1 });
+    assert.deepEqual(await call(host, 'unvote', { meetingId: m.meetingId, topicId: a }), { ok: true });
+    const state = await stateWhere(admin, (s) => s.totals.votesCast === 2);
+    assert.equal(state.totals.voters, 1); // one person has voted: the host
+    assert.equal(state.totals.participants, 1); // still only the one participant
+    assert.deepEqual(state.people, []);
+    // The participant's own ballot is untouched
+    assert.deepEqual(await call(p, 'vote', { meetingId: m.meetingId, topicId: b }), { ok: true });
+    assert.equal((await stateWhere(admin, (s) => s.totals.voters === 2)).totals.votesCast, 3);
+    // The host leaving does not take a participant off the count
+    host.close();
+    await sleep(150);
+    assert.equal(admin.lastState.totals.participants, 1);
+  });
+
+  await t.test('the same browser has one ballot, whether it votes from the host page or the participant page', async () => {
+    const { m, admin, startPhase, addTopic } = await setup(app, 'HOSTV2');
+    const cookie = await hostCookie(m.meetingId);
+    const host = await joinHost(m, cookie);
+    const sameBrowser = await app.joinWithCookie(m.meetingId, cookie);
+    await startPhase('create');
+    const a = (await addTopic('A')).id;
+    await startPhase('voting');
+    for (const socket of [host, sameBrowser, host]) assert.deepEqual(await call(socket, 'vote', { meetingId: m.meetingId, topicId: a }), { ok: true });
+    assert.deepEqual(await call(sameBrowser, 'vote', { meetingId: m.meetingId, topicId: a }), { ok: false, error: 'no_votes_left' });
+    assert.equal((await stateWhere(admin, (s) => s.totals.votesCast === 3)).totals.voters, 1);
+    // Both tabs see the same three votes
+    assert.equal((await votesWhere(sameBrowser, (v) => v.topicCounts[a] === 3)).topicCounts[a], 3);
+    // Closing the host tab leaves the participant tab counted
+    host.close();
+    await sleep(150);
+    assert.equal(admin.lastState.totals.participants, 2);
+  });
+
+  await t.test('a host without an identity cannot vote, and a host is still not a participant for names or the time-up question', async () => {
+    const { m, startPhase, addTopic } = await setup(app, 'HOSTV3');
+    const bare = await joinHost(m, null);
+    const host = await joinHost(m, await hostCookie(m.meetingId));
+    await startPhase('create');
+    const a = (await addTopic('A')).id;
+    await startPhase('voting');
+    assert.deepEqual(await call(bare, 'vote', { meetingId: m.meetingId, topicId: a }), { ok: false, error: 'not_participant' });
+    assert.deepEqual(await call(host, 'set_name', { meetingId: m.meetingId, name: 'Boss' }), { ok: false, error: 'not_participant' });
+    assert.deepEqual(await call(host, 'continue_vote', { meetingId: m.meetingId, choice: 'up' }), { ok: false, error: 'not_participant' });
+  });
+
+  await t.test('a wrong key gets no ballot from the host page', async () => {
+    const m = await app.createMeeting('HOSTV4');
+    const socket = app.connect({ extraHeaders: { cookie: await hostCookie(m.meetingId) } });
+    assert.deepEqual(await call(socket, 'join', { meetingId: m.meetingId, role: 'admin', adminToken: 'wrong' }), { ok: true, role: 'viewer' });
+    assert.equal(await noEvent(socket, 'your_votes'), true);
+    assert.deepEqual(await call(socket, 'vote', { meetingId: m.meetingId, topicId: 'x' }), { ok: false, error: 'not_participant' });
+  });
+});

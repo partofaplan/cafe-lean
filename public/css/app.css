@@ -1,16 +1,16 @@
-/* Cafe Lean design system: bright, chunky and friendly.
+/* Cafe Lean design system: bright, chunky and friendly, with a grown-up typeface.
    Everything is a "sticker": a thick outline, a hard little shadow, a rounded corner.
    Light by default, dark when the device asks for it, and either can be forced with
    <html data-theme="light|dark"> (see /js/theme.js). */
 
 @font-face {
-  font-family: "Fredoka"; font-style: normal; font-weight: 300 700; font-display: swap;
-  src: url("/assets/fonts/fredoka-latin-ext.woff2") format("woff2");
+  font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url("/assets/fonts/bricolage-latin-ext.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-  font-family: "Fredoka"; font-style: normal; font-weight: 300 700; font-display: swap;
-  src: url("/assets/fonts/fredoka-latin.woff2") format("woff2");
+  font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url("/assets/fonts/bricolage-latin.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
@@ -53,7 +53,7 @@
   --shadow-1: 3px 3px 0 var(--shadow-c);
   --shadow-2: 6px 6px 0 var(--shadow-c);
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Fredoka", ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --tap: 44px;               /* smallest comfortable touch target */
 }
 
@@ -96,7 +96,7 @@ body {
 }
 [hidden] { display: none !important; }
 h1, h2, h3 { margin: 0; line-height: 1.15; text-wrap: balance; font-family: var(--font-display); font-weight: 700; }
-h1 { font-size: clamp(2rem, 6vw, 3.25rem); letter-spacing: -0.01em; }
+h1 { font-size: clamp(2rem, 6vw, 3.25rem); letter-spacing: -0.02em; }
 h2 { font-size: 1.375rem; }
 h3 { font-size: 1.125rem; }
 p { margin: 0 0 12px; }
@@ -127,6 +127,16 @@ strong { font-weight: 700; }
 .brand .icon { width: 30px; height: 30px; color: var(--accent); stroke-width: 2.6; }
 .code-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 12px; border-radius: 999px; background: var(--sun); border: var(--bw) solid var(--outline); font: 600 0.9375rem/1.2 var(--font-display); color: var(--on-color); }
 .code-chip strong { letter-spacing: 0.08em; font-weight: 700; }
+.meeting-name { flex: 0 1 auto; min-width: 0; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 1.0625rem/1.2 var(--font-display); }
+/* The board: the name sits under the code (the header is as tall as the big cup anyway), and the
+   wordmark makes way for it */
+.board-id { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.page-board .board-id .meeting-name { max-width: 24ch; font-size: clamp(1rem, 1.2vw, 1.25rem); }
+.page-board .topbar:has(.meeting-name:not([hidden])) .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.page-summary .topbar .meeting-name { display: none; } /* the page heading is the name */
+/* On a phone the name gets a line of its own under the code and the buttons */
+@media (max-width: 560px) { .topbar > .meeting-name { order: 10; flex-basis: 100%; max-width: none; } }
+.btn-short { display: none; }
 .topbar-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* ---------- Buttons ---------- */
@@ -178,6 +188,12 @@ textarea { min-height: 140px; resize: vertical; }
 .field-text { min-width: 0; }
 .field-text .muted { display: block; font: 400 0.9375rem/1.4 var(--font); }
 .field-control { display: flex; align-items: center; gap: 8px; flex: none; }
+/* A text field: label above, box the full width */
+.field-wide { flex-direction: column; align-items: stretch; gap: 6px; border-bottom: 0; }
+.field-wide .field-text .muted { display: inline; }
+.field-wide .field-control { flex: 1; }
+.field-wide input[type="text"] { flex: 1; min-width: 0; }
+.name-field { padding: 0; }
 .check { display: flex; gap: 10px; align-items: flex-start; padding: 12px 0; font: 400 1.0625rem/1.5 var(--font); cursor: pointer; }
 .check input { width: 22px; height: 22px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
 .error-text { color: var(--danger); font-size: 0.9375rem; font-weight: 600; margin-top: 8px; }
@@ -226,6 +242,10 @@ textarea { min-height: 140px; resize: vertical; }
 [data-timer="idle"] .statusbar .timer-clock, [data-timer="idle"] .deck .timer-clock { display: none; }
 [data-timer="expired"] .timer-clock { color: var(--danger); }
 [data-timer="paused"] .timer-clock { color: var(--text-muted); }
+.paused-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 2px solid var(--outline); border-radius: 999px; background: var(--sun); color: var(--on-color); font: 700 0.875rem/1.2 var(--font-display); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+.paused-badge::before { content: "\23F8\FE0E"; }
+.statusbar-top .paused-badge { margin-left: auto; margin-right: 8px; }
+.board-clock .paused-badge { font-size: clamp(0.9375rem, 1.3vw, 1.375rem); margin-top: 4px; }
 .progress { position: relative; height: 14px; background: var(--surface-3); border: 2px solid var(--outline); border-radius: 999px; overflow: hidden; }
 .progress .bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.4s linear; }
 [data-phase="create"] .progress .bar { background: var(--create); }
@@ -278,6 +298,10 @@ textarea { min-height: 140px; resize: vertical; }
 .topic.status-doing, .topic.current { --note-bg: var(--note-doing); box-shadow: 5px 5px 0 var(--accent); }
 .topic.status-done { --note-bg: var(--note-done); }
 .topic.status-done .topic-title::before { content: "\2713\00a0"; color: var(--success); }
+/* Cut short by the end of the meeting: half a tick, and its own label */
+.topic.partly { --note-bg: var(--note-0); }
+.topic.partly .topic-title::before { content: "\25D0\00a0"; color: var(--text-muted); }
+.pill.partly { background: var(--sun); color: var(--on-color); }
 .topic.has-your-vote { box-shadow: 5px 5px 0 var(--coffee); }
 .topic.is-new { animation: pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
 .topic-main { flex: 1; min-width: 0; }
@@ -396,25 +420,46 @@ html:has(.statusbar) { scroll-padding-top: 130px; }
 .column > .inline-form { margin-bottom: 14px; }
 .topic[draggable="true"] { cursor: grab; }
 @media (max-width: 900px) { .columns { grid-template-columns: 1fr; } }
+/* Host: an empty Discussing or Done column shrinks to a small drop zone, and the topics waiting
+   to be discussed spread across the room that frees up (two or three cards abreast). */
+@media (min-width: 901px) {
+  .page-admin .columns:has(#doing > .empty) { grid-template-columns: minmax(0, 2fr) minmax(170px, 0.6fr) minmax(0, 1fr); }
+  .page-admin .columns:has(#done > .empty) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(170px, 0.6fr); }
+  .page-admin .columns:has(#doing > .empty):has(#done > .empty) { grid-template-columns: minmax(0, 1fr) minmax(170px, 220px) minmax(170px, 220px); }
+  .page-admin .columns:has(#doing > .empty) #todo, .page-admin .columns:has(#done > .empty) #todo { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 12px; align-items: start; }
+  .page-admin .columns #todo > .empty { grid-column: 1 / -1; }
+}
 
 .footer { padding: 12px 16px; color: var(--text-muted); font-size: 0.9375rem; border-top: 2px dashed var(--line); }
 
 /* Facilitator control deck: where the meeting stands and the next step (.deck-main), then the
    less-used controls (.deck-tools). On small screens .deck-main stays in view while the topics scroll. */
 .deck { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; align-items: center; padding: 16px; background: var(--surface-2); border-bottom: var(--bw) solid var(--outline); }
-.deck-main { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(260px, 1.5fr); gap: 24px; align-items: center; min-width: 0; }
-.deck-status { display: grid; gap: 6px; min-width: 0; }
-.deck-status .timer-clock { display: inline-flex; align-items: center; font-size: 2.75rem; line-height: 1.1; }
-.deck-status .timer-clock .cup-wrap { font-size: 2.25rem; }
-.deck-label { font: 700 1.1875rem/1.3 var(--font-display); overflow-wrap: anywhere; }
+/* One grid at every width, top to bottom: steps and clock, what is happening, then the hint and the
+   next-step button. Nothing is positioned on top of anything else, so a long title only adds height. */
+.deck-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.deck-status { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "steps clock" "label label" "bar bar"; align-items: center; gap: 6px 16px; min-width: 0; }
+.deck-status .stepper { grid-area: steps; }
+.deck-clock { grid-area: clock; display: flex; align-items: center; gap: 10px; }
+.deck-status .deck-label { grid-area: label; }
+.deck-status .progress { grid-area: bar; }
+.deck-status .timer-clock { display: inline-flex; align-items: center; font-size: 2.25rem; line-height: 1; }
+.deck-status .timer-clock .cup-wrap { font-size: 1.875rem; }
+/* The topic title stops at two lines; the whole of it shows on hover (title) and on keyboard focus */
+.deck-label { font: 700 1.1875rem/1.3 var(--font-display); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; border-radius: 4px; }
+.deck-label:focus-visible { -webkit-line-clamp: unset; }
 .deck-next { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; min-width: 0; }
 .next-hint { font-size: 1rem; color: var(--text-muted); overflow-wrap: anywhere; }
 .next-hint { white-space: pre-line; }
+.hint-row { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+.undo-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 2px 8px; }
 .next-hint.urgent { color: var(--danger); font-weight: 700; }
 .btn.nudge { background: var(--sun); color: var(--on-color); box-shadow: 0 0 0 4px var(--accent), var(--shadow-1); }
-[data-timer="idle"] .deck .progress { visibility: hidden; } /* nothing is running: no bar to show */
+[data-timer="idle"] .deck .progress { display: none; } /* nothing is running: no bar to show */
 .deck-actions { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
-.deck-tools { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+.deck-tools { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; max-width: min(560px, 45vw); }
+.deck-tools .people { justify-content: flex-end; }
+.headcount.alone { padding: 1px 8px; border-radius: 999px; background: var(--sun); color: var(--on-color); font-weight: 700; }
 [data-phase="ended"] #addTopicForm { display: none; }
 .view-only .facilitator-only, .view-only .topic-actions { display: none !important; }
 .menu-wrap { position: relative; }
@@ -422,26 +467,32 @@ html:has(.statusbar) { scroll-padding-top: 130px; }
 .menu-wrap > summary::-webkit-details-marker { display: none; }
 .menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; min-width: 250px; padding: 10px; display: grid; gap: 8px; background: var(--surface-raised); border: var(--bw) solid var(--outline); border-radius: var(--radius); box-shadow: var(--shadow-2); }
 .menu .btn { justify-content: flex-start; text-align: left; }
+/* On/off settings in the menu are switches: the track and the word both say which way they are set */
+.menu-switch .switch-name { flex: 1; }
+.switch { display: inline-flex; align-items: center; justify-content: flex-end; width: 58px; height: 28px; padding: 0 8px 0 28px; border: 2px solid var(--outline); border-radius: 999px; background: var(--surface-2); position: relative; font: 700 0.75rem/1 var(--font-display); text-transform: uppercase; flex: none; }
+.switch::before { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--outline); transition: transform 0.15s ease; }
+[aria-checked="true"] > .switch { justify-content: flex-start; padding: 0 28px 0 8px; background: var(--mint); color: var(--on-color); }
+[aria-checked="true"] > .switch::before { transform: translateX(30px); }
+@media (prefers-reduced-motion: reduce) { .switch::before { transition: none; } }
 @media (max-width: 900px) {
   /* The wrapper steps aside so its two parts sit straight in the page and the first can stick */
   .deck { display: contents; }
   .deck-main { position: sticky; top: var(--offline-h, 0px); z-index: 30; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px 16px 14px; background: var(--surface-2); border-bottom: var(--bw) solid var(--outline); }
-  .deck-status { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
-  .deck-status .stepper { grid-area: 1 / 1; }
-  .deck-status .timer-clock { grid-area: 1 / 2; font-size: 1.75rem; line-height: 1; }
+  .deck-status { column-gap: 12px; }
+  .deck-status .timer-clock { font-size: 1.75rem; }
   .deck-status .timer-clock .cup-wrap { font-size: 1.375rem; }
-  .deck-status .deck-label { grid-column: 1 / -1; }
   .deck-status .progress { display: none; } /* the cup and the clock already show the time */
   .deck-next { align-items: stretch; gap: 8px; }
   .deck-actions { flex-wrap: nowrap; }
   .deck-actions #primaryAction { flex: 1; min-width: 0; }
   .deck-actions .btn-lg { min-height: 52px; padding: 10px 16px; font-size: 1.1875rem; }
-  .deck-label { font-size: 1.0625rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .deck-label { font-size: 1.0625rem; }
   /* One column of lists: the topic on the table comes first, not below everything still waiting */
   .columns .column:has(#doing .topic) { order: -1; }
   .next-hint { font-size: 0.9375rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .next-hint.urgent { -webkit-line-clamp: 4; } /* time is up: what the room said and what comes next must both show */
-  .deck-tools { align-items: flex-start; padding: 12px 16px; background: var(--surface-2); border-bottom: 2px dashed var(--line); }
+  .deck-tools { align-items: flex-start; max-width: none; padding: 12px 16px; background: var(--surface-2); border-bottom: 2px dashed var(--line); }
+  .deck-tools .people { justify-content: flex-start; }
   .menu { right: auto; left: 0; }
 }
 /* On a phone the menu is a sheet at the bottom of the screen, so no item can fall off the edge */
@@ -460,12 +511,19 @@ html:has(.statusbar) { scroll-padding-top: 130px; }
 /* Once there are topics, how-to-join becomes a strip under them instead of pushing them down */
 .page-board:not(.invite) .join-panel { order: 5; margin: 0 16px 14px; padding: 8px 14px; position: sticky; bottom: 10px; z-index: 5; }
 .page-board:not(.invite) .join-panel .mascot { display: none; }
-/* The list still to discuss is the long one: it gets half the width and flows into as many columns as fit */
+/* The board shows only the columns with something in them. The topic being discussed is already the
+   banner, so its column steps aside. The columns left share the width, the waiting list the most, and
+   it flows into as many columns as fit. */
+.page-board.hide-doing .column:has(#colDoing), .page-board.hide-done .column:has(#colDone) { display: none; }
 @media (min-width: 901px) {
-  .page-board .columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
-  .page-board.crowded #todo { column-width: 260px; column-gap: 12px; }
-  .page-board.crowded #todo > * { break-inside: avoid; }
-  .page-board.todo-empty .columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); }
+  .page-board .columns { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .page-board .column:has(#colTodo) { grid-column: span 3; }
+  .page-board .column:has(#colDoing), .page-board .column:has(#colDone) { grid-column: span 2; }
+  .page-board.todo-empty .column:has(#colTodo) { grid-column: span 1; }
+  .page-board.todo-empty .column:has(#colDone) { grid-column: span 3; }
+  .page-board #todo, .page-board.todo-empty #done { column-width: 340px; column-gap: 12px; }
+  .page-board.crowded #todo { column-width: 260px; }
+  .page-board #todo > *, .page-board #done > * { break-inside: avoid; }
 }
 .page-board:not(.invite) .qr { width: 84px; padding: 3px; border-width: 2px; }
 /* The strip only has to get a latecomer in: the code and the address */
@@ -474,8 +532,11 @@ html:has(.statusbar) { scroll-padding-top: 130px; }
 .page-board .people { margin-left: auto; }
 .page-board .votes { font-size: clamp(1rem, 1.4vw, 1.75rem); }
 .page-board .topic { padding: 10px 14px; margin-bottom: 10px; }
-.page-board .topic-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.page-board .topic-meta { margin-top: 0; flex: none; }
+/* Short titles keep their numbers on the same line; a long one takes the full width and the numbers
+   drop below it, instead of squeezing the title to a word per line */
+.page-board .topic-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.page-board .topic-head .topic-title { flex: 1 1 auto; min-width: 0; max-width: 100%; }
+.page-board .topic-meta { margin-top: 0; margin-left: auto; flex: none; }
 /* Few topics: large enough to read from the back of the room. Many: smaller, in columns, so they fit. */
 .page-board .topic-title { font-size: clamp(1.0625rem, 1.6vw, 1.875rem); }
 .page-board .topic-notes { font-size: clamp(0.9375rem, 1.15vw, 1.375rem); }
@@ -503,6 +564,10 @@ html:has(.statusbar) { scroll-padding-top: 130px; }
 .qr { width: 132px; flex: none; padding: 6px; border-radius: 12px; background: #ffffff; border: var(--bw) solid #26180f; line-height: 0; }
 .qr svg { width: 100%; height: auto; display: block; }
 .qr-lg { width: min(300px, 70vw); margin: 12px auto; }
+/* The code itself, big enough to read across a room and type in */
+.code-big { display: flex; flex-direction: column; align-items: center; margin: 4px 0 0; }
+.code-big-label { font: 700 0.875rem/1.2 var(--font-display); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
+.code-big-value { font: 800 clamp(2.75rem, 12vw, 4.5rem)/1 var(--font-display); letter-spacing: 0.12em; margin-right: -0.12em; }
 /* The QR script did not load: a readable message instead of an empty white box */
 .qr.qr-missing { width: auto; max-width: 300px; padding: 10px 12px; background: transparent; border: 2px dashed var(--text-muted); color: var(--text-muted); font-size: 0.9375rem; line-height: 1.4; }
 .join-note { margin-top: 6px; font-size: 0.9375rem; font-weight: 600; color: var(--text-muted); }
@@ -532,6 +597,8 @@ body.dialog-open { overflow: hidden; } /* the page behind a dialog does not scro
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 kbd { padding: 1px 7px; border: 2px solid var(--outline); border-bottom-width: 3px; border-radius: 7px; background: var(--surface); font: 600 0.8125rem/1.4 var(--font-display); }
 
+/* Messages appear at the bottom, except on pages whose main button lives down there: at the top */
+.page-setup #toastHost, .page-landing #toastHost { top: 12px; bottom: auto; }
 #toastHost { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 200; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 body:has(.react-bar:not([hidden])) #toastHost { bottom: 84px; }
 .toast { max-width: min(440px, 100%); overflow-wrap: anywhere; padding: 12px 18px; border-radius: 999px; background: var(--text); color: var(--bg); font: 600 1rem/1.3 var(--font-display); border: var(--bw) solid var(--outline); box-shadow: var(--shadow-1); transition: opacity 0.3s, transform 0.3s; pointer-events: auto; }
@@ -595,6 +662,16 @@ details.more-options > summary { cursor: pointer; color: var(--link); font: 600 
 .settings-fold[open] > summary { margin-bottom: 8px; }
 .settings-fold #settingsSummary { font: 400 0.9375rem/1.3 var(--font); }
 .settings-fold[open] #settingsSummary { display: none; }
+.dup-prompt { margin-top: 10px; padding: 10px 12px; border: 2px solid var(--outline); border-radius: var(--radius-sm); background: var(--note-0); }
+.dup-prompt p { margin: 0 0 8px; font-weight: 600; overflow-wrap: anywhere; }
+.merge-list { border: 0; padding: 0; margin: 4px 0 14px; display: grid; gap: 2px; max-height: 40vh; overflow: auto; }
+.merge-option { padding: 8px 4px; border-bottom: 2px dashed var(--line); }
+.merge-option span { overflow-wrap: anywhere; }
+.saved-note { font: 600 0.875rem/1.3 var(--font-display); color: var(--success); }
+.saved-note:empty { display: none; }
+.field { flex-wrap: wrap; }
+.field-error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 0.9375rem; font-weight: 600; text-align: right; }
+input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 2px var(--danger); }
 .ready-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .mini-steps { list-style: none; padding: 0 !important; margin: 12px 0 14px !important; display: grid; gap: 10px; }
 .mini-steps li { display: flex; align-items: center; gap: 12px; margin: 0 !important; padding: 10px 12px; border: 2px solid var(--outline); border-radius: 12px; background: var(--note-0); font-size: 1.0625rem; }
@@ -629,8 +706,12 @@ details.more-options > summary { cursor: pointer; color: var(--link); font: 600 
   .hide-phone { display: none !important; }
   /* (the facilitator's header also drops the link home: there is no room, and leaving mid-meeting by accident helps nobody) */
   .page-admin .brand { display: none; }
+  .page-admin .meeting-name { display: none; } /* (and no room for the name: it is on the summary and the board) */
   .page-admin .topbar, .page-admin .topbar-actions { gap: 4px; flex-wrap: nowrap; }
   .page-admin .topbar .btn { width: var(--tap); min-width: var(--tap); padding: 0; box-shadow: 2px 2px 0 var(--shadow-c); }
+  /* The sharing buttons keep a word under the icon, so nobody has to guess which is which */
+  .page-admin .topbar .btn:has(.btn-short) { flex-direction: column; gap: 1px; }
+  .page-admin .topbar .btn-short { display: block; font: 700 0.625rem/1 var(--font-display); letter-spacing: 0.01em; }
   /* The summary's actions get a row of their own */
   .page-summary .topbar-actions { width: 100%; margin-left: 0; flex-wrap: nowrap; }
   .page-summary .topbar-actions .btn-sm { flex: 1 1 auto; white-space: nowrap; padding-inline: 8px; }

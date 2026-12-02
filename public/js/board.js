@@ -21,7 +21,8 @@ let lastTopicShown = null;
 const progressBar = document.getElementById('phaseProgressBar');
 function updatePhase(){
   const view = timerView(state);
-  document.getElementById('phaseLabel').textContent = state && state.ended ? 'Meeting ended' : view.label;
+  // (a pause is shown by its badge, so the label does not repeat it)
+  document.getElementById('phaseLabel').textContent = state && state.ended ? 'Meeting ended' : (view.paused ? view.name : view.label);
   document.getElementById('phaseTime').textContent = view.clock;
   progressBar.style.width = `${view.percent}%`;
   if (state) CafeLean.showPhase(state, view);
@@ -48,6 +49,8 @@ socket.on('state', (next) => {
   // More waiting topics than fit one column at reading size: switch to the denser layout
   document.body.classList.toggle('crowded', state.topics.filter((t) => (t.column || 'todo') === 'todo').length > 7);
   const cols = { todo: document.getElementById('todo'), doing: document.getElementById('doing'), done: document.getElementById('done') };
+  // Where every card is before the redraw, so cards that change place can glide there
+  const before = new Map(Array.from(document.querySelectorAll('.columns .card[data-topic]')).map((card) => [card.dataset.topic, card.getBoundingClientRect()]));
   for (const k of Object.keys(cols)) cols[k].innerHTML = '';
   const byCol = { todo: [], doing: [], done: [] };
   for (const t of state.topics) (byCol[t.column] || byCol.todo).push(t);
@@ -56,9 +59,11 @@ socket.on('state', (next) => {
     if (byCol[col].length === 0) cols[col].appendChild(el('div', 'empty', emptyHint(col)));
     for (const t of sortTopics(byCol[col])){
       const c = el('div', `card topic ${CafeLean.noteClass(t.id)} status-${col}${state.currentTopicId === t.id && col === 'doing' ? ' current' : ''}`);
+      c.dataset.topic = t.id;
       // Title and its numbers share one line, so more topics fit on a screen nobody can scroll
       const head = el('div', 'topic-head');
       head.appendChild(el('div', 'title topic-title', t.title));
+      if (t.partly) { c.classList.add('partly'); }
       const meta = el('div', 'topic-meta');
       meta.appendChild(el('span', 'votes', CafeLean.votesText(t)));
       const spent = CafeLean.timeSpent(state, t);
@@ -78,6 +83,21 @@ socket.on('state', (next) => {
   }
   // What is being talked about right now, large enough to read from the back of the room
   const current = state.phase === 'discuss' ? state.topics.find((t) => t.id === state.currentTopicId) : null;
+  // Nothing left waiting: the finished list gets the room instead
+  document.body.classList.toggle('todo-empty', byCol.todo.length === 0 && byCol.done.length > 0);
+  // Columns with nothing to show step aside, and so does Discussing while the banner shows its topic
+  document.body.classList.toggle('hide-doing', byCol.doing.length === 0 || (!!current && byCol.doing.length === 1 && byCol.doing[0].id === current.id));
+  document.body.classList.toggle('hide-done', byCol.done.length === 0);
+  // Votes change the order (most votes first): moved cards glide from where they were
+  if (!Fun.reduced()) {
+    for (const card of document.querySelectorAll('.columns .card[data-topic]')) {
+      const was = before.get(card.dataset.topic);
+      if (!was) continue;
+      const now = card.getBoundingClientRect();
+      const dx = was.left - now.left; const dy = was.top - now.top;
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) card.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 350, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+    }
+  }
   // The banner: what is being discussed, or, once it is over, a proper goodbye
   // While topics are collected or votes are cast, it tells the room what to do on their phones
   const askRoom = !state.ended && !current && (state.phase === 'create' || state.phase === 'voting') ? state.phase : null;
@@ -86,9 +106,11 @@ socket.on('state', (next) => {
   document.body.classList.toggle('wrapped', !!state.ended);
   document.getElementById('heroSummary').hidden = !state.ended;
   if (state.ended) {
-    const done = state.topics.filter((t) => t.column === 'done').length;
+    const done = CafeLean.discussedCount(state);
+    const partly = CafeLean.partlyCount(state);
     document.getElementById('heroLabel').textContent = "That's a wrap!";
-    document.getElementById('currentTopic').textContent = done ? `Thanks, everyone. ${done} ${done === 1 ? 'topic' : 'topics'} discussed.` : 'Thanks, everyone.';
+    document.getElementById('currentTopic').textContent = done || partly
+      ? `Thanks, everyone. ${done} ${done === 1 ? 'topic' : 'topics'} discussed${partly ? `, ${partly} partly` : ''}.` : 'Thanks, everyone.';
   } else if (askRoom) {
     document.getElementById('heroLabel').textContent = askRoom === 'create' ? 'Step 1' : 'Step 2';
     document.getElementById('currentTopic').textContent = askRoom === 'create' ? 'Add your topics on your phone' : 'Vote on your phone';
@@ -96,8 +118,6 @@ socket.on('state', (next) => {
     document.getElementById('heroLabel').textContent = 'Now discussing';
     if (current) document.getElementById('currentTopic').textContent = current.title;
   }
-  // Nothing left waiting: the finished list gets the room instead
-  document.body.classList.toggle('todo-empty', byCol.todo.length === 0 && byCol.done.length > 0);
   // The room's first pick gets a moment: the vote is over and this is what won
   const firstUp = current && lastTopicShown === null && drawnOnce && !state.topics.some((t) => t.column === 'done');
   if (firstUp) Fun.confetti(60);

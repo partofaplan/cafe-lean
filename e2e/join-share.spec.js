@@ -74,9 +74,14 @@ test.describe('landing page', () => {
     await request.post('/api/create-with-id', { data: { meetingId: 'TAKEN88' } });
     await page.goto('/');
     await page.locator('#customDetails summary').click();
-    await page.locator('#customCode').fill('abc');
+    // Anything but letters and numbers never makes it into the box
+    await page.locator('#customCode').pressSequentially('a-b c!');
+    await expect(page.locator('#customCode')).toHaveValue('ABC');
     await page.locator('#customBtn').click();
-    await expect(page.locator('#startError')).toContainText('4 to 12 letters or numbers');
+    await expect(page.locator('#startError')).toHaveText('Add 1 more.');
+    await expect(page.locator('#customCode')).toHaveAttribute('aria-invalid', 'true');
+    await page.locator('#customCode').pressSequentially('d');
+    await expect(page.locator('#startError')).toHaveText('');
     await page.locator('#customCode').fill('taken88');
     await page.locator('#customBtn').click();
     await expect(page.locator('#startError')).toContainText('TAKEN88 is already in use');
@@ -118,8 +123,7 @@ test.describe('sharing', () => {
     await expect(board.locator('#todo .card').last()).toBeInViewport();
 
     // Gone when the meeting is over
-    await admin.locator('#moreMenu summary').click();
-    await admin.locator('#endMeeting').click();
+    await admin.locator('#endNow').click();
     await admin.locator('#confirmOk').click();
     await expect(board.locator('#joinPanel')).toBeHidden();
   });
@@ -141,8 +145,15 @@ test.describe('sharing', () => {
     await admin.locator('#showQr').click();
     const joinUrl = new URL(`/join/${meetingId}`, admin.url()).href;
     expect(await scanQr(admin.locator('#joinQr'))).toBe(joinUrl);
+    // The code itself, in type large enough to read out and type in
+    await expect(admin.locator('#joinCodeBig')).toHaveText(meetingId);
+    expect(parseFloat(await admin.locator('#joinCodeBig').evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(44);
     await admin.keyboard.press('Escape');
     await expect(admin.locator('#qrOverlay')).toBeHidden();
+    // Once the meeting is over there is nobody left to invite
+    await admin.locator('#endNow').click();
+    await admin.locator('#confirmOk').click();
+    await expect(admin.locator('#showQr')).toBeHidden();
   });
 
   test('setup offers a code to move the facilitator role to a phone, without sending the key anywhere', async ({ browser, request }) => {

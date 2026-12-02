@@ -90,6 +90,7 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 
 - `PORT`: server port (default `3000`)
 - `MAX_VOTES`: votes per participant (default `3`)
+- `HIDE_VOTES`: set to `false` to show vote totals while people vote (by default they stay hidden until voting ends, so early votes do not sway later ones; the host can change it per meeting)
 - `DATA_DIR`: where `state.json` is written (default `./data`)
 - `SESSION_SECRET`: secret used to sign the identity cookie (at least 32 characters). If unset, one is generated and kept in `DATA_DIR/secret.key`
 - `TRUST_PROXY`: number of reverse proxies in front of the app (default `0`, or `1` on Cloud Run). Set it when running behind an ingress or load balancer so limits apply per visitor; Cloud Run behind an external load balancer needs `2`
@@ -102,7 +103,7 @@ This repo uses Gitflow: work happens on `feature/*` and `bugfix/*` branches off 
 
 ## Design and accessibility
 
-- One stylesheet (`public/css/app.css`) defines the design system: a bright "sticker" look (thick outlines, hard shadows, rounded shapes), the Fredoka display font (self-hosted, SIL Open Font License), light by default, dark when the device asks for it, and a switch on every page that remembers the choice.
+- One stylesheet (`public/css/app.css`) defines the design system: a bright "sticker" look (thick outlines, hard shadows, rounded shapes), the Bricolage Grotesque display font (self-hosted, SIL Open Font License), light by default, dark when the device asks for it, and a switch on every page that remembers the choice.
 - Each step of a meeting keeps one colour everywhere (topics yellow, voting blue, discussing pink, done mint), always paired with text or a number. Topics are coloured paper notes.
 - The playful layer lives in `public/js/fun.js`: the mascot that says what to do and changes mood with the meeting, confetti, floating reactions, the optional chime when time is up (the bell on the board and facilitator screens), and the faces of who is here. None of it is needed to run a meeting, and all motion is skipped when the device asks for reduced motion.
 - Nicknames ("Zippy Latte") are derived on the server from the participant's meeting-specific id with a keyed one-way hash, and anyone can replace theirs with a name of their own (kept in memory only). Names are never attached to topics, votes or answers. To keep it that way the list shows everyone who has joined (not who is connected at this moment), in an order unrelated to arrival, and only once three people have joined (`NAMES_MIN_PEOPLE`); below that there is just a count.

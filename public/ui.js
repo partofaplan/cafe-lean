@@ -15,12 +15,18 @@
 
   window.toast = function(message, type='info', timeoutMs=2800){
     try {
-      const t = document.createElement('div');
-      t.className = `toast ${type}`;
-      t.textContent = message;
-      getHost().appendChild(t);
-      setTimeout(() => { t.classList.add('leaving'); }, Math.max(0, timeoutMs - 300));
-      setTimeout(() => { t.remove(); }, timeoutMs);
+      // The same message again (five topics added in a row) refreshes the one showing
+      // instead of stacking copies over the page
+      const same = Array.from(getHost().children).find((node) => node.textContent === message && node.classList.contains(type) && !node.classList.contains('leaving'));
+      const t = same || document.createElement('div');
+      if (!same) {
+        t.className = `toast ${type}`;
+        t.textContent = message;
+        getHost().appendChild(t);
+      }
+      clearTimeout(t.leaveTimer); clearTimeout(t.removeTimer);
+      t.leaveTimer = setTimeout(() => { t.classList.add('leaving'); }, Math.max(0, timeoutMs - 300));
+      t.removeTimer = setTimeout(() => { t.remove(); }, timeoutMs);
     } catch (e) { /* fallback */ alert(message); }
   };
 
@@ -54,6 +60,9 @@
     offline: 'No connection right now. Try again when it is back.',
     invalid_name: 'That name cannot be used. Try letters or numbers.',
     slow_down: 'One at a time!',
+    nothing_to_undo: 'Too late to undo that.',
+    same_topic: 'Choose a different topic to merge with.',
+    meeting_ended: 'The meeting has ended.',
     reactions_off: 'The host has switched reactions off.',
     not_discussing: 'Reactions are for when a topic is being discussed.',
     invalid_number: 'Please enter a number.',

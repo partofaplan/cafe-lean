@@ -7,7 +7,7 @@
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
     <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/assets/icon-180.png" />
-    <link rel="preload" href="/assets/fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/assets/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/css/app.css" />
     <script src="/js/theme.js"></script>
     <script src="/js/fun.js"></script>
@@ -26,6 +26,10 @@
       <div class="setup-hero">
         <span data-mascot="party" data-fixed></span>
         <h1>Your meeting is ready!</h1>
+      </div>
+      <div class="field field-wide name-field">
+        <label class="field-text" for="meetingNameInput">Meeting name <span class="muted small">(optional)</span></label>
+        <div class="field-control"><input id="meetingNameInput" type="text" maxlength="80" autocomplete="off" placeholder="Team retro" /><span id="nameSaved" class="saved-note" role="status"></span></div>
       </div>
       <div id="viewOnly" class="notice" role="status" hidden>
         <strong>View only.</strong> Open this page on the device that created the meeting to change it.
@@ -59,28 +63,32 @@
         </ol>
       </section>
       <details id="settingsDetails" class="card settings-fold">
-        <summary><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#settings"></use></svg><span id="settingsTitle">Timers and votes</span><span id="settingsSummary" class="muted small"></span></summary>
+        <summary><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#settings"></use></svg><span id="settingsTitle">Timers and votes</span><span id="settingsSummary" class="muted small"></span><span id="settingsSaved" class="saved-note" role="status"></span></summary>
         <div class="field">
           <label class="field-text" for="durCreate">Collecting topics</label>
-          <div class="field-control"><input id="durCreate" type="number" inputmode="numeric" min="1" max="60" value="5" /><span class="muted">min</span></div>
+          <div class="field-control"><input id="durCreate" type="number" inputmode="numeric" min="1" max="60" value="5" aria-describedby="durCreateError" /><span class="muted">min</span></div>
+          <p id="durCreateError" class="field-error" hidden></p>
         </div>
         <div class="field">
           <label class="field-text" for="durVote">Voting</label>
-          <div class="field-control"><input id="durVote" type="number" inputmode="numeric" min="1" max="60" value="3" /><span class="muted">min</span></div>
+          <div class="field-control"><input id="durVote" type="number" inputmode="numeric" min="1" max="60" value="3" aria-describedby="durVoteError" /><span class="muted">min</span></div>
+          <p id="durVoteError" class="field-error" hidden></p>
         </div>
         <div class="field">
           <label class="field-text" for="durDiscuss">Discussing each topic</label>
-          <div class="field-control"><input id="durDiscuss" type="number" inputmode="numeric" min="1" max="60" value="5" /><span class="muted">min</span></div>
+          <div class="field-control"><input id="durDiscuss" type="number" inputmode="numeric" min="1" max="60" value="5" aria-describedby="durDiscussError" /><span class="muted">min</span></div>
+          <p id="durDiscussError" class="field-error" hidden></p>
         </div>
         <div class="field">
           <label class="field-text" for="voteLimit">Votes per person</label>
-          <div class="field-control"><input id="voteLimit" type="number" inputmode="numeric" min="1" max="10" value="3" /><span class="muted">votes</span></div>
+          <div class="field-control"><input id="voteLimit" type="number" inputmode="numeric" min="1" max="10" value="3" aria-describedby="voteLimitError" /><span class="muted">votes</span></div>
+          <p id="voteLimitError" class="field-error" hidden></p>
         </div>
         <label class="check">
           <input id="hideVotes" type="checkbox" />
           <span>Hide vote totals until voting ends</span>
         </label>
-        <div class="row"><button id="saveDur" class="btn btn-sm" type="button">Save settings</button></div>
+        <p class="hint">Changes save as you make them.</p>
       </details>
       <div class="ready-row">
         <button id="startCreate" class="btn btn-primary btn-lg" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#play"></use></svg>Start collecting topics</button>

@@ -118,23 +118,32 @@ test('a join link with a trailing slash still works', async ({ browser, request 
   await expect(page.locator('#phaseBanner')).toContainText('You are in');
 });
 
-test('setup refuses empty or out-of-range numbers and shows what was saved', async ({ browser, request }) => {
+test('setup saves by itself, explains every bad number under its own field, and saves nothing until fixed', async ({ browser, request }) => {
   const { meetingId, admin } = await openMeeting(browser, request);
   const setup = await admin.context().newPage();
   await setup.goto(`/setup/${meetingId}`);
   await setup.locator('#settingsDetails summary').click(); // timers and votes are folded away by default
   await expect(setup.locator('#durCreate')).toHaveValue('5');
+  await expect(setup.locator('#saveDur')).toHaveCount(0); // no Save button: it saves as you go
+  // Two bad values at once: both are explained, under their own fields, without a pop-up message
   await setup.locator('#voteLimit').fill('');
-  await setup.locator('#saveDur').click();
-  await expect(setup.locator('.toast.error')).toContainText('whole number from 1 to 10 for votes per participant');
-  await setup.locator('#voteLimit').fill('4');
   await setup.locator('#durCreate').fill('90');
-  await setup.locator('#saveDur').click();
-  await expect(setup.locator('.toast.error').last()).toContainText('from 1 to 60 for the time for collecting topics');
+  await expect(setup.locator('#voteLimitError')).toHaveText('Enter a whole number from 1 to 10.');
+  await expect(setup.locator('#durCreateError')).toHaveText('Enter a whole number from 1 to 60.');
+  await expect(setup.locator('#durCreate')).toHaveAttribute('aria-invalid', 'true');
+  await expect(setup.locator('#durCreate')).toHaveAttribute('aria-describedby', 'durCreateError');
+  await expect(setup.locator('.toast')).toHaveCount(0);
+  await setup.waitForTimeout(900);
+  await expect(setup.locator('#settingsSaved')).toHaveText('');
+  expect(await admin.evaluate(() => state.durations.create)).toBe(5); // nothing was sent
+  // Fixed: the messages go and the values are saved
+  await setup.locator('#voteLimit').fill('4');
   await setup.locator('#durCreate').fill('8');
-  await setup.locator('#saveDur').click();
-  await expect(setup.locator('.toast.success')).toHaveText('Saved settings');
-  await expect(setup.locator('#durCreate')).toHaveValue('8');
+  await expect(setup.locator('#voteLimitError')).toBeHidden();
+  await expect(setup.locator('#durCreateError')).toBeHidden();
+  await expect(setup.locator('#settingsSaved')).toHaveText('Saved');
+  await expect.poll(() => admin.evaluate(() => state.durations.create)).toBe(8);
+  await expect.poll(() => admin.evaluate(() => state.config.maxVotesPerParticipant)).toBe(4);
   await expect(setup.locator('#settingsDetails summary')).toContainText('4 votes each');
 });
 

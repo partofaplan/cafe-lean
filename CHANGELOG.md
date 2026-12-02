@@ -1,5 +1,38 @@
 # Changelog
 
+## 3.2.0 (2026-12-02)
+
+Fixes from a hands-on UX review (`UX.md`). Also includes 3.1.1, which was not released on its own.
+
+### Added
+- Undo: for ten seconds after any step (next topic, start voting, end the meeting, a card moved), the host can take it back.
+- Meetings can have an optional name, set on the setup page or in Settings. It shows on every screen, in the tab title, as the summary heading and in the Markdown export.
+- Near-duplicate topics: participants are asked "A similar topic already exists… Add anyway?", and the host can merge two topics. Their votes and notes are combined, and the host can edit the title.
+- A topic still being discussed when the meeting ends is marked "Partly discussed" everywhere, including the summary.
+- A "Paused" badge on every screen, announced to participants and to the host's screen reader.
+- A friendly not-found page with a box for the meeting code and a link home.
+
+### Changed
+- Vote totals are hidden until voting ends by default (`HIDE_VOTES=false` turns this off). The board ranks topics by votes as they come in.
+- Per-topic Discuss buttons appear only once voting is over. Starting the discussion with no votes cast asks first.
+- Keyboard shortcuts need a second press. The next-step button ignores a second click for a moment after each step.
+- Setup settings save as you type, and every invalid field is explained under itself.
+- The host header is one tidy grid at every width, and a long topic title stops at two lines (the full text shows on hover and focus). Empty columns shrink so the waiting topics get the room. On the board, empty columns step aside and the current topic is not repeated in a narrow column.
+- Generated meeting codes leave out look-alike characters (0/O, 1/I/L, 2/Z, 5/S, 8/B). The custom code box only takes letters and numbers.
+- The host count reads "N people + you". More has no second End button, and Chime and Reactions are on/off switches. On phones the sharing icons keep a word under them. "Show join code" shows the code in large type.
+- After the meeting ends, "Meeting ended" shows once and controls that no longer apply are disabled.
+- Confetti only when every topic was covered. The summary no longer names the same topic as both "Most wanted" and "Longest chat".
+
+### Fixed
+- Notes are saved as they are typed, so Escape or a click outside cannot lose them. Notes typed without a connection are kept and saved when it comes back.
+- Topics typed and sent quickly are never lost. A refused topic stays on screen with the reason.
+- A double click on "Start voting" no longer skips voting.
+
+## 3.1.1 (2026-12-02, released as part of 3.2.0)
+
+### Changed
+- A less playful typeface: headings, buttons and labels use Bricolage Grotesque (self-hosted, SIL Open Font License) instead of the rounded Fredoka. The mascot, beans, reactions and confetti are unchanged.
+
 ## 3.1.0 (2026-12-02)
 
 ### Added

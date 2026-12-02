@@ -162,7 +162,7 @@ test('a participant reaches the summary and gets back to the meeting', async ({ 
   const { meetingId, admin, participants: [alice] } = await openMeeting(browser, request);
   await step(admin, 'Start collecting topics');
   await addTopic(alice, 'Only topic');
-  await more(admin, '#endMeeting');
+  await admin.locator('#endNow').click();
   await admin.locator('#confirmOk').click();
   await alice.locator('#summaryLink').tap();
   await expect(alice).toHaveURL(new RegExp(`/summary/${meetingId}$`));
@@ -208,7 +208,7 @@ test('on a phone the topic on the table comes first, and its notes are one tap f
 
   // The More menu is a sheet inside the screen: its last item is fully visible, and says what going back does
   await phone.locator('#moreMenu summary').tap();
-  await expect(phone.locator('#endMeeting')).toBeInViewport({ ratio: 1 });
+  await expect(phone.locator('#handoff')).toBeInViewport({ ratio: 1 });
   await expect(phone.locator('#startVote')).toHaveText('Vote again');
   await expect(phone.locator('#startCreate')).toHaveText('Collect topics again');
 });
@@ -217,7 +217,7 @@ test('after the meeting has ended only notes can still be changed, until it is r
   const { admin, participants: [alice] } = await openMeeting(browser, request);
   await step(admin, 'Start collecting topics');
   await addTopic(alice, 'Left over');
-  await more(admin, '#endMeeting');
+  await admin.locator('#endNow').click();
   await admin.locator('#confirmOk').click();
   const card = admin.locator('#todo .card');
   await expect(card.getByRole('button', { name: /^Notes: / })).toBeVisible();
@@ -226,7 +226,7 @@ test('after the meeting has ended only notes can still be changed, until it is r
   await expect(admin.locator('#addTopicForm')).toBeHidden();
   await expect(admin.locator('#nextHint')).toContainText('Reopen under More');
   await more(admin, '#reopenMeeting');
-  await expect(card.getByRole('button', { name: /^Discuss: / })).toBeVisible();
+  await expect(card.getByRole('button', { name: /^Delete: / })).toBeVisible();
   await expect(admin.locator('#addTopicForm')).toBeVisible();
 });
 
@@ -258,22 +258,31 @@ test('an action whose answer never arrives is reported as unknown, not refused, 
   // The connection stalls after the topic has reached the server: the answer is lost
   await alice.evaluate(() => {
     const emit = socket.emit.bind(socket);
-    socket.emit = (event, payload, ack) => (event === 'submit_topic' ? emit(event, payload, () => {}) : emit(event, payload, ack));
+    let lost = false; // only the first answer is lost, as in a real stall
+    socket.emit = (event, payload, ack) => {
+      if (event === 'submit_topic' && !lost) { lost = true; return emit(event, payload, () => {}); }
+      return emit(event, payload, ack);
+    };
   });
   await alice.locator('#topicInput').fill('Roadmap for Q3');
   await alice.locator('#submitBtn').tap();
   await expect(admin.locator('#todo .card')).toHaveCount(1); // the server did add it
-  // After four seconds the page shows the connection bar and reconnects; the list that comes
-  // back settles the question: the topic is there, so the box is cleared and it is confirmed
+  // After four seconds the page shows the connection bar and says the topic is waiting
   await expect(alice.locator('#offlineBar')).toBeVisible({ timeout: 8000 });
+  await expect(alice.locator('#topicError')).toHaveText('Not sent yet. It will be added when the connection is back.');
+  // Once reconnected it is sent again; the server recognises it, so there is still one
   await expect(alice.locator('#offlineBar')).toBeHidden({ timeout: 15_000 });
-  await expect(alice.locator('#list .item')).toHaveCount(1);
-  await expect(alice.locator('#topicInput')).toHaveValue('');
   await expect(alice.locator('.toast.success').last()).toHaveText('Topic added');
+  await expect(alice.locator('#topicError')).toHaveText('');
+  await expect(alice.locator('#list .item')).toHaveCount(1);
+  await expect(admin.locator('#todo .card')).toHaveCount(1);
+  await expect(alice.locator('#topicInput')).toHaveValue('');
   // Typing it again anyway does not create a second copy
   await alice.evaluate(() => { delete socket.emit; });
   await alice.locator('#topicInput').fill('Roadmap for Q3');
   await alice.locator('#submitBtn').tap();
+  await expect(alice.locator('#dupText')).toContainText('A similar topic already exists'); // asked first...
+  await alice.locator('#dupAdd').tap(); // ...and told to go ahead
   await expect(alice.locator('#topicInput')).toHaveValue('');
   await expect(admin.locator('#todo .card')).toHaveCount(1);
 });
@@ -305,7 +314,7 @@ test('questions are asked in the page, so a slow answer never costs the connecti
   admin.on('dialog', () => { throw new Error('the facilitator screen must not use browser confirm boxes for actions'); });
   await step(admin, 'Start collecting topics');
   await addTopic(alice, 'Keep me');
-  await more(admin, '#endMeeting');
+  await admin.locator('#endNow').click();
   await expect(admin.locator('#confirmText')).toHaveText('End the meeting? 1 topic will be left undiscussed.');
   await expect(admin.locator('#confirmOk')).toBeFocused();
   // Escape or Cancel means no
@@ -313,7 +322,7 @@ test('questions are asked in the page, so a slow answer never costs the connecti
   await expect(admin.locator('#confirmText')).toHaveCount(0);
   await expect(alice.locator('#phaseBanner')).not.toContainText('ended');
   // The page stays live while the question is open: a topic added meanwhile shows up behind it
-  await more(admin, '#endMeeting');
+  await admin.locator('#endNow').click();
   await addTopic(alice, 'Added while the host was deciding');
   await expect(admin.locator('#todo .card')).toHaveCount(2);
   await admin.locator('#confirmOk').click();
@@ -355,7 +364,7 @@ test('setup shows the join code, keeps settings folded with their values, and un
   await expect(fold.locator('summary')).toContainText('Each topic 12 min');
   // Starting with a bad value opens the fold and puts the cursor in the field
   await setup.locator('#startCreate').click();
-  await expect(setup.locator('.toast.error')).toContainText('votes per participant');
+  await expect(setup.locator('#voteLimitError')).toHaveText('Enter a whole number from 1 to 10.');
   await expect(fold).toHaveAttribute('open', '');
   await expect(setup.locator('#voteLimit')).toBeFocused();
   await expect(setup).toHaveURL(new RegExp(`/setup/${meetingId}$`));

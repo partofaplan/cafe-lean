@@ -9,7 +9,9 @@ let canTakePart = false;
 const socket = CafeLean.connect({
   role: 'participant',
   // Buttons are switched off while there is no connection, and back on when it returns
-  onStatus: () => render(),
+  // Buttons are switched off while there is no connection; topics waiting to be sent go when it returns
+  // (a moment later, so the page has re-joined the meeting first)
+  onStatus: (online) => { render(); if (online && pending.length) setTimeout(sendPending, 0); },
   onJoined: (res) => {
     if (!res.ok) return;
     canTakePart = res.role === 'participant';
@@ -49,22 +51,64 @@ function animate(node, className, startedAt, lengthMs){
 }
 
 // ----- Adding a topic -----
-let submitting = false;
-async function submitTopic(){
-  if (submitting) return; // Enter pressed twice must not add the topic twice
+// Each topic is taken from the box the moment Enter is pressed and queued, so typing the next
+// one straight away is safe. Topics are sent one at a time, in order. If the server refuses one,
+// its text goes back in the box (when the box is free) with the reason underneath.
+const pending = [];
+let sending = false;
+function showTopicError(message){
+  $('topicError').textContent = message || '';
+  if (message) topicInput.setAttribute('aria-invalid', 'true'); else topicInput.removeAttribute('aria-invalid');
+}
+// A topic much like one already on the list is checked with the person first
+function hideDuplicate(){ $('dupPrompt').hidden = true; }
+function submitTopic({ anyway = false } = {}){
   const title = topicInput.value.trim();
   if (!title) { topicInput.focus(); return; }
-  if (!state || state.phase !== 'create') { toast('Topics can only be added while topics are being collected.', 'info'); return; }
-  submitting = true; submitBtn.disabled = true;
-  const res = await CafeLean.send(socket, 'submit_topic', { title });
-  submitting = false; submitBtn.disabled = false;
-  if (res.ok) { topicInput.value = ''; revealTopic(res.topicId); toast('Topic added', 'success', 1800); }
-  // No answer came back (the connection stalled): the topic may or may not have been added.
-  // Keep the text for now; the list that arrives after reconnecting settles it.
-  else if (res.error === 'unknown') unconfirmedTitle = title.replace(/\s+/g, ' ');
+  if (!state || state.phase !== 'create') { showTopicError('Topics can only be added while topics are being collected.'); return; }
+  const similar = !anyway && [...state.topics.map((t) => t.title), ...pending].find((existing) => CafeLean.similarTitles(existing, title));
+  if (similar) {
+    $('dupText').textContent = `A similar topic already exists: "${similar}". Add anyway?`;
+    $('dupPrompt').hidden = false;
+    $('dupAdd').focus();
+    return;
+  }
+  hideDuplicate();
+  topicInput.value = '';
+  showTopicError('');
+  pending.push(title);
+  sendPending();
   topicInput.focus();
 }
-let unconfirmedTitle = null;
+async function sendPending(){
+  if (sending) return;
+  sending = true;
+  while (pending.length) {
+    const title = pending[0];
+    const res = await CafeLean.request(socket, 'submit_topic', { title });
+    if (res.ok) { pending.shift(); showTopicError(''); revealTopic(res.topicId); toast('Topic added', 'success', 1800); continue; }
+    if (res.error === 'unknown' || res.error === 'offline') {
+      // No connection, or no answer (it may or may not have arrived): keep it queued and send it
+      // again once the connection is back. Sending the same waiting topic twice adds it once.
+      showTopicError('Not sent yet. It will be added when the connection is back.');
+      break;
+    }
+    // A title with nothing visible in it is refused on its own; the rest still go
+    if (res.error === 'invalid_title') { pending.shift(); showTopicError(errorText(res.error)); continue; }
+    // Anything else (time is up, a limit) refuses the rest too. Nothing typed is lost: the first
+    // goes back in an empty box, and every other one is spelled out under it to copy.
+    const refused = pending.splice(0);
+    if (!topicInput.value.trim()) topicInput.value = refused.shift();
+    const lost = refused.length ? ` Not added: ${refused.map((t) => `"${t}"`).join(', ')}` : '';
+    showTopicError(`${errorText(res.error)}${lost}`);
+    break;
+  }
+  sending = false;
+}
+$('createForm').addEventListener('submit', (e) => { e.preventDefault(); submitTopic(); });
+topicInput.addEventListener('input', () => { if ($('topicError').textContent) showTopicError(''); hideDuplicate(); });
+$('dupAdd').onclick = () => submitTopic({ anyway: true });
+$('dupCancel').onclick = () => { hideDuplicate(); topicInput.focus(); topicInput.select(); };
 // A topic I just added is brought into view (centred, so the confirmation message at the bottom
 // of the screen does not sit on it). Usually it is already drawn when the server's answer
 // arrives; if not, the next redraw does it, but only straight away: a later, unrelated redraw
@@ -76,14 +120,6 @@ function revealTopic(topicId){
   if (added) { added.scrollIntoView({ block: 'center', behavior: Fun.reduced() ? 'auto' : 'smooth' }); showTopic = null; }
   else showTopic = { id: topicId, until: Date.now() + 1500 };
 }
-function settleUnconfirmedTopic(){
-  if (!unconfirmedTitle || !state) return;
-  if (!state.topics.some((t) => myTopics.has(t.id) && t.title === unconfirmedTitle)) return;
-  if (topicInput.value.trim().replace(/\s+/g, ' ') === unconfirmedTitle) topicInput.value = '';
-  unconfirmedTitle = null;
-  toast('Topic added', 'success', 1800);
-}
-$('createForm').addEventListener('submit', (e) => { e.preventDefault(); submitTopic(); });
 
 // ----- Votes -----
 function adjustLocalVotes(topicId, delta){
@@ -110,6 +146,11 @@ function refreshRemaining(view){
 // ----- What is happening, in plain words -----
 function bannerText(view){
   if (state.ended) return 'The meeting has ended. Thank you for taking part!';
+  // (said first, so it is also what a screen reader hears)
+  if (view.paused) return `Paused by the host. ${activeText(view)}`;
+  return activeText(view);
+}
+function activeText(view){
   if (!view.phase) {
     return state.topics.length === 0
       ? 'You are in. Waiting for the host to start.'
@@ -134,7 +175,7 @@ function updatePhaseUI(){
   CafeLean.showPhase(state, view);
   // The form is offered only while topics can really be added
   createCard.hidden = !(view.phase === 'create' && !view.expired && canTakePart);
-  submitBtn.disabled = submitting || CafeLean.isOffline();
+  submitBtn.disabled = CafeLean.isOffline();
   const text = bannerText(view);
   if (phaseBanner.textContent !== text) phaseBanner.textContent = text; // only changes are announced
   $('summaryLink').hidden = !state.ended;
@@ -207,7 +248,8 @@ function render(){
 
     const meta = el('div', 'item-status topic-meta');
     // "To discuss" on every card says nothing; the status is shown once it differs
-    if (col !== 'todo') meta.appendChild(el('span', `status-pill pill ${col}`, STATUS_NAMES[col]));
+    if (t.partly) meta.appendChild(el('span', 'status-pill pill partly', 'Partly discussed'));
+    else if (col !== 'todo') meta.appendChild(el('span', `status-pill pill ${col}`, STATUS_NAMES[col]));
     if (mine) meta.appendChild(el('span', 'status-pill pill yours', 'You added this'));
     if (canChange && editingId !== t.id) {
       const edit = el('button', 'link-btn', 'Edit'); edit.type = 'button';
@@ -449,7 +491,6 @@ socket.on('your_votes', ({ topicCounts, max, continueChoice: choice, myTopicIds,
     }
   }
   if (typeof max === 'number' && Number.isFinite(max)) maxVotes = max;
-  settleUnconfirmedTopic();
   if (state) render(); else refreshRemaining();
 });
 

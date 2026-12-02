@@ -134,6 +134,13 @@ window.Fun = (function(){
     if (!button) return;
     const show = () => {
       const on = soundOn();
+      if (button.getAttribute('role') === 'switch') {
+        button.setAttribute('aria-checked', String(on));
+        button.querySelector('.switch-state').textContent = on ? 'On' : 'Off';
+        const icon = button.querySelector('use');
+        if (icon) icon.setAttribute('href', `/assets/icons.svg#${on ? 'bell' : 'bell-off'}`);
+        return;
+      }
       button.setAttribute('aria-pressed', String(on));
       // A button that shows its own words is named by them; an icon-only one needs a label
       const label = button.querySelector('.sound-label');

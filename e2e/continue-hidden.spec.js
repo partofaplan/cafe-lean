@@ -99,8 +99,7 @@ test('the hidden-totals choice can be made on the setup page', async ({ browser,
   await setup.locator('#settingsDetails summary').click(); // timers and votes are folded away by default
   await expect(setup.locator('#hideVotes')).not.toBeChecked();
   await setup.locator('#hideVotes').check();
-  await setup.locator('#saveDur').click();
-  await expect(setup.locator('.toast.success')).toHaveText('Saved settings');
+  await expect(setup.locator('#settingsSaved')).toHaveText('Saved'); // saves by itself
   // Wait for the facilitator screen to have received the change before opening its dialog
   await expect.poll(() => admin.evaluate(() => state.config.hideVotes)).toBe(true);
   await admin.locator('#adjustTimers').click();

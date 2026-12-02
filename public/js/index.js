@@ -16,7 +16,7 @@ function showError(el, message){ el.textContent = message || ''; }
 
 // Arriving here from a link to a meeting that does not exist (or has expired).
 const missing = new URLSearchParams(location.search).get('missing');
-if (missing !== null) {
+if (missing !== null && notice) {
   const code = norm(missing).slice(0, 12);
   notice.textContent = code
     ? `We could not find a meeting with the code ${code}. It may have been mistyped, or the meeting may be over. Check the code below and try again.`
@@ -52,48 +52,67 @@ $('joinForm').addEventListener('submit', async (e) => {
   }
 });
 
-// ----- Start -----
-// Creates a meeting (with a generated code unless one is given) and opens its setup page.
-let creating = false;
-async function createMeeting(meetingId){
-  if (creating) return; // a second press while the first is in flight must not create a second meeting
-  creating = true;
-  let leaving = false;
-  const error = $('startError');
-  showError(error, '');
-  $('startBtn').disabled = true; $('customBtn').disabled = true;
-  try {
-    const res = await fetch(meetingId ? '/api/create-with-id' : '/api/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(meetingId ? { meetingId } : {})
-    });
-    if (!res.ok) {
-      if (res.status === 409) {
-        // Our own meeting from earlier on this device: go back to it. Otherwise say the code is taken.
-        if (hasToken(meetingId)) { location.href = `/admin/${meetingId}`; return; }
-        return showError(error, `The code ${meetingId} is already in use. Choose a different one. If you meant to take part in that meeting, use Join a meeting instead.`);
+// ----- Start ----- (only on the home page: the not-found page offers joining alone)
+if ($('startBtn')) {
+  // Creates a meeting (with a generated code unless one is given) and opens its setup page.
+  let creating = false;
+  async function createMeeting(meetingId){
+    if (creating) return; // a second press while the first is in flight must not create a second meeting
+    creating = true;
+    let leaving = false;
+    const error = $('startError');
+    showError(error, '');
+    $('startBtn').disabled = true; $('customBtn').disabled = true;
+    try {
+      const res = await fetch(meetingId ? '/api/create-with-id' : '/api/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(meetingId ? { meetingId } : {})
+      });
+      if (!res.ok) {
+        if (res.status === 409) {
+          // Our own meeting from earlier on this device: go back to it. Otherwise say the code is taken.
+          if (hasToken(meetingId)) { location.href = `/admin/${meetingId}`; return; }
+          return showError(error, `The code ${meetingId} is already in use. Choose a different one. If you meant to take part in that meeting, use Join a meeting instead.`);
+        }
+        const data = await res.json().catch(()=>({}));
+        return showError(error, data.error || 'Could not create the meeting. Please try again.');
       }
-      const data = await res.json().catch(()=>({}));
-      return showError(error, data.error || 'Could not create the meeting. Please try again.');
+      const data = await res.json();
+      try { localStorage.setItem(`adminToken:${data.meetingId}`, data.adminToken); } catch {}
+      leaving = true; // stay locked until the next page has loaded
+      location.href = `/setup/${data.meetingId}`;
+    } catch (e) {
+      showError(error, 'Could not reach the server. Check your connection and try again.');
+    } finally {
+      // On the way to the next page everything stays locked, so a slow load cannot be double-pressed
+      if (!leaving) { creating = false; $('startBtn').disabled = false; $('customBtn').disabled = false; }
     }
-    const data = await res.json();
-    try { localStorage.setItem(`adminToken:${data.meetingId}`, data.adminToken); } catch {}
-    leaving = true; // stay locked until the next page has loaded
-    location.href = `/setup/${data.meetingId}`;
-  } catch (e) {
-    showError(error, 'Could not reach the server. Check your connection and try again.');
-  } finally {
-    // On the way to the next page everything stays locked, so a slow load cannot be double-pressed
-    if (!leaving) { creating = false; $('startBtn').disabled = false; $('customBtn').disabled = false; }
   }
+
+  $('startBtn').addEventListener('click', () => createMeeting());
+
+  // Only letters and numbers can go in, as they are typed or pasted, so the hint is all anyone needs
+  $('customCode').addEventListener('input', (e) => {
+    const input = e.target;
+    const typed = input.value;
+    const clean = norm(typed).slice(0, 12);
+    if (clean !== typed) {
+      const caret = norm(typed.slice(0, input.selectionStart ?? typed.length)).length;
+      input.value = clean;
+      input.setSelectionRange(Math.min(caret, clean.length), Math.min(caret, clean.length));
+    }
+    mark(input, false); showError($('startError'), '');
+  });
+
+  $('customForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('customCode');
+    const meetingId = norm(input.value);
+    if (meetingId.length < 4) {
+      mark(input, true);
+      return showError($('startError'), meetingId ? `Add ${4 - meetingId.length} more.` : 'Type a code first.');
+    }
+    createMeeting(meetingId.slice(0, 12));
+  });
 }
-
-$('startBtn').addEventListener('click', () => createMeeting());
-
-$('customForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const meetingId = norm($('customCode').value);
-  if (meetingId.length < 4 || meetingId.length > 12) return showError($('startError'), 'Use 4 to 12 letters or numbers for your code.');
-  createMeeting(meetingId);
-});

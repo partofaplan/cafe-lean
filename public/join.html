@@ -7,7 +7,7 @@
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
     <link rel="alternate icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/assets/icon-180.png" />
-    <link rel="preload" href="/assets/fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/assets/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/css/app.css" />
     <script src="/js/theme.js"></script>
     <script src="/js/fun.js"></script>
@@ -33,7 +33,7 @@
           <li data-step="voting"><span class="step-num">2</span><span class="step-name">Vote</span></li>
           <li data-step="discuss"><span class="step-num">3</span><span class="step-name">Discuss</span></li>
         </ol>
-          <div class="timer-clock" role="timer" aria-label="Time left"><span class="cup-wrap" aria-hidden="true"><span class="cup"><span class="cup-fill"></span></span></span><span id="phaseTime"></span></div>
+          <span class="paused-badge" hidden>Paused</span><div class="timer-clock" role="timer" aria-label="Time left"><span class="cup-wrap" aria-hidden="true"><span class="cup"><span class="cup-fill"></span></span></span><span id="phaseTime"></span></div>
         </div>
         <div class="progress" aria-hidden="true"><div id="phaseProgressBar" class="bar"></div></div>
         <div id="votesLeft" class="votes-left" hidden>
@@ -66,9 +66,14 @@
       <section id="createCard" class="card" hidden>
         <label for="topicInput" class="sr-only">Add a topic</label>
         <form id="createForm" class="inline-form" novalidate>
-          <input id="topicInput" type="text" maxlength="200" autocomplete="off" placeholder="Add a topic…" />
+          <input id="topicInput" type="text" maxlength="200" autocomplete="off" placeholder="Add a topic…" aria-describedby="topicError" />
           <button id="submitBtn" class="btn btn-primary" type="submit"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus"></use></svg>Add</button>
         </form>
+        <div id="topicError" class="error-text" role="alert"></div>
+        <div id="dupPrompt" class="dup-prompt" role="alert" hidden>
+          <p id="dupText"></p>
+          <div class="row"><button id="dupAdd" class="btn btn-sm" type="button">Add anyway</button><button id="dupCancel" class="btn btn-sm" type="button">Cancel</button></div>
+        </div>
         <p class="hint">Nobody sees who added what.</p>
       </section>
       <h2 class="section-title">Topics <span id="topicCount" class="count">0</span></h2>

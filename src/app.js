@@ -24,7 +24,10 @@ const {
 
 const ROOT = path.join(__dirname, '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
-const ID = customAlphabet('123456789ABCDEFGHJKLMNPQRSTUVWXYZ', 6);
+// Codes are read off a screen and typed on a phone: no characters that look alike
+// (0/O, 1/I/L, 2/Z, 5/S, 8/B). 25 characters, six long: about 244 million codes.
+const CODE_ALPHABET = '34679ACDEFGHJKMNPQRTUVWXY';
+const ID = customAlphabet(CODE_ALPHABET, 6);
 const TOPIC_ID = customAlphabet('0123456789abcdefghijklmnopqrstuvwxyz', 10);
 const MEETING_ID_RE = /^[A-Z0-9]{4,12}$/;
 const QR_LIBRARY = require.resolve('qrcode-generator');
@@ -43,6 +46,8 @@ function configFromEnv(env = process.env) {
     votingMin: intFromEnv(env.DEFAULT_VOTING_MIN, 3, { max: 60 }),
     discussMin: intFromEnv(env.DEFAULT_DISCUSS_MIN, 5, { max: 60 }),
     maxVotes: intFromEnv(env.MAX_VOTES, 3, { max: 10 }),
+    // New meetings keep vote totals hidden until voting ends, so early votes do not sway later ones
+    hideVotes: env.HIDE_VOTES !== 'false',
   };
 }
 
@@ -358,7 +363,10 @@ function createApp(options = {}) {
     res.sendFile(path.join(PUBLIC_DIR, 'join.html'));
   });
 
+  // A person who followed a bad link gets a page that helps them on; anything else a plain answer
   app.use((req, res) => {
+    const forPeople = (req.method === 'GET' || req.method === 'HEAD') && !req.path.startsWith('/api/') && req.accepts(['text/plain', 'html']) === 'html';
+    if (forPeople) return res.status(404).sendFile(path.join(PUBLIC_DIR, '404.html'));
     res.status(404).type('text/plain').send('Not found');
   });
 
@@ -456,6 +464,17 @@ function createApp(options = {}) {
         }
       });
     }
+
+    // A step of the meeting the host can take back for a few seconds (see snapshotStep).
+    function step(meeting, label, apply) {
+      const previous = meeting.undo;
+      meeting.undo = rules.snapshotStep(meeting, label); // in place before the broadcast, so the host sees Undo
+      const result = commit(meeting, apply(), { timer: true });
+      if (!result.ok) meeting.undo = previous;
+      return result;
+    }
+    const titleOf = (meeting, topicId) => { const topic = meeting.topics.find((t) => t.id === topicId); return topic ? `"${topic.title}"` : 'the topic'; };
+    const PHASE_STEP = { create: 'Collect topics', voting: 'Start voting', discuss: 'Start the discussion' };
 
     // Applies a rule result: on success, record activity, tell the room and save.
     function commit(meeting, result, { timer = false } = {}) {
@@ -606,7 +625,7 @@ function createApp(options = {}) {
     ));
 
     handle('move_topic', { admin: true }, (payload, meeting) => (
-      commit(meeting, rules.moveTopic(meeting, payload.topicId, payload.column), { timer: true })
+      step(meeting, `Move ${titleOf(meeting, payload.topicId)}`, () => rules.moveTopic(meeting, payload.topicId, payload.column))
     ));
 
     // The facilitator may delete any topic; participants may take back their own while collecting.
@@ -619,6 +638,13 @@ function createApp(options = {}) {
       // People who had voted for it get those votes back: tell them, or their count stays wrong
       for (const participantId of voters || []) sendVotesTo(meeting, participantId);
       if (result.ok && session.participantId) sendYourVotes(meeting);
+      return result;
+    });
+
+    // The host folds one topic into another that is the same thing
+    handle('merge_topics', { admin: true }, (payload, meeting) => {
+      const { voters, ...result } = commit(meeting, rules.mergeTopics(meeting, payload));
+      for (const participantId of voters || []) sendVotesTo(meeting, participantId);
       return result;
     });
 
@@ -636,7 +662,7 @@ function createApp(options = {}) {
     // Admin: finish the current topic and start discussing the top remaining one
     handle('next_topic', { admin: true }, (payload, meeting) => {
       const from = payload.from === undefined ? undefined : (typeof payload.from === 'string' ? payload.from : null);
-      return commit(meeting, rules.nextTopic(meeting, { from }), { timer: true });
+      return step(meeting, meeting.currentTopicId ? 'Next topic' : 'Start the discussion', () => rules.nextTopic(meeting, { from }));
     });
 
     handle('reopen_meeting', { admin: true }, (payload, meeting) => (
@@ -644,8 +670,15 @@ function createApp(options = {}) {
     ));
 
     handle('end_meeting', { admin: true }, (payload, meeting) => (
-      commit(meeting, rules.endMeeting(meeting), { timer: true })
+      step(meeting, 'End meeting', () => rules.endMeeting(meeting))
     ));
+
+    handle('undo_step', { admin: true }, (payload, meeting) => {
+      const result = commit(meeting, rules.undoStep(meeting), { timer: true });
+      // A restored keep-going question comes back with each phone's own answer showing
+      if (result.ok && meeting.continueVote) for (const participantId of meeting.continueVote.keys()) sendVotesTo(meeting, participantId);
+      return result;
+    });
 
     // Admin: set durations in minutes
     handle('set_durations', { admin: true }, (payload, meeting) => (
@@ -658,7 +691,7 @@ function createApp(options = {}) {
 
     // Admin: start a phase with optional minutes override
     handle('start_phase', { admin: true }, (payload, meeting) => (
-      commit(meeting, rules.startPhase(meeting, payload, { minMs: limits.minPhaseMs }), { timer: true })
+      step(meeting, payload.phase === 'discuss' ? `Discuss ${titleOf(meeting, payload.topicId)}` : (PHASE_STEP[payload.phase] || 'Start'), () => rules.startPhase(meeting, payload, { minMs: limits.minPhaseMs }))
     ));
 
     // Admin: add one minute to current phase timer
@@ -668,7 +701,7 @@ function createApp(options = {}) {
 
     // Admin: end current phase without advancing
     handle('end_phase', { admin: true }, (payload, meeting) => (
-      commit(meeting, rules.endPhase(meeting), { timer: true })
+      step(meeting, 'Stop the timer', () => rules.endPhase(meeting))
     ));
 
     // Admin: pause/resume controls
@@ -764,4 +797,4 @@ function createApp(options = {}) {
   return { app, server, io, meetings, config, limits, sweepExpired, hasTimer, flush, close };
 }
 
-module.exports = { createApp, configFromEnv, limitsFromEnv, trustProxyFromEnv, normalizeMeetingId };
+module.exports = { createApp, configFromEnv, limitsFromEnv, trustProxyFromEnv, normalizeMeetingId, newMeetingCode: () => ID() };

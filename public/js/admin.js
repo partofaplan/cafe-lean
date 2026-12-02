@@ -475,6 +475,8 @@ function render(){
         bar.appendChild(button('Reopen', '', () => move(t.id, 'todo'), t, 'arrow-left'));
       }
       bar.appendChild(button(t.notes ? 'Edit notes' : 'Notes', '', () => openTopicDialog(t), t, 'note'));
+      // Two waiting topics that are the same thing can be folded into one
+      if (col === 'todo' && !state.ended && topics.length > 1) bar.appendChild(button('Merge', '', () => openMerge(t), t, 'list'));
       if (col !== 'doing' && !state.ended) bar.appendChild(button('Delete', 'btn-danger', () => del(t), t, 'trash'));
       c.appendChild(bar);
       list.appendChild(c);
@@ -580,6 +582,37 @@ function checkTopicDialog(){
     toast('That topic was deleted on another device.', 'error', 5000);
   }
 }
+
+// ----- Merging two topics -----
+const mergeDialog = CafeLean.dialog($('mergeOverlay'));
+let mergeSource = null;
+function openMerge(topic){
+  mergeSource = topic;
+  $('mergeSource').textContent = `Merge "${topic.title}" into:`;
+  const list = $('mergeTargets');
+  list.textContent = '';
+  const others = sortTopics(inColumn('todo')).filter((t) => t.id !== topic.id);
+  // The most likely match first
+  others.sort((a, b) => Number(CafeLean.similarTitles(b.title, topic.title)) - Number(CafeLean.similarTitles(a.title, topic.title)));
+  others.forEach((t, i) => {
+    const row = el('label', 'check merge-option');
+    const radio = el('input'); radio.type = 'radio'; radio.name = 'mergeTarget'; radio.value = t.id; radio.checked = i === 0;
+    radio.addEventListener('change', () => { $('mergeName').value = t.title; });
+    row.appendChild(radio);
+    row.appendChild(el('span', null, t.title));
+    list.appendChild(row);
+  });
+  $('mergeName').value = others[0] ? others[0].title : '';
+  mergeDialog.open(list.querySelector('input'));
+}
+$('mergeCancel').onclick = () => mergeDialog.close();
+$('mergeForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const chosen = $('mergeTargets').querySelector('input:checked');
+  if (!mergeSource || !chosen) return;
+  const res = await send('merge_topics', { sourceId: mergeSource.id, targetId: chosen.value, title: $('mergeName').value.trim() });
+  if (res.ok) { mergeDialog.close(true); toast('Topics merged', 'success', 2200); }
+});
 
 const qrDialog = CafeLean.dialog($('qrOverlay'));
 $('showQr').onclick = () => {

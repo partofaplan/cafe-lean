@@ -70,6 +70,10 @@
           <button id="submitBtn" class="btn btn-primary" type="submit"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus"></use></svg>Add</button>
         </form>
         <div id="topicError" class="error-text" role="alert"></div>
+        <div id="dupPrompt" class="dup-prompt" role="alert" hidden>
+          <p id="dupText"></p>
+          <div class="row"><button id="dupAdd" class="btn btn-sm" type="button">Add anyway</button><button id="dupCancel" class="btn btn-sm" type="button">Cancel</button></div>
+        </div>
         <p class="hint">Nobody sees who added what.</p>
       </section>
       <h2 class="section-title">Topics <span id="topicCount" class="count">0</span></h2>

@@ -726,3 +726,38 @@ test('ending the meeting marks the topic under discussion partly discussed, not 
   assert.equal(t.partly, false);
   void a; void b;
 });
+
+test('merging folds one waiting topic into another: votes add up per person, notes join, the host picks the title', () => {
+  const m = meeting('create');
+  const a = add(m, 'p1', 'Flaky CI').topicId;
+  const b = add(m, 'p2', 'flaky ci!!').topicId;
+  m.phase = 'voting';
+  m.phaseEndsAt = Date.now() + 60_000;
+  rules.castVote(m, 'p1', a); rules.castVote(m, 'p1', b); rules.castVote(m, 'p2', b);
+  rules.setNotes(m, a, 'from A'); rules.setNotes(m, b, 'from B');
+  const result = rules.mergeTopics(m, { sourceId: b, targetId: a, title: 'Flaky CI builds' });
+  assert.deepEqual(result, { ok: true, voters: ['p1', 'p2'], topicId: a });
+  assert.equal(m.topics.length, 1);
+  const merged = m.topics[0];
+  assert.equal(merged.title, 'Flaky CI builds');
+  assert.equal(merged.votes, 3);
+  assert.equal(merged.notes, 'from A\nfrom B');
+  assert.equal(m.votesByParticipant.get('p1').get(a), 2);
+  assert.equal(m.votesByParticipant.get('p2').get(a), 1);
+  assert.equal(rules.votesUsed(m, 'p1'), 2); // nobody gains or loses votes
+  // Refused: the same topic, a topic no longer waiting, a missing one
+  const c = (m.phase = 'create', add(m, 'p3', 'Other').topicId);
+  assert.deepEqual(rules.mergeTopics(m, { sourceId: a, targetId: a }), { ok: false, error: 'same_topic' });
+  m.topics.find((t) => t.id === c).column = 'done';
+  assert.deepEqual(rules.mergeTopics(m, { sourceId: c, targetId: a }), { ok: false, error: 'topic_closed' });
+  assert.deepEqual(rules.mergeTopics(m, { sourceId: 'nope', targetId: a }), { ok: false, error: 'unknown_topic' });
+});
+
+test('similar topic titles: same words ignoring case, spacing, punctuation and accents, or nearly the same words', () => {
+  assert.equal(rules.similarTitles('Flaky CI builds', '  flaky   ci builds!! '), true);
+  assert.equal(rules.similarTitles('Café rota', 'cafe ROTA'), true);
+  assert.equal(rules.similarTitles('Should standup move to 10am', 'should the standup move to 10am'), true);
+  assert.equal(rules.similarTitles('Pairing rota', 'Retro format'), false);
+  assert.equal(rules.similarTitles('Move standup to 9am please', 'Move standup to 10am please'), false); // numbers matter
+  assert.equal(rules.similarTitles('CI', 'CD'), false);
+});

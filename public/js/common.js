@@ -437,6 +437,23 @@ window.CafeLean = (function(){
   const partlyCount = (state) => (state.topics || []).filter((t) => t.partly).length;
   const allCovered = (state) => (state.topics || []).length > 0 && discussedCount(state) === state.topics.length;
 
+  // "A similar topic already exists": the same words ignoring case, spacing, punctuation and
+  // accents, or nearly the same set of words (the server's rule, see similarTitles)
+  const topicKey = (title) => String(title || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  function similarTitles(a, b){
+    const x = topicKey(a); const y = topicKey(b);
+    if (!x || !y) return false;
+    if (x === y) return true;
+    const wx = new Set(x.split(' ')); const wy = new Set(y.split(' '));
+    if (wx.size < 3 || wy.size < 3) return false;
+    // Numbers carry meaning ("standup at 9" is not "standup at 10"): they must match exactly
+    const numbers = (set) => [...set].filter((w) => /\d/.test(w)).sort().join(' ');
+    if (numbers(wx) !== numbers(wy)) return false;
+    let shared = 0;
+    for (const w of wx) if (wy.has(w)) shared += 1;
+    return shared / (wx.size + wy.size - shared) >= 0.75;
+  }
+
   // Each topic keeps one paper colour wherever it is shown
   function noteClass(id){
     let sum = 0;
@@ -458,5 +475,5 @@ window.CafeLean = (function(){
 
   function plural(n, word){ return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
-  return { meetingId, joinUrl, localOnly, shortUrl, confirm: confirmDialog, discussedCount, partlyCount, allCovered, noteClass, showPeople, react, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, isOffline, idleLabel, CONTINUE_LABELS, PHASE_NAMES };
+  return { meetingId, joinUrl, localOnly, shortUrl, confirm: confirmDialog, similarTitles, discussedCount, partlyCount, allCovered, noteClass, showPeople, react, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, isOffline, idleLabel, CONTINUE_LABELS, PHASE_NAMES };
 })();

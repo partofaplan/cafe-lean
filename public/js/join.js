@@ -60,10 +60,20 @@ function showTopicError(message){
   $('topicError').textContent = message || '';
   if (message) topicInput.setAttribute('aria-invalid', 'true'); else topicInput.removeAttribute('aria-invalid');
 }
-function submitTopic(){
+// A topic much like one already on the list is checked with the person first
+function hideDuplicate(){ $('dupPrompt').hidden = true; }
+function submitTopic({ anyway = false } = {}){
   const title = topicInput.value.trim();
   if (!title) { topicInput.focus(); return; }
   if (!state || state.phase !== 'create') { showTopicError('Topics can only be added while topics are being collected.'); return; }
+  const similar = !anyway && [...state.topics.map((t) => t.title), ...pending].find((existing) => CafeLean.similarTitles(existing, title));
+  if (similar) {
+    $('dupText').textContent = `A similar topic already exists: "${similar}". Add anyway?`;
+    $('dupPrompt').hidden = false;
+    $('dupAdd').focus();
+    return;
+  }
+  hideDuplicate();
   topicInput.value = '';
   showTopicError('');
   pending.push(title);
@@ -93,7 +103,9 @@ async function sendPending(){
   sending = false;
 }
 $('createForm').addEventListener('submit', (e) => { e.preventDefault(); submitTopic(); });
-topicInput.addEventListener('input', () => { if ($('topicError').textContent) showTopicError(''); });
+topicInput.addEventListener('input', () => { if ($('topicError').textContent) showTopicError(''); hideDuplicate(); });
+$('dupAdd').onclick = () => submitTopic({ anyway: true });
+$('dupCancel').onclick = () => { hideDuplicate(); topicInput.focus(); topicInput.select(); };
 // A topic I just added is brought into view (centred, so the confirmation message at the bottom
 // of the screen does not sit on it). Usually it is already drawn when the server's answer
 // arrives; if not, the next redraw does it, but only straight away: a later, unrelated redraw

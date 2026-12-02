@@ -603,6 +603,11 @@ details.more-options > summary { cursor: pointer; color: var(--link); font: 600 
 .settings-fold[open] > summary { margin-bottom: 8px; }
 .settings-fold #settingsSummary { font: 400 0.9375rem/1.3 var(--font); }
 .settings-fold[open] #settingsSummary { display: none; }
+.dup-prompt { margin-top: 10px; padding: 10px 12px; border: 2px solid var(--outline); border-radius: var(--radius-sm); background: var(--note-0); }
+.dup-prompt p { margin: 0 0 8px; font-weight: 600; overflow-wrap: anywhere; }
+.merge-list { border: 0; padding: 0; margin: 4px 0 14px; display: grid; gap: 2px; max-height: 40vh; overflow: auto; }
+.merge-option { padding: 8px 4px; border-bottom: 2px dashed var(--line); }
+.merge-option span { overflow-wrap: anywhere; }
 .saved-note { font: 600 0.875rem/1.3 var(--font-display); color: var(--success); }
 .saved-note:empty { display: none; }
 .field { flex-wrap: wrap; }

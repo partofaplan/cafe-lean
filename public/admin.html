@@ -132,6 +132,21 @@
       </form>
     </div>
 
+    <div id="mergeOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="mergeHeading">
+      <form id="mergeForm" class="dialog" novalidate>
+        <h2 id="mergeHeading">Merge topics</h2>
+        <p id="mergeSource"></p>
+        <fieldset class="merge-list"><legend class="sr-only">Merge into</legend><div id="mergeTargets"></div></fieldset>
+        <label for="mergeName">Title of the merged topic</label>
+        <input id="mergeName" type="text" maxlength="200" autocomplete="off" />
+        <p class="hint">Votes and notes are combined.</p>
+        <div class="dialog-actions">
+          <button id="mergeCancel" class="btn" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Merge</button>
+        </div>
+      </form>
+    </div>
+
     <div id="qrOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
       <div class="dialog">
         <h2 id="qrTitle">Join this meeting</h2>

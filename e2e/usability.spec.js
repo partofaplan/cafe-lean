@@ -281,6 +281,8 @@ test('an action whose answer never arrives is reported as unknown, not refused, 
   await alice.evaluate(() => { delete socket.emit; });
   await alice.locator('#topicInput').fill('Roadmap for Q3');
   await alice.locator('#submitBtn').tap();
+  await expect(alice.locator('#dupText')).toContainText('A similar topic already exists'); // asked first...
+  await alice.locator('#dupAdd').tap(); // ...and told to go ahead
   await expect(alice.locator('#topicInput')).toHaveValue('');
   await expect(admin.locator('#todo .card')).toHaveCount(1);
 });

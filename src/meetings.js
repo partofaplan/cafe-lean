@@ -336,6 +336,53 @@ function deleteTopic(meeting, topicId) {
   return ok({ voters });
 }
 
+// Two topics that are the same thing: the second is folded into the first. Votes move with it
+// (each person's votes on both are added together, so nobody gains or loses any), notes are
+// joined, and the merged topic takes the title the host chose. Both must still be waiting.
+function mergeTopics(meeting, { sourceId, targetId, title }) {
+  if (meeting.endedAt) return fail('meeting_ended');
+  const source = findTopic(meeting, sourceId);
+  const target = findTopic(meeting, targetId);
+  if (!source || !target) return fail('unknown_topic');
+  if (source.id === target.id) return fail('same_topic');
+  if (source.column !== 'todo' || target.column !== 'todo') return fail('topic_closed');
+  const newTitle = title === undefined || title === null || title === '' ? target.title : cleanTitle(title);
+  if (!newTitle) return fail('invalid_title');
+  const voters = [];
+  for (const [participantId, record] of meeting.votesByParticipant) {
+    const moved = record.get(source.id);
+    if (!moved) continue;
+    record.delete(source.id);
+    record.set(target.id, (record.get(target.id) || 0) + moved);
+    voters.push(participantId);
+  }
+  target.votes += source.votes;
+  target.title = newTitle;
+  const notes = [target.notes, source.notes].filter(Boolean).join('\n');
+  target.notes = notes ? (cleanNotes(notes) || '') : '';
+  meeting.topics = meeting.topics.filter((t) => t.id !== source.id);
+  return ok({ voters, topicId: target.id });
+}
+
+// How two topic titles compare for "a similar topic already exists": the same words, ignoring
+// case, spacing, punctuation and accents, or nearly the same set of words.
+function topicKey(title) {
+  return String(title || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+function similarTitles(a, b) {
+  const x = topicKey(a); const y = topicKey(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const wx = new Set(x.split(' ')); const wy = new Set(y.split(' '));
+  if (wx.size < 3 || wy.size < 3) return false;
+  // Numbers carry meaning ("standup at 9" is not "standup at 10"): they must match exactly
+  const numbers = (set) => [...set].filter((w) => /\d/.test(w)).sort().join(' ');
+  if (numbers(wx) !== numbers(wy)) return false;
+  let shared = 0;
+  for (const w of wx) if (wy.has(w)) shared += 1;
+  return shared / (wx.size + wy.size - shared) >= 0.75;
+}
+
 function toInt(value) {
   if (typeof value !== 'number' && typeof value !== 'string') return NaN;
   return parseInt(value, 10);
@@ -596,6 +643,9 @@ function meetingStateForClient(meeting, { participants = 0, people = [] } = {}) 
 }
 
 module.exports = {
+  mergeTopics,
+  similarTitles,
+  topicKey,
   snapshotStep,
   undoStep,
   UNDO_MS,

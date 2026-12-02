@@ -633,6 +633,13 @@ function createApp(options = {}) {
       return result;
     });
 
+    // The host folds one topic into another that is the same thing
+    handle('merge_topics', { admin: true }, (payload, meeting) => {
+      const { voters, ...result } = commit(meeting, rules.mergeTopics(meeting, payload));
+      for (const participantId of voters || []) sendVotesTo(meeting, participantId);
+      return result;
+    });
+
     handle('edit_topic', {}, (payload, meeting) => {
       if (!session.isAdmin && !session.participantId) return fail('not_authorized');
       return commit(meeting, rules.editTopic(meeting, payload.topicId, payload.title, {

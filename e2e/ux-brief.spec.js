@@ -194,3 +194,49 @@ test('P1-1: on the setup page a message never covers the main buttons', async ({
     }
   }
 });
+
+test('P1-2: a participant is warned about a near-duplicate, and the host can merge two topics', async ({ browser, request }) => {
+  const { meetingId, admin, participants: [alice, bob] } = await openMeeting(browser, request, { participants: 2 });
+  await step(admin, 'Start collecting topics');
+  await addTopic(alice, 'Flaky CI builds');
+  // Bob types the same thing differently: he is asked first
+  await bob.locator('#topicInput').fill('  flaky ci   BUILDS! ');
+  await bob.locator('#topicInput').press('Enter');
+  await expect(bob.locator('#dupText')).toHaveText('A similar topic already exists: "Flaky CI builds". Add anyway?');
+  await expect(bob.locator('#list .item')).toHaveCount(1);
+  await bob.locator('#dupCancel').tap();
+  await expect(bob.locator('#dupPrompt')).toBeHidden();
+  await expect(bob.locator('#topicInput')).toHaveValue('  flaky ci   BUILDS! ');
+  // ...and can add it anyway
+  await bob.locator('#topicInput').press('Enter');
+  await bob.locator('#dupAdd').tap();
+  await expect(bob.locator('#list .item')).toHaveCount(2);
+  await expect(bob.locator('#topicInput')).toHaveValue('');
+  // A different topic goes straight in
+  await addTopic(bob, 'Pairing rota');
+
+  // Votes on both, then the host merges them
+  await step(admin, 'Start voting');
+  const item = (page, exact) => page.locator('#list .item').filter({ has: page.locator('.topic-title', { hasText: exact }) });
+  await item(alice, /^Flaky CI builds$/).locator('.vote-arrow.up').tap();
+  await item(bob, /^flaky ci/).locator('.vote-arrow.up').tap();
+  await item(bob, /^flaky ci/).locator('.vote-arrow.up').tap();
+  await expect(admin.locator('#nextHint')).toContainText('3 votes from 2 people');
+  await admin.locator('#todo .card').filter({ has: admin.locator('.topic-title', { hasText: /^flaky ci/ }) }).getByRole('button', { name: /^Merge: / }).click();
+  await expect(admin.locator('#mergeSource')).toContainText('flaky ci');
+  // The likely match is chosen for you, with its title
+  await expect(admin.locator('#mergeTargets input:checked')).toHaveCount(1);
+  await expect(admin.locator('#mergeName')).toHaveValue('Flaky CI builds');
+  await admin.locator('#mergeName').fill('Flaky CI builds (2 ideas)');
+  await admin.locator('#mergeForm button[type="submit"]').click();
+  await expect(admin.locator('#todo .card')).toHaveCount(2);
+  const merged = admin.locator('#todo .card', { hasText: 'Flaky CI builds (2 ideas)' });
+  await expect(merged.locator('.votes')).toHaveText('3');
+  // Everyone's own votes moved with it, so nobody gained or lost any
+  await expect(bob.locator('#list .item', { hasText: 'Flaky CI builds (2 ideas)' }).locator('.vote-box .your-votes')).toHaveText('2');
+  await expect(bob.locator('#remaining')).toHaveText('1');
+  await expect(alice.locator('#remaining')).toHaveText('2');
+  const board = await (await browser.newContext()).newPage();
+  await board.goto(`/board/${meetingId}`);
+  await expect(board.locator('#todo .card')).toHaveCount(2);
+});

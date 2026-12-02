@@ -125,10 +125,9 @@
         <input id="tTitle" type="text" maxlength="200" autocomplete="off" />
         <label for="tNotes">Decisions, notes and action items</label>
         <textarea id="tNotes" maxlength="2000" placeholder="What was decided? Who does what next?"></textarea>
-        <p class="hint">Everyone can see these.</p>
+        <p class="hint">Everyone can see these. <span id="tStatus" role="status"></span></p>
         <div class="dialog-actions">
-          <button id="tCancel" class="btn" type="button">Cancel</button>
-          <button class="btn btn-primary" type="submit">Save</button>
+          <button class="btn btn-primary" type="submit">Done</button>
         </div>
       </form>
     </div>

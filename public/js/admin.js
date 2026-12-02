@@ -518,36 +518,56 @@ $('mSave').onclick = async () => {
 const currentTopic = () => (state && !state.ended ? (topicById(state.currentTopicId) || inColumn('doing')[0] || null) : null);
 $('currentNotes').onclick = () => { const topic = currentTopic(); if (topic) openTopicDialog(topic); };
 
-// Wording and notes for one topic
+// Wording and notes for one topic. What is typed is saved as it is typed (after a short pause)
+// and again whenever the dialog closes, however it closes: nothing typed here can be lost to
+// Escape or a stray click outside.
 let dialogTopic = null;
-const topicDirty = () => !!dialogTopic && ($('tTitle').value.trim() !== dialogTopic.title || $('tNotes').value.trim() !== (dialogTopic.notes || ''));
-// Escape or a click outside must not silently throw away notes that were being typed
+let saved = { title: '', notes: '' }; // what the server has, as far as this dialog knows
+let saveTimer = null;
+let saving = Promise.resolve();
+function setStatus(text){ $('tStatus').textContent = text; }
+function saveDraft(){
+  clearTimeout(saveTimer);
+  const topic = dialogTopic; if (!topic) return saving;
+  const title = $('tTitle').value.trim();
+  const notes = $('tNotes').value;
+  const work = async () => {
+    // An emptied wording is not saved: the topic keeps the words it had
+    if (title && title !== saved.title) {
+      const res = await send('edit_topic', { topicId: topic.id, title });
+      if (res.ok) saved.title = title; else return setStatus('Not saved');
+    }
+    if (notes.trim() !== saved.notes) {
+      const res = await send('set_notes', { topicId: topic.id, notes });
+      if (res.ok) saved.notes = notes.trim(); else return setStatus('Not saved');
+    }
+    if (dialogTopic === topic) setStatus(title ? 'Saved' : 'The wording cannot be empty');
+  };
+  saving = saving.then(work, work);
+  return saving;
+}
 const topicDialog = CafeLean.dialog($('topicOverlay'), {
-  canClose: () => !topicDirty() || confirm('Discard what you typed?'),
-  onClose: () => { dialogTopic = null; },
+  onClose: () => { saveDraft(); dialogTopic = null; },
 });
 function openTopicDialog(topic){
   dialogTopic = topic;
+  saved = { title: topic.title, notes: topic.notes || '' };
   $('tTitle').value = topic.title;
   $('tNotes').value = topic.notes || '';
+  setStatus('');
   topicDialog.open($('tNotes'));
 }
-$('tCancel').onclick = () => topicDialog.close();
-$('topicForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const topic = dialogTopic; if (!topic) return;
-  const title = $('tTitle').value.trim();
-  const notes = $('tNotes').value;
-  if (!title) return toast('A topic needs some wording.', 'error');
-  if (title !== topic.title) { const res = await send('edit_topic', { topicId: topic.id, title }); if (!res.ok) return; }
-  if (notes.trim() !== (topic.notes || '')) { const res = await send('set_notes', { topicId: topic.id, notes }); if (!res.ok) return; }
-  topicDialog.close(true);
-});
+for (const field of [$('tTitle'), $('tNotes')]) {
+  field.addEventListener('input', () => { setStatus('Saving…'); clearTimeout(saveTimer); saveTimer = setTimeout(saveDraft, 700); });
+}
+$('topicForm').addEventListener('submit', (e) => { e.preventDefault(); topicDialog.close(true); });
 // If the topic is deleted from another device while its dialog is open, say so and close
 function checkTopicDialog(){
   if (dialogTopic && !topicById(dialogTopic.id)) {
+    clearTimeout(saveTimer);
+    dialogTopic = null;
     topicDialog.close(true);
-    toast('That topic was deleted, so its notes could not be saved.', 'error', 5000);
+    toast('That topic was deleted on another device.', 'error', 5000);
   }
 }
 

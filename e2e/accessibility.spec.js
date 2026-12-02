@@ -93,7 +93,7 @@ for (const colorScheme of ['light', 'dark']) {
       await admin.locator('#doing .card').getByRole('button', { name: /^Notes: / }).click();
       await admin.locator('#tNotes').fill('Decided to try it for two weeks');
       await check(admin, 'facilitator, notes dialog');
-      await admin.locator('#topicForm button[type="submit"]').click();
+      await admin.locator('#topicForm button[type="submit"]').click(); // Done
       await admin.locator('#adjustTimers').click();
       await check(admin, 'facilitator, settings dialog');
       await admin.keyboard.press('Escape');

@@ -163,12 +163,7 @@ test('the topic dialog does not lose typed notes by accident, and closes if the 
   const open = () => admin.locator('#todo .card').getByRole('button', { name: /^Notes: / });
   await open().click();
   await admin.locator('#tNotes').fill('Half a thought');
-
-  // Escape asks first; saying no keeps the dialog and the text
-  admin.once('dialog', (dialog) => { expect(dialog.message()).toContain('Discard'); dialog.dismiss(); });
-  await admin.keyboard.press('Escape');
-  await expect(admin.locator('#topicOverlay')).toBeVisible();
-  await expect(admin.locator('#tNotes')).toHaveValue('Half a thought');
+  await expect(admin.locator('#tStatus')).toHaveText('Saved'); // saved as it is typed
 
   // The topic is deleted on another facilitator device meanwhile
   await second.locator('#todo .card').getByRole('button', { name: /^Delete: / }).click();

@@ -75,3 +75,35 @@ test('P0-3: one stray N changes nothing, and any step can be undone for a few se
   await expect(admin.locator('#undoStep')).toBeVisible();
   await expect(admin.locator('#undoStep')).toBeHidden({ timeout: 12_000 });
 });
+
+test('P0-4: notes typed in the dialog survive Escape, a click outside and Done', async ({ browser, request }) => {
+  const { meetingId, admin, participants: [alice] } = await openMeeting(browser, request);
+  await step(admin, 'Start collecting topics');
+  await addTopic(alice, 'Office move');
+  const open = () => admin.locator('#todo .card').getByRole('button', { name: /notes: Office move/i }).click();
+  // Escape straight after typing, before the pause that saves as you type
+  await open();
+  await admin.locator('#tNotes').fill('Decision: move in March');
+  await admin.keyboard.press('Escape');
+  await expect(admin.locator('#topicOverlay')).toBeHidden();
+  await expect(admin.locator('#todo .card .notes')).toHaveText('Decision: move in March');
+  await open();
+  await expect(admin.locator('#tNotes')).toHaveValue('Decision: move in March');
+  // A click outside
+  await admin.locator('#tNotes').fill('Decision: move in April');
+  await admin.mouse.click(5, 5);
+  await expect(admin.locator('#topicOverlay')).toBeHidden();
+  await expect(alice.locator('#list .item-notes')).toHaveText('Decision: move in April');
+  // Rewording too; an emptied wording is not saved
+  await open();
+  await admin.locator('#tTitle').fill('Office move (Q2)');
+  await expect(admin.locator('#tStatus')).toHaveText('Saved');
+  await admin.locator('#tTitle').fill('');
+  await expect(admin.locator('#tStatus')).toHaveText('The wording cannot be empty');
+  await admin.locator('#topicForm button[type="submit"]').click();
+  await expect(admin.locator('#todo .card .title')).toHaveText('Office move (Q2)');
+  // It reached the summary
+  const summary = await admin.context().newPage();
+  await summary.goto(`/summary/${meetingId}`);
+  await expect(summary.locator('.summary-list .notes')).toHaveText('Decision: move in April');
+});

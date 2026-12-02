@@ -314,6 +314,9 @@ function createApp(options = {}) {
   app.get('/board/:id', (req, res) => {
     res.sendFile(path.join(PUBLIC_DIR, 'board.html'));
   });
+  app.get('/admin/:id', (req, res) => {
+    res.sendFile(path.join(PUBLIC_DIR, 'admin.html'));
+  });
   app.get('/setup/:id', (req, res) => {
     res.sendFile(path.join(PUBLIC_DIR, 'setup.html'));
   });
@@ -325,6 +328,9 @@ function createApp(options = {}) {
   // derived from it on the server (see participantIdFor), so there is one small cookie no
   // matter how many meetings someone attends.
   const BROWSER_COOKIE = 'clid';
+  // Stands in for a browser id when working out the host's ballot. Real browser ids are random
+  // and signed, so no participant can ever land on it.
+  const HOST_BALLOT = 'host-ballot';
   function browserFromCookies(header) {
     for (const value of cookieValues(header, BROWSER_COOKIE)) {
       const browserId = verifyBrowser(secret, value);
@@ -339,23 +345,18 @@ function createApp(options = {}) {
     message: 'Too many people joined from this network in a short time. Please wait a few minutes and reload.',
   });
 
-  // The pages people vote from issue the identity cookie: the participant page, and the host
-  // page (the host has a ballot too). It is the only source of voter identity: scripts cannot
-  // read it and clients cannot choose it.
-  function pageWithIdentity(file) {
-    return (req, res) => {
-      if (!hasIdentity(req)) {
-        const value = signBrowser(secret, newBrowserId());
-        const attrs = ['Path=/', 'Max-Age=31536000', 'HttpOnly', 'SameSite=Lax'];
-        if (req.secure) attrs.push('Secure');
-        res.setHeader('Set-Cookie', `${BROWSER_COOKIE}=${encodeURIComponent(value)}; ${attrs.join('; ')}`);
-      }
-      res.setHeader('Cache-Control', 'no-store');
-      res.sendFile(path.join(PUBLIC_DIR, file));
-    };
-  }
-  app.get('/join/:id', identityLimiter, pageWithIdentity('join.html'));
-  app.get('/admin/:id', identityLimiter, pageWithIdentity('admin.html'));
+  // The participant page issues the identity cookie. It is the only source of participant
+  // identity: scripts cannot read it and clients cannot choose it.
+  app.get('/join/:id', identityLimiter, (req, res) => {
+    if (!hasIdentity(req)) {
+      const value = signBrowser(secret, newBrowserId());
+      const attrs = ['Path=/', 'Max-Age=31536000', 'HttpOnly', 'SameSite=Lax'];
+      if (req.secure) attrs.push('Secure');
+      res.setHeader('Set-Cookie', `${BROWSER_COOKIE}=${encodeURIComponent(value)}; ${attrs.join('; ')}`);
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(path.join(PUBLIC_DIR, 'join.html'));
+  });
 
   app.use((req, res) => {
     res.status(404).type('text/plain').send('Not found');
@@ -418,9 +419,10 @@ function createApp(options = {}) {
     const browserId = browserFromCookies(socket.handshake.headers.cookie);
     // What this connection is allowed to do. Set only by a successful `join`. It holds the
     // meeting object itself: if that meeting is removed and its code reused, the session is void.
-    // `participantId` is this browser's ballot in the meeting. Participants have one, and so
-    // does a host whose browser has an identity. `counted` is true only for people who joined
-    // as participants: they are the ones shown and counted as taking part.
+    // `participantId` is the ballot this connection votes with. A participant's comes from
+    // their browser; the host has one of their own that goes with the role, so it is the same
+    // ballot on every device they run the meeting from. `counted` is true only for people who
+    // joined as participants: they are the ones shown and counted as taking part.
     const session = { meeting: null, participantId: null, isAdmin: false, counted: false };
     let strikes = 0;
 
@@ -503,9 +505,10 @@ function createApp(options = {}) {
       if (payload.role === 'admin') {
         if (tokenMatches(payload.adminToken, meeting.adminTokenHash)) {
           session.isAdmin = true; role = 'admin';
-          // The host votes like anyone else, with this browser's one ballot. They are the host,
-          // though, not one of the people counted and listed as taking part.
-          if (browserId) session.participantId = participantIdFor(secret, meeting, browserId);
+          // The host votes like anyone else, with the host's one ballot: moving to a phone
+          // mid-meeting shows the same votes, not a fresh set. They are the host, though, not
+          // one of the people counted and listed as taking part.
+          session.participantId = participantIdFor(secret, meeting, HOST_BALLOT);
         }
       } else if (payload.role === 'participant' && browserId) {
         session.participantId = participantIdFor(secret, meeting, browserId);

@@ -3,7 +3,8 @@
 ## 3.1.0 (2026-12-02)
 
 ### Added
-- The host can vote from the host screen. While voting is open each topic there has the same − / bean / + control participants have, and the host's remaining votes are shown with the other numbers. The host has the same number of votes as everyone else, shares one ballot per browser with the participant page, counts as someone who has voted, and is still not listed or counted as a participant.
+- The host can vote from the host screen. While voting is open each topic there has the same − / bean / + control participants have, and the host's remaining votes are shown with the other numbers. The host has the same number of votes as everyone else and one ballot that follows them to any device they run the meeting from. They count as someone who has voted, and are still not listed or counted as a participant.
+- While voting is open the host's waiting list keeps its order, so cards do not move under the pointer.
 
 ## 3.0.0 (2026-12-01)
 

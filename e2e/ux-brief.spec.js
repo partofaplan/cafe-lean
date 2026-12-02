@@ -240,3 +240,22 @@ test('P1-2: a participant is warned about a near-duplicate, and the host can mer
   await board.goto(`/board/${meetingId}`);
   await expect(board.locator('#todo .card')).toHaveCount(2);
 });
+
+test('P1-3: no per-topic Discuss button while topics are collected or voted on', async ({ browser, request }) => {
+  const { admin, participants: [alice] } = await openMeeting(browser, request);
+  const discuss = admin.locator('#todo .card').getByRole('button', { name: /^Discuss: / });
+  await step(admin, 'Start collecting topics');
+  await addTopic(alice, 'One');
+  await addTopic(alice, 'Two');
+  await expect(admin.locator('#todo .card')).toHaveCount(2);
+  await expect(discuss).toHaveCount(0);
+  await step(admin, 'Start voting');
+  await expect(discuss).toHaveCount(0);
+  await alice.locator('#list .item', { hasText: 'Two' }).locator('.vote-arrow.up').tap();
+  await expect(admin.locator('#voters')).toHaveText('1');
+  await step(admin, 'Discuss the top topic');
+  // Once the room has voted the host can pick any topic
+  await expect(discuss).toHaveCount(1);
+  await discuss.click();
+  await expect(admin.locator('#phaseLabel')).toHaveText('Discussing: One');
+});

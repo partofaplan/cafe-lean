@@ -226,7 +226,7 @@ test('after the meeting has ended only notes can still be changed, until it is r
   await expect(admin.locator('#addTopicForm')).toBeHidden();
   await expect(admin.locator('#nextHint')).toContainText('Reopen under More');
   await more(admin, '#reopenMeeting');
-  await expect(card.getByRole('button', { name: /^Discuss: / })).toBeVisible();
+  await expect(card.getByRole('button', { name: /^Delete: / })).toBeVisible();
   await expect(admin.locator('#addTopicForm')).toBeVisible();
 });
 

@@ -373,6 +373,9 @@ setInterval(() => {
 const spentText = (ms) => CafeLean.formatDuration(ms);
 CafeLean.tickTimeSpent(() => state, spentText);
 
+// The room has voted (or the vote was stopped): picking a topic by hand is fair from here on
+const votingIsOver = (view) => view.phase === 'discuss' || (!view.phase && (state.lastPhase === 'voting' || state.lastPhase === 'discuss'));
+
 function emptyHint(col){
   if (col === 'doing') return 'The topic being discussed appears here.';
   if (col === 'done') return 'Finished topics appear here.';
@@ -465,7 +468,9 @@ function render(){
       // Once the meeting has ended only notes can still be written; the rest comes back with Reopen
       if (state.ended) { /* no move buttons */ }
       else if (col === 'todo') {
-        bar.appendChild(button('Discuss', '', () => startDiscuss(t.id), t, 'play'));
+        // Not before the room has voted: a Discuss button on every card made it too easy to
+        // skip the vote. (Dragging a card into Discussing still works for anyone who means it.)
+        if (votingIsOver(view)) bar.appendChild(button('Discuss', '', () => startDiscuss(t.id), t, 'play'));
       } else if (col === 'doing') {
         const timerRunning = view.phase === 'discuss' && isCurrent && !view.expired;
         if (!timerRunning && view.phase !== 'discuss') bar.appendChild(button('Start timer', '', () => startDiscuss(t.id), t, 'play'));

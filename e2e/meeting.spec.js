@@ -107,8 +107,11 @@ test('the meeting can be handed to a phone with the facilitator link, and run wi
   await phone.locator('#addTopicInput').fill('From the facilitator');
   await phone.locator('#addTopicForm button').tap();
   await expect(phone.locator('#todo .card')).toHaveCount(2);
-
-  // Card buttons do what drag-and-drop does
+  // No hand-picked discussion before the vote; once voting is over, card buttons do what drag-and-drop does
+  await expect(phone.locator('#todo .card').getByRole('button', { name: /^Discuss: / })).toHaveCount(0);
+  await step(phone, 'Start voting');
+  await phone.locator('#moreMenu summary').tap();
+  await phone.locator('#endPhase').tap();
   const card = phone.locator('#todo .card', { hasText: 'From the facilitator' });
   await card.getByRole('button', { name: /^Discuss: / }).tap();
   await expect(phone.locator('#doing .card')).toContainText('From the facilitator');
@@ -262,7 +265,7 @@ test('keyboard focus stays on a card button while the meeting updates around it'
   const { admin, participants: [person] } = await openMeeting(browser, request);
   await step(admin, 'Start collecting topics');
   await addTopic(person, 'One');
-  const discuss = admin.locator('#todo .card').getByRole('button', { name: 'Discuss: One' });
+  const discuss = admin.locator('#todo .card').getByRole('button', { name: 'Notes: One' });
   await discuss.focus();
   await addTopic(person, 'Two'); // every card is redrawn
   await expect(admin.locator('#todo .card')).toHaveCount(2);

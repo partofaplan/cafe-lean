@@ -162,7 +162,7 @@ test('a participant reaches the summary and gets back to the meeting', async ({ 
   const { meetingId, admin, participants: [alice] } = await openMeeting(browser, request);
   await step(admin, 'Start collecting topics');
   await addTopic(alice, 'Only topic');
-  await more(admin, '#endMeeting');
+  await admin.locator('#endNow').click();
   await admin.locator('#confirmOk').click();
   await alice.locator('#summaryLink').tap();
   await expect(alice).toHaveURL(new RegExp(`/summary/${meetingId}$`));
@@ -208,7 +208,7 @@ test('on a phone the topic on the table comes first, and its notes are one tap f
 
   // The More menu is a sheet inside the screen: its last item is fully visible, and says what going back does
   await phone.locator('#moreMenu summary').tap();
-  await expect(phone.locator('#endMeeting')).toBeInViewport({ ratio: 1 });
+  await expect(phone.locator('#handoff')).toBeInViewport({ ratio: 1 });
   await expect(phone.locator('#startVote')).toHaveText('Vote again');
   await expect(phone.locator('#startCreate')).toHaveText('Collect topics again');
 });
@@ -217,7 +217,7 @@ test('after the meeting has ended only notes can still be changed, until it is r
   const { admin, participants: [alice] } = await openMeeting(browser, request);
   await step(admin, 'Start collecting topics');
   await addTopic(alice, 'Left over');
-  await more(admin, '#endMeeting');
+  await admin.locator('#endNow').click();
   await admin.locator('#confirmOk').click();
   const card = admin.locator('#todo .card');
   await expect(card.getByRole('button', { name: /^Notes: / })).toBeVisible();
@@ -314,7 +314,7 @@ test('questions are asked in the page, so a slow answer never costs the connecti
   admin.on('dialog', () => { throw new Error('the facilitator screen must not use browser confirm boxes for actions'); });
   await step(admin, 'Start collecting topics');
   await addTopic(alice, 'Keep me');
-  await more(admin, '#endMeeting');
+  await admin.locator('#endNow').click();
   await expect(admin.locator('#confirmText')).toHaveText('End the meeting? 1 topic will be left undiscussed.');
   await expect(admin.locator('#confirmOk')).toBeFocused();
   // Escape or Cancel means no
@@ -322,7 +322,7 @@ test('questions are asked in the page, so a slow answer never costs the connecti
   await expect(admin.locator('#confirmText')).toHaveCount(0);
   await expect(alice.locator('#phaseBanner')).not.toContainText('ended');
   // The page stays live while the question is open: a topic added meanwhile shows up behind it
-  await more(admin, '#endMeeting');
+  await admin.locator('#endNow').click();
   await addTopic(alice, 'Added while the host was deciding');
   await expect(admin.locator('#todo .card')).toHaveCount(2);
   await admin.locator('#confirmOk').click();

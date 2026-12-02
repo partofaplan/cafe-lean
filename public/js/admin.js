@@ -333,7 +333,6 @@ const closeMore = () => { $('moreMenu').open = false; };
 $('startCreate').onclick = () => { closeMore(); send('start_phase', { phase:'create' }); };
 $('startVote').onclick = () => { closeMore(); send('start_phase', { phase:'voting' }); };
 $('endPhase').onclick = () => { closeMore(); send('end_phase'); };
-$('endMeeting').onclick = () => { closeMore(); endMeeting(); };
 $('reopenMeeting').onclick = () => { closeMore(); send('reopen_meeting'); };
 $('endNow').onclick = () => endMeeting();
 // Reactions can be switched off for the whole meeting if they get in the way
@@ -423,11 +422,10 @@ function render(){
   $('startCreate').textContent = state.lastPhase ? 'Collect topics again' : 'Collect topics';
   $('startVote').textContent = state.lastPhase === 'voting' || state.lastPhase === 'discuss' ? 'Vote again' : 'Start voting';
   $('reopenMeeting').hidden = !state.ended;
-  $('endMeeting').hidden = !!state.ended;
   $('endNow').hidden = !!state.ended;
   const reactionsOn = !(state.config && state.config.reactions === false);
-  $('reactionsToggle').setAttribute('aria-pressed', String(reactionsOn));
-  $('reactionsLabel').textContent = reactionsOn ? 'Reactions on' : 'Reactions off';
+  $('reactionsToggle').setAttribute('aria-checked', String(reactionsOn));
+  $('reactionsState').textContent = reactionsOn ? 'On' : 'Off';
 
   const timerActive = !!view.phase;
   $('pauseResume').textContent = state.phasePaused && !view.expired ? 'Resume' : 'Pause';

@@ -415,3 +415,20 @@ test('P2-3: the host count says who is here besides the host, including nobody',
   await expect(admin.locator('#headcount')).toHaveText('0 people + you');
   await expect(admin.locator('#headcount')).toHaveClass(/alone/);
 });
+
+test('P2-4: More has no second End, and its on/off settings are switches that show their state', async ({ browser, request }) => {
+  const { admin } = await openMeeting(browser, request);
+  await admin.locator('#moreMenu summary').click();
+  const menu = admin.locator('#moreMenu .menu');
+  await expect(menu.getByRole('button', { name: /end/i })).toHaveCount(0);
+  await expect(admin.getByRole('button', { name: 'End', exact: true })).toBeVisible();
+  const chime = menu.getByRole('switch', { name: 'Chime when time is up' });
+  const reactions = menu.getByRole('switch', { name: 'Reactions' });
+  await expect(chime).toHaveAttribute('aria-checked', 'false');
+  await expect(chime).toContainText('Off');
+  await expect(reactions).toHaveAttribute('aria-checked', 'true');
+  await expect(reactions).toContainText('On');
+  await chime.click();
+  await expect(chime).toHaveAttribute('aria-checked', 'true');
+  await expect(chime).toContainText('On');
+});

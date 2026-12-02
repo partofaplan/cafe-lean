@@ -123,8 +123,7 @@ test.describe('sharing', () => {
     await expect(board.locator('#todo .card').last()).toBeInViewport();
 
     // Gone when the meeting is over
-    await admin.locator('#moreMenu summary').click();
-    await admin.locator('#endMeeting').click();
+    await admin.locator('#endNow').click();
     await admin.locator('#confirmOk').click();
     await expect(board.locator('#joinPanel')).toBeHidden();
   });

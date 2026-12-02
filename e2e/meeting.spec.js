@@ -218,10 +218,10 @@ test('reopening an ended meeting starts no timer', async ({ browser, request }) 
   const { admin, participants: [person] } = await openMeeting(browser, request);
   await step(admin, 'Start collecting topics');
   await addTopic(person, 'Only');
-  await more(admin, '#endMeeting');
+  await admin.locator('#endNow').click();
   await admin.locator('#confirmOk').click();
   await expect(person.locator('#phaseBanner')).toContainText('The meeting has ended');
-  await expect(admin.locator('#endMeeting')).toBeHidden(); // nothing left to end
+  await expect(admin.locator('#endNow')).toBeHidden(); // nothing left to end
   await more(admin, '#reopenMeeting');
   await expect(admin.locator('#phaseLabel')).toHaveText('Collecting topics has stopped');
   await expect(admin.locator('#phaseTime')).toBeHidden();

@@ -451,6 +451,13 @@ html:has(.statusbar) { scroll-padding-top: 130px; }
 .menu-wrap > summary::-webkit-details-marker { display: none; }
 .menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; min-width: 250px; padding: 10px; display: grid; gap: 8px; background: var(--surface-raised); border: var(--bw) solid var(--outline); border-radius: var(--radius); box-shadow: var(--shadow-2); }
 .menu .btn { justify-content: flex-start; text-align: left; }
+/* On/off settings in the menu are switches: the track and the word both say which way they are set */
+.menu-switch .switch-name { flex: 1; }
+.switch { display: inline-flex; align-items: center; justify-content: flex-end; width: 58px; height: 28px; padding: 0 8px 0 28px; border: 2px solid var(--outline); border-radius: 999px; background: var(--surface-2); position: relative; font: 700 0.75rem/1 var(--font-display); text-transform: uppercase; flex: none; }
+.switch::before { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--outline); transition: transform 0.15s ease; }
+[aria-checked="true"] > .switch { justify-content: flex-start; padding: 0 28px 0 8px; background: var(--mint); color: var(--on-color); }
+[aria-checked="true"] > .switch::before { transform: translateX(30px); }
+@media (prefers-reduced-motion: reduce) { .switch::before { transition: none; } }
 @media (max-width: 900px) {
   /* The wrapper steps aside so its two parts sit straight in the page and the first can stick */
   .deck { display: contents; }

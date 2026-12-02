@@ -400,10 +400,11 @@ window.CafeLean = (function(){
     // The coffee cup empties as the timer runs down, the mascot follows the mood of the
     // meeting, the chime rings once when time runs out, and the end gets confetti.
     document.body.style.setProperty('--timer-left', `${100 - view.percent}%`);
-    Fun.setMood(state.ended ? 'party' : (!view.phase ? 'wait' : (view.expired ? 'alarm' : { create: 'happy', voting: 'think', discuss: 'talk' }[view.phase])));
+    // Full celebration only when every topic was covered; otherwise a contented ending
+    Fun.setMood(state.ended ? (allCovered(state) ? 'party' : 'happy') : (!view.phase ? 'wait' : (view.expired ? 'alarm' : { create: 'happy', voting: 'think', discuss: 'talk' }[view.phase])));
     if (wasExpired === false && view.expired && Fun.soundOn()) Fun.chime();
     wasExpired = !!view.expired;
-    if (wasEnded === false && state.ended) Fun.confetti();
+    if (wasEnded === false && state.ended && allCovered(state)) Fun.confetti();
     wasEnded = !!state.ended;
     const stepper = document.getElementById('stepper');
     let current = STEPS.indexOf(view.phase);
@@ -431,6 +432,11 @@ window.CafeLean = (function(){
     }
   }
 
+  // Topics the meeting fully got through (a topic cut short by the end is only partly discussed)
+  const discussedCount = (state) => (state.topics || []).filter((t) => t.column === 'done' && !t.partly).length;
+  const partlyCount = (state) => (state.topics || []).filter((t) => t.partly).length;
+  const allCovered = (state) => (state.topics || []).length > 0 && discussedCount(state) === state.topics.length;
+
   // Each topic keeps one paper colour wherever it is shown
   function noteClass(id){
     let sum = 0;
@@ -452,5 +458,5 @@ window.CafeLean = (function(){
 
   function plural(n, word){ return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
-  return { meetingId, joinUrl, localOnly, shortUrl, confirm: confirmDialog, noteClass, showPeople, react, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, isOffline, idleLabel, CONTINUE_LABELS, PHASE_NAMES };
+  return { meetingId, joinUrl, localOnly, shortUrl, confirm: confirmDialog, discussedCount, partlyCount, allCovered, noteClass, showPeople, react, now, syncClock, timerView, formatClock, connect, request, send, sortTopics, copyText, dialog, anyDialogOpen, qrSvg, showQr, plural, tallyText, votesText, formatDuration, timeSpent, tickTimeSpent, icon, el, showPhase, isOffline, idleLabel, CONTINUE_LABELS, PHASE_NAMES };
 })();

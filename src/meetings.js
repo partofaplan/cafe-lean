@@ -14,7 +14,8 @@ const fail = (error) => ({ ok: false, error });
  *            maxVotesPerParticipant, durations, phase, phaseEndsAt, phasePaused, phaseRemainingMs, phaseTotalMs,
  *            currentTopicId, endedAt, createdAt, lastActivityAt,
  *            hideVotes, continueVote: null | Map<participantId, 'up'|'neutral'|'down'> }
- * Topic:   { id, title, authorId, votes, column: 'todo'|'doing'|'done', createdAt, notes, discussedMs }
+ * Topic:   { id, title, authorId, votes, column: 'todo'|'doing'|'done', createdAt, notes, discussedMs,
+ *            partly: true when the meeting ended while it was being discussed }
  * discussingSince: when the current topic's discussion clock last started running (null if stopped)
  */
 function newMeeting({ id, adminTokenHash, config }) {
@@ -259,6 +260,7 @@ function finishDiscussedTopics(meeting, exceptId) {
 function setColumn(topic, column) {
   topic.column = column;
   topic.doneAt = column === 'done' ? (topic.doneAt || Date.now()) : null;
+  topic.partly = false; // moved on purpose: whatever it is now, it is that
 }
 
 // The topic that should be discussed next: most votes first, then the oldest.
@@ -301,7 +303,11 @@ function reopenMeeting(meeting) {
 function endMeeting(meeting) {
   meeting.votesRevealed = true;
   settleDiscussionTime(meeting);
-  finishDiscussedTopics(meeting, null);
+  // A topic still being talked about when the meeting ends was not finished: it is recorded
+  // as partly discussed, not done
+  for (const t of meeting.topics) {
+    if (t.column === 'doing') { setColumn(t, 'done'); t.partly = true; }
+  }
   meeting.currentTopicId = null;
   endPhase(meeting);
   meeting.endedAt = Date.now();
@@ -561,6 +567,7 @@ function meetingStateForClient(meeting, { participants = 0, people = [] } = {}) 
       notes: t.notes || '',
       discussedMs: t.discussedMs || 0,
       doneAt: t.doneAt || null,
+      partly: !!t.partly,
     })),
     // `voters` is how many different people the votes came from, so a facilitator can spot
     // a tally that does not match the room.

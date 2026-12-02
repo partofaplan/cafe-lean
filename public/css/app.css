@@ -278,6 +278,10 @@ textarea { min-height: 140px; resize: vertical; }
 .topic.status-doing, .topic.current { --note-bg: var(--note-doing); box-shadow: 5px 5px 0 var(--accent); }
 .topic.status-done { --note-bg: var(--note-done); }
 .topic.status-done .topic-title::before { content: "\2713\00a0"; color: var(--success); }
+/* Cut short by the end of the meeting: half a tick, and its own label */
+.topic.partly { --note-bg: var(--note-0); }
+.topic.partly .topic-title::before { content: "\25D0\00a0"; color: var(--text-muted); }
+.pill.partly { background: var(--sun); color: var(--on-color); }
 .topic.has-your-vote { box-shadow: 5px 5px 0 var(--coffee); }
 .topic.is-new { animation: pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
 .topic-main { flex: 1; min-width: 0; }

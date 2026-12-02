@@ -17,7 +17,7 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
         adminTokenHash: m.adminTokenHash,
         topics: m.topics.map((t) => ({
           id: t.id, title: t.title, authorId: t.authorId, votes: t.votes, column: t.column, createdAt: t.createdAt,
-          notes: t.notes || '', discussedMs: t.discussedMs || 0, doneAt: t.doneAt || null,
+          notes: t.notes || '', discussedMs: t.discussedMs || 0, doneAt: t.doneAt || null, partly: !!t.partly,
         })),
         votesByParticipant: Array.from(m.votesByParticipant.entries()).map(([pid, record]) => (
           [pid, { topics: Array.from(record.entries()) }]
@@ -78,6 +78,7 @@ function createPersistence({ dataDir, meetings, config, debounceMs = 200 }) {
         notes: typeof t.notes === 'string' ? t.notes.slice(0, 8000) : '',
         discussedMs: Math.min(DAY_MS, Math.max(0, Number(t.discussedMs) || 0)),
         doneAt: Number(t.doneAt) || null,
+        partly: t.partly === true && t.column === 'done',
       }));
     const byId = new Map(topics.map((t) => [t.id, t]));
     // Votes are rebuilt from the per-participant records so the two can never disagree.

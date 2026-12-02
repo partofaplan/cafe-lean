@@ -298,7 +298,9 @@ function nextStep(view){
 }
 async function endMeeting(){
   const left = inColumn('todo').length;
-  const question = left ? `End the meeting? ${plural(left, 'topic')} will be left undiscussed.` : 'End the meeting for everyone?';
+  const current = inColumn('doing')[0];
+  const parts = [left ? `${plural(left, 'topic')} will be left undiscussed.` : '', current ? `"${current.title}" will be marked partly discussed.` : ''].filter(Boolean);
+  const question = parts.length ? `End the meeting? ${parts.join(' ')}` : 'End the meeting for everyone?';
   if (await CafeLean.confirm(question, { okLabel: 'End meeting', cancelLabel: 'Keep going', danger: true })) return send('end_meeting');
 }
 
@@ -442,6 +444,7 @@ function render(){
       c.setAttribute('draggable', isFacilitator ? 'true' : 'false');
       c.addEventListener('dragstart', (e) => { if(e.dataTransfer){ e.dataTransfer.setData('text/plain', t.id); } });
       c.appendChild(el('div', 'title topic-title', t.title));
+      if (t.partly) { c.classList.add('partly'); }
       const meta = el('div', 'meta topic-meta');
       meta.appendChild(el('span', 'votes', CafeLean.votesText(t)));
       const spent = CafeLean.timeSpent(state, t);

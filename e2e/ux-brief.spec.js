@@ -138,3 +138,42 @@ test('P0-5: a topic the server refuses stays in the box with the reason under it
   await expect(alice.locator('#topicInput')).toHaveValue('One too many');
   await expect(alice.locator('#topicInput')).toHaveAttribute('aria-invalid', 'true');
 });
+
+test('P0-6: ending in the middle of a topic marks it partly discussed, everywhere, and holds the confetti', async ({ browser, request }) => {
+  const { meetingId, admin, participants: [alice] } = await openMeeting(browser, request);
+  const board = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await board.goto(`/board/${meetingId}`);
+  await step(admin, 'Start collecting topics');
+  await addTopic(alice, 'Finished one');
+  await addTopic(alice, 'Cut short');
+  await addTopic(alice, 'Never reached');
+  await step(admin, 'Start voting');
+  for (const title of ['Finished one', 'Finished one', 'Cut short']) await alice.locator('#list .item', { hasText: title }).locator('.vote-arrow.up').tap();
+  await expect(admin.locator('#voters')).toHaveText('1');
+  await step(admin, 'Discuss the top topic');
+  await step(admin, 'Next topic');
+  await expect(admin.locator('#doing .card')).toContainText('Cut short');
+  await expect(board.locator('.confetti')).toHaveCount(0, { timeout: 8000 }); // the first topic's reveal has finished
+  await admin.locator('#endNow').click();
+  await expect(admin.locator('#confirmText')).toHaveText('End the meeting? 1 topic will be left undiscussed. "Cut short" will be marked partly discussed.');
+  await admin.locator('#confirmOk').click();
+  await expect(board.locator('#currentTopic')).toHaveText('Thanks, everyone. 1 topic discussed, 1 partly.');
+  await expect(board.locator('#done .card.partly')).toContainText('Cut short');
+  await expect(alice.locator('#list .item', { hasText: 'Cut short' }).locator('.pill.partly')).toHaveText('Partly discussed');
+  // Not everything was covered, so no confetti
+  await board.waitForTimeout(500);
+  expect(await board.locator('.confetti').count()).toBe(0);
+  expect(await alice.locator('.confetti').count()).toBe(0);
+  // The summary has its own section for it
+  const summary = await admin.context().newPage();
+  await summary.goto(`/summary/${meetingId}`);
+  await expect(summary.locator('h2.section-title')).toHaveText(['Discussed', 'Partly discussed', 'Still to discuss']);
+  await expect(summary.locator('#totals')).toContainText('3 topics, 1 discussed, 1 partly');
+  await expect(summary.locator('#highlights .highlight', { hasText: 'Covered' })).toContainText('1 partly, 1 left for next time');
+  const markdown = await summary.evaluate(() => toMarkdown());
+  expect(markdown).toContain('## Partly discussed');
+  // Reopening and finishing it properly clears the mark
+  await more(admin, '#reopenMeeting');
+  await admin.locator('#done .card', { hasText: 'Cut short' }).getByRole('button', { name: /^Reopen: / }).click();
+  await expect(admin.locator('#todo .card', { hasText: 'Cut short' })).not.toHaveClass(/partly/);
+});

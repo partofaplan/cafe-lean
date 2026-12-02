@@ -228,7 +228,8 @@ function render(){
 
     const meta = el('div', 'item-status topic-meta');
     // "To discuss" on every card says nothing; the status is shown once it differs
-    if (col !== 'todo') meta.appendChild(el('span', `status-pill pill ${col}`, STATUS_NAMES[col]));
+    if (t.partly) meta.appendChild(el('span', 'status-pill pill partly', 'Partly discussed'));
+    else if (col !== 'todo') meta.appendChild(el('span', `status-pill pill ${col}`, STATUS_NAMES[col]));
     if (mine) meta.appendChild(el('span', 'status-pill pill yours', 'You added this'));
     if (canChange && editingId !== t.id) {
       const edit = el('button', 'link-btn', 'Edit'); edit.type = 'button';

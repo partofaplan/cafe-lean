@@ -59,6 +59,7 @@ socket.on('state', (next) => {
       // Title and its numbers share one line, so more topics fit on a screen nobody can scroll
       const head = el('div', 'topic-head');
       head.appendChild(el('div', 'title topic-title', t.title));
+      if (t.partly) { c.classList.add('partly'); }
       const meta = el('div', 'topic-meta');
       meta.appendChild(el('span', 'votes', CafeLean.votesText(t)));
       const spent = CafeLean.timeSpent(state, t);
@@ -86,9 +87,11 @@ socket.on('state', (next) => {
   document.body.classList.toggle('wrapped', !!state.ended);
   document.getElementById('heroSummary').hidden = !state.ended;
   if (state.ended) {
-    const done = state.topics.filter((t) => t.column === 'done').length;
+    const done = CafeLean.discussedCount(state);
+    const partly = CafeLean.partlyCount(state);
     document.getElementById('heroLabel').textContent = "That's a wrap!";
-    document.getElementById('currentTopic').textContent = done ? `Thanks, everyone. ${done} ${done === 1 ? 'topic' : 'topics'} discussed.` : 'Thanks, everyone.';
+    document.getElementById('currentTopic').textContent = done || partly
+      ? `Thanks, everyone. ${done} ${done === 1 ? 'topic' : 'topics'} discussed${partly ? `, ${partly} partly` : ''}.` : 'Thanks, everyone.';
   } else if (askRoom) {
     document.getElementById('heroLabel').textContent = askRoom === 'create' ? 'Step 1' : 'Step 2';
     document.getElementById('currentTopic').textContent = askRoom === 'create' ? 'Add your topics on your phone' : 'Vote on your phone';

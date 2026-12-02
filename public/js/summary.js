@@ -17,9 +17,10 @@ function el(tag, className, text){ const e = document.createElement(tag); if (cl
 function groups(){
   const by = (col) => sortTopics(state.topics.filter((t) => (t.column || 'todo') === col));
   // Finished topics are listed in the order the meeting got through them
-  const done = by('done').sort((a, b) => (a.doneAt || 0) - (b.doneAt || 0));
+  const finished = by('done').sort((a, b) => (a.doneAt || 0) - (b.doneAt || 0));
   return [
-    { title: 'Discussed', topics: done, ordered: true },
+    { title: 'Discussed', topics: finished.filter((t) => !t.partly), ordered: true },
+    { title: 'Partly discussed', topics: finished.filter((t) => t.partly), ordered: false },
     { title: 'Being discussed', topics: by('doing'), ordered: false },
     // "Still to discuss" rather than "not discussed": a reopened topic may have had some time already
     { title: 'Still to discuss', topics: by('todo'), ordered: false },
@@ -37,8 +38,9 @@ function metaText(topic){
 
 const dateText = () => new Date(state.createdAt || Date.now()).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 function totalsText(){
-  const done = state.topics.filter((t) => t.column === 'done').length;
-  return `${plural(state.topics.length, 'topic')}, ${done} discussed, ${plural(state.totals.votesCast || 0, 'vote')} from ${state.totals.voters === 1 ? '1 person' : `${state.totals.voters || 0} people`}.`;
+  const done = CafeLean.discussedCount(state);
+  const partly = CafeLean.partlyCount(state);
+  return `${plural(state.topics.length, 'topic')}, ${done} discussed${partly ? `, ${partly} partly` : ''}, ${plural(state.totals.votesCast || 0, 'vote')} from ${state.totals.voters === 1 ? '1 person' : `${state.totals.voters || 0} people`}.`;
 }
 
 // A few things worth a second look: what the room wanted most, and what it talked about longest
@@ -50,8 +52,10 @@ function renderHighlights(){
   if (top) tiles.push(['Most wanted', top.title, plural(top.votes, 'vote')]);
   const talked = state.topics.map((t) => [t, timeSpent(state, t)]).filter(([, ms]) => ms >= 1000).sort((a, b) => b[1] - a[1])[0];
   if (talked) tiles.push(['Longest chat', talked[0].title, formatDuration(talked[1])]);
-  const done = state.topics.filter((t) => t.column === 'done').length;
-  if (state.topics.length) tiles.push(['Covered', `${done} of ${plural(state.topics.length, 'topic')}`, done === state.topics.length ? 'Every single one' : `${state.topics.length - done} left for next time`]);
+  const done = CafeLean.discussedCount(state);
+  const partly = CafeLean.partlyCount(state);
+  const left = state.topics.length - done - partly;
+  if (state.topics.length) tiles.push(['Covered', `${done} of ${plural(state.topics.length, 'topic')}`, done === state.topics.length ? 'Every single one' : [partly ? `${partly} partly` : '', left ? `${left} left for next time` : ''].filter(Boolean).join(', ')]);
   const key = JSON.stringify(tiles);
   if (box.dataset.key !== key) {
     box.dataset.key = key;

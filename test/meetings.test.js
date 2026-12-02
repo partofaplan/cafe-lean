@@ -144,7 +144,7 @@ test('client state never includes the admin token hash, participant ids or autho
   assert.ok(!json.includes('hash-of-token'));
   assert.ok(!json.includes('participant-one'));
   assert.deepEqual(state.totals, { participants: 4, votesCast: 1, voters: 1 });
-  assert.deepEqual(Object.keys(state.topics[0]).sort(), ['column', 'createdAt', 'discussedMs', 'doneAt', 'id', 'notes', 'title', 'votes']);
+  assert.deepEqual(Object.keys(state.topics[0]).sort(), ['column', 'createdAt', 'discussedMs', 'doneAt', 'id', 'notes', 'partly', 'title', 'votes']);
 });
 
 // ---- Expired and paused timers ----
@@ -705,4 +705,24 @@ test('a step can be undone for a short while: phase, timer, topic columns and re
   assert.deepEqual(rules.undoStep(m), { ok: false, error: 'nothing_to_undo' });
   m.undo = Object.assign(rules.snapshotStep(m, 'x'), { until: Date.now() - 1 });
   assert.deepEqual(rules.undoStep(m), { ok: false, error: 'nothing_to_undo' });
+});
+
+test('ending the meeting marks the topic under discussion partly discussed, not done', () => {
+  const m = meeting('create');
+  const a = add(m, 'p1', 'Alpha').topicId;
+  const b = add(m, 'p2', 'Beta').topicId;
+  m.phase = null; m.lastPhase = 'voting';
+  assert.equal(rules.nextTopic(m, {}).ok, true);
+  const current = m.currentTopicId;
+  assert.equal(rules.endMeeting(m).ok, true);
+  const t = m.topics.find((x) => x.id === current);
+  assert.equal(t.column, 'done');
+  assert.equal(t.partly, true);
+  assert.equal(m.topics.find((x) => x.id !== current).partly, undefined);
+  assert.equal(rules.meetingStateForClient(m).topics.find((x) => x.id === current).partly, true);
+  // Moving it on purpose clears the mark
+  rules.reopenMeeting(m);
+  assert.equal(rules.moveTopic(m, current, 'todo').ok, true);
+  assert.equal(t.partly, false);
+  void a; void b;
 });

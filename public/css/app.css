@@ -127,6 +127,7 @@ strong { font-weight: 700; }
 .brand .icon { width: 30px; height: 30px; color: var(--accent); stroke-width: 2.6; }
 .code-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 12px; border-radius: 999px; background: var(--sun); border: var(--bw) solid var(--outline); font: 600 0.9375rem/1.2 var(--font-display); color: var(--on-color); }
 .code-chip strong { letter-spacing: 0.08em; font-weight: 700; }
+.btn-short { display: none; }
 .topbar-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* ---------- Buttons ---------- */
@@ -688,6 +689,9 @@ input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 2px 
   .page-admin .brand { display: none; }
   .page-admin .topbar, .page-admin .topbar-actions { gap: 4px; flex-wrap: nowrap; }
   .page-admin .topbar .btn { width: var(--tap); min-width: var(--tap); padding: 0; box-shadow: 2px 2px 0 var(--shadow-c); }
+  /* The sharing buttons keep a word under the icon, so nobody has to guess which is which */
+  .page-admin .topbar .btn:has(.btn-short) { flex-direction: column; gap: 1px; }
+  .page-admin .topbar .btn-short { display: block; font: 700 0.625rem/1 var(--font-display); letter-spacing: 0.01em; }
   /* The summary's actions get a row of their own */
   .page-summary .topbar-actions { width: 100%; margin-left: 0; flex-wrap: nowrap; }
   .page-summary .topbar-actions .btn-sm { flex: 1 1 auto; white-space: nowrap; padding-inline: 8px; }

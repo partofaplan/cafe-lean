@@ -432,3 +432,21 @@ test('P2-4: More has no second End, and its on/off settings are switches that sh
   await expect(chime).toHaveAttribute('aria-checked', 'true');
   await expect(chime).toContainText('On');
 });
+
+test('P2-5: on a phone the sharing buttons in the host header still say what they are', async ({ browser, request }) => {
+  const { admin } = await openMeeting(browser, request);
+  for (const width of [390, 360]) {
+    await admin.setViewportSize({ width, height: 844 });
+    for (const [name, word] of [['Open board', 'Board'], ['Show join code', 'Code'], ['Copy join link', 'Link']]) {
+      const button = admin.locator('.topbar').getByRole(name === 'Open board' ? 'link' : 'button', { name });
+      await expect(button).toBeVisible();
+      await expect(button.locator('.btn-short')).toBeVisible();
+      await expect(button.locator('.btn-short')).toHaveText(word);
+    }
+    expect(await admin.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no sideways scroll at ${width}px`).toBe(true);
+  }
+  // Wide screens show the full words instead
+  await admin.setViewportSize({ width: 1280, height: 900 });
+  await expect(admin.locator('#openBoard .btn-short')).toBeHidden();
+  await expect(admin.locator('#openBoard .btn-label')).toBeVisible();
+});

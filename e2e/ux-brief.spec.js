@@ -358,3 +358,47 @@ test('P1-6: the host header never overlaps itself, whatever the width and howeve
   expect(await label.evaluate((el) => el.clientHeight)).toBeGreaterThan(clamped);
 
 });
+
+test('P1-7: the host and the board give the width to the lists that have something in them', async ({ browser, request }) => {
+  const { meetingId, admin, participants: [alice] } = await openMeeting(browser, request);
+  const long = 'Should we finally replace the deployment pipeline that everyone complains about with something that does not need a manual approval at three in the morning?!'.slice(0, 150);
+  await admin.setViewportSize({ width: 1440, height: 900 });
+  const board = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  await board.goto(`/board/${meetingId}`);
+  const width = (page, sel) => page.locator(sel).evaluate((el) => el.getBoundingClientRect().width);
+  const lines = (locator) => locator.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+
+  await step(admin, 'Start collecting topics');
+  await addTopic(alice, long);
+  await addTopic(alice, 'Pairing rota');
+  await addTopic(alice, 'Retro format');
+  await step(admin, 'Start voting');
+  await alice.locator('#list .item', { hasText: long }).locator('.vote-arrow.up').tap();
+  await expect(admin.locator('#voters')).toHaveText('1');
+
+  // Host while voting: To discuss takes most of the row and lays its cards side by side
+  const todoW = await width(admin, '.column:has(#todo)');
+  expect(todoW).toBeGreaterThan(2 * await width(admin, '.column:has(#doing)'));
+  expect(todoW).toBeGreaterThan(2 * await width(admin, '.column:has(#done)'));
+  const [a, b] = await admin.locator('#todo .card').evaluateAll((cards) => cards.slice(0, 2).map((c) => c.getBoundingClientRect().top));
+  expect(Math.abs(a - b)).toBeLessThan(2);
+  // Board while voting: only the list with topics in it
+  await expect(board.locator('#colTodo')).toBeVisible();
+  await expect(board.locator('#colDoing')).toBeHidden();
+  await expect(board.locator('#colDone')).toBeHidden();
+
+  // Board while discussing: the banner shows the topic, so no Discussing column repeats it
+  await step(admin, 'Discuss the top topic');
+  await expect(board.locator('#currentTopic')).toHaveText(long);
+  await expect(board.locator('#colDoing')).toBeHidden();
+  await step(admin, 'Next topic');
+  await expect(board.locator('#colDone')).toBeVisible();
+  await expect(board.locator('#colDoing')).toBeHidden();
+  // A long finished topic reads in a few lines, not a word per line
+  const doneTitle = board.locator('#done .card .title', { hasText: long });
+  expect(await lines(doneTitle)).toBeLessThanOrEqual(4);
+  // The host keeps every column as a place to drop a card, an empty one only smaller
+  await expect(admin.locator('#done .card')).toHaveCount(1);
+  await expect(admin.locator('#doing .card')).toHaveCount(1);
+  await expect(admin.locator('.column:has(#done)')).toBeVisible();
+});

@@ -81,6 +81,13 @@ socket.on('state', (next) => {
       cols[col].appendChild(c);
     }
   }
+  // What is being talked about right now, large enough to read from the back of the room
+  const current = state.phase === 'discuss' ? state.topics.find((t) => t.id === state.currentTopicId) : null;
+  // Nothing left waiting: the finished list gets the room instead
+  document.body.classList.toggle('todo-empty', byCol.todo.length === 0 && byCol.done.length > 0);
+  // Columns with nothing to show step aside, and so does Discussing while the banner shows its topic
+  document.body.classList.toggle('hide-doing', byCol.doing.length === 0 || (!!current && byCol.doing.length === 1 && byCol.doing[0].id === current.id));
+  document.body.classList.toggle('hide-done', byCol.done.length === 0);
   // Votes change the order (most votes first): moved cards glide from where they were
   if (!Fun.reduced()) {
     for (const card of document.querySelectorAll('.columns .card[data-topic]')) {
@@ -91,8 +98,6 @@ socket.on('state', (next) => {
       if (Math.abs(dx) > 1 || Math.abs(dy) > 1) card.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 350, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
     }
   }
-  // What is being talked about right now, large enough to read from the back of the room
-  const current = state.phase === 'discuss' ? state.topics.find((t) => t.id === state.currentTopicId) : null;
   // The banner: what is being discussed, or, once it is over, a proper goodbye
   // While topics are collected or votes are cast, it tells the room what to do on their phones
   const askRoom = !state.ended && !current && (state.phase === 'create' || state.phase === 'voting') ? state.phase : null;
@@ -113,8 +118,6 @@ socket.on('state', (next) => {
     document.getElementById('heroLabel').textContent = 'Now discussing';
     if (current) document.getElementById('currentTopic').textContent = current.title;
   }
-  // Nothing left waiting: the finished list gets the room instead
-  document.body.classList.toggle('todo-empty', byCol.todo.length === 0 && byCol.done.length > 0);
   // The room's first pick gets a moment: the vote is over and this is what won
   const firstUp = current && lastTopicShown === null && drawnOnce && !state.topics.some((t) => t.column === 'done');
   if (firstUp) Fun.confetti(60);

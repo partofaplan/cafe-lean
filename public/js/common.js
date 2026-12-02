@@ -458,16 +458,17 @@ window.CafeLean = (function(){
 
   // "A similar topic already exists": the same words ignoring case, spacing, punctuation and
   // accents, or nearly the same set of words (the server's rule, see similarTitles)
-  const topicKey = (title) => String(title || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const topicKey = (title) => String(title || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/(\d)[.,:/](?=\d)/g, '$1x').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   function similarTitles(a, b){
     const x = topicKey(a); const y = topicKey(b);
     if (!x || !y) return false;
     if (x === y) return true;
     const wx = new Set(x.split(' ')); const wy = new Set(y.split(' '));
     if (wx.size < 3 || wy.size < 3) return false;
-    // Numbers carry meaning ("standup at 9" is not "standup at 10"): they must match exactly
-    const numbers = (set) => [...set].filter((w) => /\d/.test(w)).sort().join(' ');
-    if (numbers(wx) !== numbers(wy)) return false;
+    // Numbers carry meaning ("standup at 9" is not "standup at 10", "from 9 to 10" is not
+    // "from 10 to 9", "1.2" is not "2.1"): the same numbers, in the same order
+    const numbers = (key) => key.split(' ').filter((w) => /\d/.test(w)).join(' ');
+    if (numbers(x) !== numbers(y)) return false;
     let shared = 0;
     for (const w of wx) if (wy.has(w)) shared += 1;
     return shared / (wx.size + wy.size - shared) >= 0.75;

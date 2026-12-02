@@ -760,6 +760,12 @@ test('similar topic titles: same words ignoring case, spacing, punctuation and a
   assert.equal(rules.similarTitles('Pairing rota', 'Retro format'), false);
   assert.equal(rules.similarTitles('Move standup to 9am please', 'Move standup to 10am please'), false); // numbers matter
   assert.equal(rules.similarTitles('CI', 'CD'), false);
+  // Numbers with a point or colon are one number, and order matters
+  assert.equal(rules.similarTitles('Topic 1.2', 'Topic 2.1'), false);
+  assert.equal(rules.similarTitles('Upgrade the API to 1.2', 'Upgrade the API to 2.1'), false);
+  assert.equal(rules.similarTitles('Move standup from 9 to 10', 'Move standup from 10 to 9'), false);
+  assert.equal(rules.similarTitles('Standup at 9:30', 'standup at 9.30'), true);
+  assert.equal(rules.similarTitles('Upgrade the API to 1.2', 'upgrade the api to 1.2!'), true);
 });
 
 test('new meetings hide vote totals until voting ends unless told otherwise', () => {

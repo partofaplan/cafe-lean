@@ -199,7 +199,7 @@ test('P1-2: a participant is warned about a near-duplicate, and the host can mer
   const { meetingId, admin, participants: [alice, bob] } = await openMeeting(browser, request, { participants: 2 });
   await step(admin, 'Start collecting topics');
   await addTopic(alice, 'Flaky CI builds');
-  // Bob types the same thing differently: he is asked first
+  // Bob types the same thing differently: they are asked first
   await bob.locator('#topicInput').fill('  flaky ci   BUILDS! ');
   await bob.locator('#topicInput').press('Enter');
   await expect(bob.locator('#dupText')).toHaveText('A similar topic already exists: "Flaky CI builds". Add anyway?');
@@ -239,6 +239,8 @@ test('P1-2: a participant is warned about a near-duplicate, and the host can mer
   const board = await (await browser.newContext()).newPage();
   await board.goto(`/board/${meetingId}`);
   await expect(board.locator('#todo .card')).toHaveCount(2);
+  // The phone's copy of the rule agrees with the server's on numbers
+  expect(await alice.evaluate(() => [CafeLean.similarTitles('Topic 1.2', 'Topic 2.1'), CafeLean.similarTitles('Move standup from 9 to 10', 'Move standup from 10 to 9'), CafeLean.similarTitles('Standup at 9:30', 'standup at 9.30')])).toEqual([false, false, true]);
 });
 
 test('P1-3: no per-topic Discuss button while topics are collected or voted on', async ({ browser, request }) => {

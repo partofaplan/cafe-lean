@@ -31,7 +31,7 @@ let joined = false;
 const socket = CafeLean.connect({
   role: 'admin',
   getToken: () => candidateKey || activeKey,
-  onStatus: (online) => { render(); if (online && pendingTopics.length) setTimeout(sendTopics, 0); },
+  onStatus: (online) => { render(); if (online && pendingTopics.length) setTimeout(sendTopics, 0); if (online && unsavedNotes.size) setTimeout(resendNotes, 0); },
   onJoined: (res) => {
     const accepted = !!res.ok && res.role === 'admin';
     if (candidateKey) {
@@ -232,8 +232,13 @@ async function sendTopics(){
     // No connection or no answer: keep it and send it again when the connection is back
     // (the same waiting topic sent twice is added once)
     if (res.error === 'unknown' || res.error === 'offline') break;
+    // A title with nothing visible in it is refused on its own; the rest still go
+    if (res.error === 'invalid_title') { pendingTopics.shift(); continue; }
+    // Anything else refuses the rest too. Nothing typed is lost: the first goes back in an empty
+    // box, and every other one is spelled out to copy.
     const refused = pendingTopics.splice(0);
-    if (!input.value.trim()) input.value = refused[0];
+    if (!input.value.trim()) input.value = refused.shift();
+    if (refused.length) toast(`Not added: ${refused.map((t) => `"${t}"`).join(', ')}`, 'error', 10000);
     break;
   }
   addingTopic = false;
@@ -403,7 +408,7 @@ function render(){
 
   currentStep = nextStep(view);
   // Screen readers hear when the step or its status changes, not every vote or second
-  const status = `${$('phaseLabel').textContent}. Next: ${currentStep.label}`;
+  const status = `${$('phaseLabel').textContent}${view.paused ? ' (paused)' : ''}. Next: ${currentStep.label}`;
   if ($('liveStatus').textContent !== status) $('liveStatus').textContent = status;
   $('nextHint').textContent = currentStep.hint;
   $('nextHint').classList.toggle('urgent', !!currentStep.urgent);
@@ -563,23 +568,51 @@ let dialogTopic = null;
 let saved = { title: '', notes: '' }; // what the server has, as far as this dialog knows
 let saveTimer = null;
 let saving = Promise.resolve();
+// Edits the server has not accepted yet (no connection, say), by topic id. They are kept, shown
+// again if the dialog is reopened, and sent again when the connection is back.
+const unsavedNotes = new Map();
 function setStatus(text){ $('tStatus').textContent = text; }
+// Sends one topic's wording and notes; resolves to null when both are saved, else the error
+async function pushNotes(topicId, { title, notes }, have){
+  if (title && title !== have.title) {
+    const res = await send('edit_topic', { topicId, title });
+    if (!res.ok) return res.error || 'unknown';
+    have.title = title;
+  }
+  if (notes.trim() !== have.notes) {
+    const res = await send('set_notes', { topicId, notes });
+    if (!res.ok) return res.error || 'unknown';
+    have.notes = notes.trim();
+  }
+  return null;
+}
+function keepUnsaved(topic, draft, error){
+  // A topic deleted meanwhile has nowhere to save to; anything else is tried again later
+  if (error === 'unknown_topic') { unsavedNotes.delete(topic.id); return; }
+  unsavedNotes.set(topic.id, draft);
+  if (dialogTopic === topic) setStatus('Not saved yet. It will be saved when the connection is back.');
+  else toast(`Notes for "${draft.title || topic.title}" are not saved yet. They will be saved when the connection is back.`, 'error', 8000);
+}
+async function resendNotes(){
+  for (const [topicId, draft] of Array.from(unsavedNotes)) {
+    const topic = topicById(topicId);
+    if (!topic) { unsavedNotes.delete(topicId); continue; }
+    const error = await pushNotes(topicId, draft, { title: topic.title, notes: topic.notes || '' });
+    if (!error) { unsavedNotes.delete(topicId); toast(`Notes for "${draft.title || topic.title}" saved`, 'success', 2500); }
+    else if (error === 'unknown_topic') unsavedNotes.delete(topicId);
+    else break; // still no connection: wait for the next reconnect
+  }
+}
 function saveDraft(){
   clearTimeout(saveTimer);
   const topic = dialogTopic; if (!topic) return saving;
-  const title = $('tTitle').value.trim();
-  const notes = $('tNotes').value;
+  const draft = { title: $('tTitle').value.trim(), notes: $('tNotes').value };
   const work = async () => {
     // An emptied wording is not saved: the topic keeps the words it had
-    if (title && title !== saved.title) {
-      const res = await send('edit_topic', { topicId: topic.id, title });
-      if (res.ok) saved.title = title; else return setStatus('Not saved');
-    }
-    if (notes.trim() !== saved.notes) {
-      const res = await send('set_notes', { topicId: topic.id, notes });
-      if (res.ok) saved.notes = notes.trim(); else return setStatus('Not saved');
-    }
-    if (dialogTopic === topic) setStatus(title ? 'Saved' : 'The wording cannot be empty');
+    const error = await pushNotes(topic.id, draft, saved);
+    if (error) return keepUnsaved(topic, draft, error);
+    unsavedNotes.delete(topic.id);
+    if (dialogTopic === topic) setStatus(draft.title ? 'Saved' : 'The wording cannot be empty');
   };
   saving = saving.then(work, work);
   return saving;
@@ -590,9 +623,11 @@ const topicDialog = CafeLean.dialog($('topicOverlay'), {
 function openTopicDialog(topic){
   dialogTopic = topic;
   saved = { title: topic.title, notes: topic.notes || '' };
-  $('tTitle').value = topic.title;
-  $('tNotes').value = topic.notes || '';
-  setStatus('');
+  // What was typed but never reached the server comes back, not the older saved text
+  const draft = unsavedNotes.get(topic.id);
+  $('tTitle').value = draft && draft.title ? draft.title : topic.title;
+  $('tNotes').value = draft ? draft.notes : (topic.notes || '');
+  setStatus(draft ? 'Not saved yet. It will be saved when the connection is back.' : '');
   topicDialog.open($('tNotes'));
 }
 for (const field of [$('tTitle'), $('tNotes')]) {

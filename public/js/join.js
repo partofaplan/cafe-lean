@@ -93,11 +93,14 @@ async function sendPending(){
       showTopicError('Not sent yet. It will be added when the connection is back.');
       break;
     }
-    // Refused: nothing still queued behind it is sent either. The first goes back in the box.
+    // A title with nothing visible in it is refused on its own; the rest still go
+    if (res.error === 'invalid_title') { pending.shift(); showTopicError(errorText(res.error)); continue; }
+    // Anything else (time is up, a limit) refuses the rest too. Nothing typed is lost: the first
+    // goes back in an empty box, and every other one is spelled out under it to copy.
     const refused = pending.splice(0);
-    if (!topicInput.value.trim()) topicInput.value = refused[0];
-    const more = refused.length > 1 ? ` (${refused.length - 1} more not added)` : '';
-    showTopicError(`${errorText(res.error)}${more}`);
+    if (!topicInput.value.trim()) topicInput.value = refused.shift();
+    const lost = refused.length ? ` Not added: ${refused.map((t) => `"${t}"`).join(', ')}` : '';
+    showTopicError(`${errorText(res.error)}${lost}`);
     break;
   }
   sending = false;

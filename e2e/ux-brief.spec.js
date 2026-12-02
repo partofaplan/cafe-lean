@@ -517,3 +517,44 @@ test('P2-9: an optional meeting name shows on every screen and the summary; one 
   await expect(summary.locator('#highlights')).toContainText('Most wanted');
   await expect(summary.locator('#highlights')).not.toContainText('Longest chat');
 });
+
+test('review: notes typed with no connection are kept, shown again, and saved when it is back', async ({ browser, request }) => {
+  const { meetingId, admin, participants: [alice] } = await openMeeting(browser, request);
+  await step(admin, 'Start collecting topics');
+  await addTopic(alice, 'Office move');
+  await admin.locator('#todo .card').getByRole('button', { name: /^Notes: / }).click();
+  await admin.context().setOffline(true);
+  await admin.locator('#tNotes').fill('Decided: move in March');
+  await admin.keyboard.press('Escape');
+  await expect(admin.locator('.toast.error').last()).toContainText('not saved yet', { timeout: 15_000 });
+  // Reopened, it shows what was typed, not the older saved text
+  await admin.locator('#todo .card').getByRole('button', { name: /^Notes: / }).click();
+  await expect(admin.locator('#tNotes')).toHaveValue('Decided: move in March');
+  await admin.keyboard.press('Escape');
+  await admin.context().setOffline(false);
+  const board = await (await browser.newContext()).newPage();
+  await board.goto(`/board/${meetingId}`);
+  await expect(board.locator('#todo .card .notes')).toHaveText('Decided: move in March', { timeout: 40_000 });
+});
+
+test('review: when the server refuses a queued topic, every unsent title stays on screen', async ({ browser, request }) => {
+  const { admin, participants: [alice] } = await openMeeting(browser, request);
+  await step(admin, 'Start collecting topics');
+  await expect(alice.locator('#phaseLabel')).toHaveText('Collecting topics');
+  // Thirteen sent at once; ten is the limit per person
+  await alice.evaluate(() => {
+    const input = document.getElementById('topicInput');
+    const form = document.getElementById('createForm');
+    for (let i = 1; i <= 13; i++) { input.value = `Idea ${i}`; form.requestSubmit(); }
+  });
+  await expect(admin.locator('#todo .card')).toHaveCount(10);
+  await expect(alice.locator('#topicInput')).toHaveValue('Idea 11');
+  await expect(alice.locator('#topicError')).toContainText('Not added: "Idea 12", "Idea 13"');
+});
+
+test('review: the host screen reader hears that the meeting is paused', async ({ browser, request }) => {
+  const { admin } = await openMeeting(browser, request);
+  await step(admin, 'Start collecting topics');
+  await admin.locator('#pauseResume').click();
+  await expect(admin.locator('#liveStatus')).toContainText('(paused)');
+});

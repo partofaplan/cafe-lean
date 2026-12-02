@@ -54,6 +54,12 @@ test('keyboard focus is never lost or hidden on the participant screen', async (
   for (let i = 1; i <= 8; i += 1) await addTopic(page, `Topic ${i} with a fairly long title that wraps onto a second line`);
   await step(admin, 'Start voting');
 
+  // (adding a topic glides the page to it: let the last glide finish before walking the focus)
+  await expect.poll(async () => {
+    const before = await page.evaluate(() => window.scrollY);
+    await page.waitForTimeout(250);
+    return (await page.evaluate(() => window.scrollY)) === before;
+  }).toBe(true);
   // Tabbing backwards up a scrolled list never leaves the focused button under the sticky bar
   await page.locator('#list .item').last().locator('.vote-arrow.up').focus();
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);

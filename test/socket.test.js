@@ -849,3 +849,95 @@ test('people can use their own name instead of the nickname', async (t) => {
   app.flush();
   assert.equal(require('fs').readFileSync(require('path').join(app.dataDir, 'state.json'), 'utf8').includes('Secret Name'), false);
 });
+
+test('the host has a ballot too', async (t) => {
+  const app = await startApp();
+  t.after(() => app.stop());
+  const joinHost = async (m, cookie) => {
+    const socket = app.connect(cookie ? { extraHeaders: { cookie } } : {});
+    assert.deepEqual(await call(socket, 'join', { meetingId: m.meetingId, role: 'admin', adminToken: m.adminToken }), { ok: true, role: 'admin' });
+    return socket;
+  };
+
+  await t.test('the host votes within the same limit as everyone, and is not counted as a participant', async () => {
+    const { m, admin, p, startPhase, addTopic } = await setup(app, 'HOSTV1');
+    const host = await joinHost(m);
+    const ballot = await votesWhere(host, (v) => v.max === 3);
+    assert.deepEqual(ballot.topicCounts, {});
+    await startPhase('create');
+    const a = (await addTopic('A')).id;
+    const b = (await addTopic('B')).id;
+    await startPhase('voting');
+    assert.deepEqual(await call(host, 'vote', { meetingId: m.meetingId, topicId: a }), { ok: true });
+    assert.deepEqual(await call(host, 'vote', { meetingId: m.meetingId, topicId: a }), { ok: true });
+    assert.deepEqual(await call(host, 'vote', { meetingId: m.meetingId, topicId: b }), { ok: true });
+    assert.deepEqual(await call(host, 'vote', { meetingId: m.meetingId, topicId: b }), { ok: false, error: 'no_votes_left' });
+    assert.deepEqual((await votesWhere(host, (v) => v.topicCounts[a] === 2 && v.topicCounts[b] === 1)).topicCounts, { [a]: 2, [b]: 1 });
+    assert.deepEqual(await call(host, 'unvote', { meetingId: m.meetingId, topicId: a }), { ok: true });
+    const state = await stateWhere(admin, (s) => s.totals.votesCast === 2);
+    assert.equal(state.totals.voters, 1); // one person has voted: the host
+    assert.equal(state.totals.participants, 1); // still only the one participant
+    assert.deepEqual(state.people, []);
+    // The participant's own ballot is untouched
+    assert.deepEqual(await call(p, 'vote', { meetingId: m.meetingId, topicId: b }), { ok: true });
+    assert.equal((await stateWhere(admin, (s) => s.totals.voters === 2)).totals.votesCast, 3);
+    // The host leaving does not take a participant off the count
+    host.close();
+    await sleep(150);
+    assert.equal(admin.lastState.totals.participants, 1);
+  });
+
+  await t.test('the ballot goes with the role: every device the host uses shows and spends the same votes', async () => {
+    const { m, admin, startPhase, addTopic } = await setup(app, 'HOSTV2');
+    const laptop = await joinHost(m);
+    const phone = await joinHost(m, await app.participantCookie(m.meetingId)); // another device, cookie or not
+    await startPhase('create');
+    const a = (await addTopic('A')).id;
+    await startPhase('voting');
+    for (const socket of [laptop, phone, laptop]) assert.deepEqual(await call(socket, 'vote', { meetingId: m.meetingId, topicId: a }), { ok: true });
+    assert.deepEqual(await call(phone, 'vote', { meetingId: m.meetingId, topicId: a }), { ok: false, error: 'no_votes_left' });
+    assert.equal((await stateWhere(admin, (s) => s.totals.votesCast === 3)).totals.voters, 1);
+    // Both devices see the same three votes
+    assert.equal((await votesWhere(phone, (v) => v.topicCounts[a] === 3)).topicCounts[a], 3);
+    assert.equal((await votesWhere(laptop, (v) => v.topicCounts[a] === 3)).topicCounts[a], 3);
+  });
+
+  await t.test('a host is still not a participant for names or the time-up question; a wrong key gets no ballot', async () => {
+    const { m, startPhase, addTopic } = await setup(app, 'HOSTV3');
+    const host = await joinHost(m);
+    await startPhase('create');
+    const a = (await addTopic('A')).id;
+    await startPhase('voting');
+    assert.deepEqual(await call(host, 'set_name', { meetingId: m.meetingId, name: 'Boss' }), { ok: false, error: 'not_participant' });
+    assert.deepEqual(await call(host, 'continue_vote', { meetingId: m.meetingId, choice: 'up' }), { ok: false, error: 'not_participant' });
+    const impostor = app.connect();
+    assert.deepEqual(await call(impostor, 'join', { meetingId: m.meetingId, role: 'admin', adminToken: 'wrong' }), { ok: true, role: 'viewer' });
+    assert.equal(await noEvent(impostor, 'your_votes'), true);
+    assert.deepEqual(await call(impostor, 'vote', { meetingId: m.meetingId, topicId: a }), { ok: false, error: 'not_participant' });
+  });
+
+  await t.test('switching roles on one connection never leaves a ballot or a count behind', async () => {
+    const { m, admin } = await setup(app, 'HOSTV4');
+    const cookie = await app.participantCookie(m.meetingId);
+    const socket = app.connect({ extraHeaders: { cookie } });
+    assert.equal((await call(socket, 'join', { meetingId: m.meetingId, role: 'participant' })).role, 'participant');
+    await stateWhere(admin, (s) => s.totals.participants === 2);
+    // The same connection signs in as host: it stops counting as a participant
+    assert.equal((await call(socket, 'join', { meetingId: m.meetingId, role: 'admin', adminToken: m.adminToken })).role, 'admin');
+    await stateWhere(admin, (s) => s.totals.participants === 1);
+    assert.deepEqual(await call(socket, 'set_name', { meetingId: m.meetingId, name: 'X' }), { ok: false, error: 'not_participant' });
+    // ...and then only watches: no ballot at all
+    assert.equal((await call(socket, 'join', { meetingId: m.meetingId, role: 'viewer' })).role, 'viewer');
+    assert.deepEqual(await call(socket, 'vote', { meetingId: m.meetingId, topicId: 'x' }), { ok: false, error: 'not_participant' });
+    assert.equal(admin.lastState.totals.participants, 1);
+  });
+
+  await t.test('the host page does not hand out identities, and is never rate limited', async () => {
+    const m = await app.createMeeting('HOSTV5');
+    for (let i = 0; i < 5; i += 1) {
+      const res = await app.api('GET', `/admin/${m.meetingId}`);
+      assert.equal(res.status, 200);
+      assert.deepEqual(res.headers.getSetCookie(), []);
+    }
+  });
+});

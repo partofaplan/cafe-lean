@@ -328,6 +328,9 @@ function createApp(options = {}) {
   // derived from it on the server (see participantIdFor), so there is one small cookie no
   // matter how many meetings someone attends.
   const BROWSER_COOKIE = 'clid';
+  // Stands in for a browser id when working out the host's ballot. Real browser ids are random
+  // and signed, so no participant can ever land on it.
+  const HOST_BALLOT = 'host-ballot';
   function browserFromCookies(header) {
     for (const value of cookieValues(header, BROWSER_COOKIE)) {
       const browserId = verifyBrowser(secret, value);
@@ -416,12 +419,16 @@ function createApp(options = {}) {
     const browserId = browserFromCookies(socket.handshake.headers.cookie);
     // What this connection is allowed to do. Set only by a successful `join`. It holds the
     // meeting object itself: if that meeting is removed and its code reused, the session is void.
-    const session = { meeting: null, participantId: null, isAdmin: false };
+    // `participantId` is the ballot this connection votes with. A participant's comes from
+    // their browser; the host has one of their own that goes with the role, so it is the same
+    // ballot on every device they run the meeting from. `counted` is true only for people who
+    // joined as participants: they are the ones shown and counted as taking part.
+    const session = { meeting: null, participantId: null, isAdmin: false, counted: false };
     let strikes = 0;
 
     // Registers a handler that can never throw into the server: payloads are checked,
     // the caller's role is enforced, and the outcome is returned through the ack.
-    function handle(event, { admin = false, participant = false, joined = true }, fn) {
+    function handle(event, { admin = false, participant = false, ballot = false, joined = true }, fn) {
       socket.on(event, (...args) => {
         const last = args[args.length - 1];
         const ack = typeof last === 'function' ? last : null;
@@ -439,7 +446,8 @@ function createApp(options = {}) {
             meeting = session.meeting && meetings.get(session.meeting.id) === session.meeting ? session.meeting : null;
             if (!meeting) return reply(fail('not_joined'));
             if (admin && !session.isAdmin) return reply(fail('not_authorized'));
-            if (participant && !session.participantId) return reply(fail('not_participant'));
+            if (participant && !session.counted) return reply(fail('not_participant'));
+            if (ballot && !session.participantId) return reply(fail('not_participant'));
           }
           reply(fn(payload, meeting) || { ok: true });
         } catch (e) {
@@ -472,10 +480,10 @@ function createApp(options = {}) {
       socket.leave(previous.id);
       if (session.participantId) socket.leave(participantRoom(previous, session.participantId));
       const stillThere = meetings.get(previous.id) === previous;
-      if (session.participantId && stillThere && trackParticipant(previous.id, session.participantId, -1)) {
+      if (session.counted && stillThere && trackParticipant(previous.id, session.participantId, -1)) {
         broadcast(previous);
       }
-      session.meeting = null; session.participantId = null; session.isAdmin = false;
+      session.meeting = null; session.participantId = null; session.isAdmin = false; session.counted = false;
     }
 
     // Client joins a meeting room. Roles are granted here and nowhere else:
@@ -495,9 +503,16 @@ function createApp(options = {}) {
       session.meeting = meeting;
       let role = 'viewer';
       if (payload.role === 'admin') {
-        if (tokenMatches(payload.adminToken, meeting.adminTokenHash)) { session.isAdmin = true; role = 'admin'; }
+        if (tokenMatches(payload.adminToken, meeting.adminTokenHash)) {
+          session.isAdmin = true; role = 'admin';
+          // The host votes like anyone else, with the host's one ballot: moving to a phone
+          // mid-meeting shows the same votes, not a fresh set. They are the host, though, not
+          // one of the people counted and listed as taking part.
+          session.participantId = participantIdFor(secret, meeting, HOST_BALLOT);
+        }
       } else if (payload.role === 'participant' && browserId) {
         session.participantId = participantIdFor(secret, meeting, browserId);
+        session.counted = true;
         role = 'participant';
       }
       socket.join(meetingId);
@@ -505,6 +520,8 @@ function createApp(options = {}) {
       if (session.participantId) {
         socket.join(participantRoom(meeting, session.participantId));
         socket.emit('your_votes', privateView(meeting, session.participantId));
+      }
+      if (session.counted) {
         const firstVisit = noteJoined(meeting, session.participantId);
         if (trackParticipant(meetingId, session.participantId, 1) || firstVisit) broadcast(meeting);
       }
@@ -564,13 +581,13 @@ function createApp(options = {}) {
       return result;
     });
 
-    handle('vote', { participant: true }, (payload, meeting) => {
+    handle('vote', { ballot: true }, (payload, meeting) => {
       const result = commit(meeting, rules.castVote(meeting, session.participantId, payload.topicId));
       if (result.ok) sendYourVotes(meeting);
       return result;
     });
 
-    handle('unvote', { participant: true }, (payload, meeting) => {
+    handle('unvote', { ballot: true }, (payload, meeting) => {
       const result = commit(meeting, rules.removeVote(meeting, session.participantId, payload.topicId));
       if (result.ok) sendYourVotes(meeting);
       return result;

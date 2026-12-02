@@ -335,6 +335,8 @@ test('P1-6: the host header never overlaps itself, whatever the width and howeve
         await expect(label).not.toHaveAttribute('tabindex', /./);
       }
       expect(await admin.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      // One column on narrow screens: the less-used controls get the full width too
+      if (width <= 900) expect(await admin.locator('.deck-tools').evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(width - 40);
     }
   }
 
@@ -401,4 +403,15 @@ test('P1-7: the host and the board give the width to the lists that have somethi
   await expect(admin.locator('#done .card')).toHaveCount(1);
   await expect(admin.locator('#doing .card')).toHaveCount(1);
   await expect(admin.locator('.column:has(#done)')).toBeVisible();
+});
+
+test('P2-3: the host count says who is here besides the host, including nobody', async ({ browser, request }) => {
+  const { admin, participants: [alice, bob] } = await openMeeting(browser, request, { participants: 2 });
+  await expect(admin.locator('#headcount')).toHaveText('2 people + you');
+  await bob.close();
+  await expect(admin.locator('#headcount')).toHaveText('1 person + you');
+  await expect(admin.locator('#headcount')).not.toHaveClass(/alone/);
+  await alice.close();
+  await expect(admin.locator('#headcount')).toHaveText('0 people + you');
+  await expect(admin.locator('#headcount')).toHaveClass(/alone/);
 });

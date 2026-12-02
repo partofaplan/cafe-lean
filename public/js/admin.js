@@ -436,7 +436,11 @@ function render(){
   $('addMin').classList.toggle('nudge', !!view.expired); // time is up: this is how to keep going
   $('endPhase').disabled = !timerActive;
   $('voteLimit').textContent = voteLimit;
-  $('participants').textContent = (state.totals && state.totals.participants) || 0;
+  // Participants on their phones; the host is counted separately ("+ you"). Nobody else: say so plainly.
+  const here = (state.totals && state.totals.participants) || 0;
+  $('participants').textContent = here;
+  $('peopleWord').textContent = here === 1 ? 'person' : 'people';
+  $('headcount').classList.toggle('alone', here === 0);
   CafeLean.showPeople($('people'), state, 6);
   renderUndo();
   renderMyVotes(view);

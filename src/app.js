@@ -24,7 +24,10 @@ const {
 
 const ROOT = path.join(__dirname, '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
-const ID = customAlphabet('123456789ABCDEFGHJKLMNPQRSTUVWXYZ', 6);
+// Codes are read off a screen and typed on a phone: no characters that look alike
+// (0/O, 1/I/L, 2/Z, 5/S, 8/B). 25 characters, six long: about 244 million codes.
+const CODE_ALPHABET = '34679ACDEFGHJKMNPQRTUVWXY';
+const ID = customAlphabet(CODE_ALPHABET, 6);
 const TOPIC_ID = customAlphabet('0123456789abcdefghijklmnopqrstuvwxyz', 10);
 const MEETING_ID_RE = /^[A-Z0-9]{4,12}$/;
 const QR_LIBRARY = require.resolve('qrcode-generator');
@@ -788,4 +791,4 @@ function createApp(options = {}) {
   return { app, server, io, meetings, config, limits, sweepExpired, hasTimer, flush, close };
 }
 
-module.exports = { createApp, configFromEnv, limitsFromEnv, trustProxyFromEnv, normalizeMeetingId };
+module.exports = { createApp, configFromEnv, limitsFromEnv, trustProxyFromEnv, normalizeMeetingId, newMeetingCode: () => ID() };

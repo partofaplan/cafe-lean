@@ -363,7 +363,10 @@ function createApp(options = {}) {
     res.sendFile(path.join(PUBLIC_DIR, 'join.html'));
   });
 
+  // A person who followed a bad link gets a page that helps them on; anything else a plain answer
   app.use((req, res) => {
+    const forPeople = (req.method === 'GET' || req.method === 'HEAD') && !req.path.startsWith('/api/') && req.accepts(['text/plain', 'html']) === 'html';
+    if (forPeople) return res.status(404).sendFile(path.join(PUBLIC_DIR, '404.html'));
     res.status(404).type('text/plain').send('Not found');
   });
 

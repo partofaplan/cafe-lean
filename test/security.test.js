@@ -572,4 +572,17 @@ test('http hardening', async (t) => {
     assert.equal(res.status, 404);
     assert.equal(await res.text(), 'Not found');
   });
+
+  await t.test('a browser that follows a bad link gets a friendly 404 page with a way on', async () => {
+    const res = await fetch(`${app.url}/no-such-page`, { headers: { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' } });
+    assert.equal(res.status, 404);
+    assert.match(res.headers.get('content-type'), /text\/html/);
+    const html = await res.text();
+    assert.match(html, /id="joinForm"/);
+    assert.match(html, /href="\/"/);
+    // An API path stays plain even for a browser
+    const api = await fetch(`${app.url}/api/nope`, { headers: { accept: 'text/html' } });
+    assert.equal(api.status, 404);
+    assert.equal(await api.text(), 'Not found');
+  });
 });

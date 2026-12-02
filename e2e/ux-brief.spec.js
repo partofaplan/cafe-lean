@@ -450,3 +450,18 @@ test('P2-5: on a phone the sharing buttons in the host header still say what the
   await expect(admin.locator('#openBoard .btn-short')).toBeHidden();
   await expect(admin.locator('#openBoard .btn-label')).toBeVisible();
 });
+
+test('P2-7: a bad link lands on a friendly page that can still get you into a meeting', async ({ browser, request }) => {
+  const { meetingId } = await openMeeting(browser, request);
+  const page = await (await browser.newContext()).newPage();
+  const res = await page.goto('/no-such-page');
+  expect(res.status()).toBe(404);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('not on the menu');
+  await expect(page.getByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', '/');
+  await page.locator('#joinCode').fill('NOPE99');
+  await page.locator('#joinBtn').click();
+  await expect(page.locator('#joinError')).toContainText('There is no meeting with the code NOPE99');
+  await page.locator('#joinCode').fill(meetingId.toLowerCase());
+  await page.locator('#joinBtn').click();
+  await expect(page).toHaveURL(new RegExp(`/join/${meetingId}$`));
+});

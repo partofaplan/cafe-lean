@@ -538,6 +538,8 @@ body.dialog-open { overflow: hidden; } /* the page behind a dialog does not scro
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 kbd { padding: 1px 7px; border: 2px solid var(--outline); border-bottom-width: 3px; border-radius: 7px; background: var(--surface); font: 600 0.8125rem/1.4 var(--font-display); }
 
+/* Messages appear at the bottom, except on pages whose main button lives down there: at the top */
+.page-setup #toastHost, .page-landing #toastHost { top: 12px; bottom: auto; }
 #toastHost { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 200; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 body:has(.react-bar:not([hidden])) #toastHost { bottom: 84px; }
 .toast { max-width: min(440px, 100%); overflow-wrap: anywhere; padding: 12px 18px; border-radius: 999px; background: var(--text); color: var(--bg); font: 600 1rem/1.3 var(--font-display); border: var(--bw) solid var(--outline); box-shadow: var(--shadow-1); transition: opacity 0.3s, transform 0.3s; pointer-events: auto; }
@@ -601,6 +603,11 @@ details.more-options > summary { cursor: pointer; color: var(--link); font: 600 
 .settings-fold[open] > summary { margin-bottom: 8px; }
 .settings-fold #settingsSummary { font: 400 0.9375rem/1.3 var(--font); }
 .settings-fold[open] #settingsSummary { display: none; }
+.saved-note { font: 600 0.875rem/1.3 var(--font-display); color: var(--success); }
+.saved-note:empty { display: none; }
+.field { flex-wrap: wrap; }
+.field-error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 0.9375rem; font-weight: 600; text-align: right; }
+input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 2px var(--danger); }
 .ready-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .mini-steps { list-style: none; padding: 0 !important; margin: 12px 0 14px !important; display: grid; gap: 10px; }
 .mini-steps li { display: flex; align-items: center; gap: 12px; margin: 0 !important; padding: 10px 12px; border: 2px solid var(--outline); border-radius: 12px; background: var(--note-0); font-size: 1.0625rem; }

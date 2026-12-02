@@ -177,3 +177,20 @@ test('P0-6: ending in the middle of a topic marks it partly discussed, everywher
   await admin.locator('#done .card', { hasText: 'Cut short' }).getByRole('button', { name: /^Reopen: / }).click();
   await expect(admin.locator('#todo .card', { hasText: 'Cut short' })).not.toHaveClass(/partly/);
 });
+
+test('P1-1: on the setup page a message never covers the main buttons', async ({ browser, request }) => {
+  const { meetingId, admin } = await openMeeting(browser, request);
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    const setup = await (await browser.newContext({ viewport })).newPage();
+    await setup.context().addInitScript(([id, token]) => localStorage.setItem(`adminToken:${id}`, token), [meetingId, await admin.evaluate((id) => localStorage.getItem(`adminToken:${id}`), meetingId)]);
+    await setup.goto(`/setup/${meetingId}`);
+    await setup.locator('#startCreate').scrollIntoViewIfNeeded();
+    await setup.locator('#copyJoin').click(); // shows a message
+    const toastBox = await setup.locator('.toast').first().boundingBox();
+    for (const id of ['#startCreate', '#openAdmin']) {
+      const button = await setup.locator(id).boundingBox();
+      const overlaps = !(toastBox.y + toastBox.height <= button.y || button.y + button.height <= toastBox.y || toastBox.x + toastBox.width <= button.x || button.x + button.width <= toastBox.x);
+      expect(overlaps, `message over ${id} at ${viewport.width}px`).toBe(false);
+    }
+  }
+});

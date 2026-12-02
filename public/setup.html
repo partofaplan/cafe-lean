@@ -59,28 +59,32 @@
         </ol>
       </section>
       <details id="settingsDetails" class="card settings-fold">
-        <summary><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#settings"></use></svg><span id="settingsTitle">Timers and votes</span><span id="settingsSummary" class="muted small"></span></summary>
+        <summary><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#settings"></use></svg><span id="settingsTitle">Timers and votes</span><span id="settingsSummary" class="muted small"></span><span id="settingsSaved" class="saved-note" role="status"></span></summary>
         <div class="field">
           <label class="field-text" for="durCreate">Collecting topics</label>
-          <div class="field-control"><input id="durCreate" type="number" inputmode="numeric" min="1" max="60" value="5" /><span class="muted">min</span></div>
+          <div class="field-control"><input id="durCreate" type="number" inputmode="numeric" min="1" max="60" value="5" aria-describedby="durCreateError" /><span class="muted">min</span></div>
+          <p id="durCreateError" class="field-error" hidden></p>
         </div>
         <div class="field">
           <label class="field-text" for="durVote">Voting</label>
-          <div class="field-control"><input id="durVote" type="number" inputmode="numeric" min="1" max="60" value="3" /><span class="muted">min</span></div>
+          <div class="field-control"><input id="durVote" type="number" inputmode="numeric" min="1" max="60" value="3" aria-describedby="durVoteError" /><span class="muted">min</span></div>
+          <p id="durVoteError" class="field-error" hidden></p>
         </div>
         <div class="field">
           <label class="field-text" for="durDiscuss">Discussing each topic</label>
-          <div class="field-control"><input id="durDiscuss" type="number" inputmode="numeric" min="1" max="60" value="5" /><span class="muted">min</span></div>
+          <div class="field-control"><input id="durDiscuss" type="number" inputmode="numeric" min="1" max="60" value="5" aria-describedby="durDiscussError" /><span class="muted">min</span></div>
+          <p id="durDiscussError" class="field-error" hidden></p>
         </div>
         <div class="field">
           <label class="field-text" for="voteLimit">Votes per person</label>
-          <div class="field-control"><input id="voteLimit" type="number" inputmode="numeric" min="1" max="10" value="3" /><span class="muted">votes</span></div>
+          <div class="field-control"><input id="voteLimit" type="number" inputmode="numeric" min="1" max="10" value="3" aria-describedby="voteLimitError" /><span class="muted">votes</span></div>
+          <p id="voteLimitError" class="field-error" hidden></p>
         </div>
         <label class="check">
           <input id="hideVotes" type="checkbox" />
           <span>Hide vote totals until voting ends</span>
         </label>
-        <div class="row"><button id="saveDur" class="btn btn-sm" type="button">Save settings</button></div>
+        <p class="hint">Changes save as you make them.</p>
       </details>
       <div class="ready-row">
         <button id="startCreate" class="btn btn-primary btn-lg" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#play"></use></svg>Start collecting topics</button>

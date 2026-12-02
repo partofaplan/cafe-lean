@@ -43,7 +43,6 @@ const durVote = document.getElementById('durVote');
 const durDiscuss = document.getElementById('durDiscuss');
 const voteLimitInput = document.getElementById('voteLimit');
 const hideVotesInput = document.getElementById('hideVotes');
-const saveBtn = document.getElementById('saveDur');
 const startBtn = document.getElementById('startCreate');
 const openAdminBtn = document.getElementById('openAdmin');
 const viewOnly = document.getElementById('viewOnly');
@@ -56,7 +55,7 @@ const socket = CafeLean.connect({
   onJoined: (res) => {
     isFacilitator = !!res.ok && res.role === 'admin';
     viewOnly.hidden = isFacilitator;
-    saveBtn.disabled = !isFacilitator;
+    for (const input of [durCreate, durVote, durDiscuss, voteLimitInput, hideVotesInput]) input.disabled = !isFacilitator;
     startBtn.disabled = !isFacilitator;
     document.getElementById('copyAdminLink').disabled = !isFacilitator;
     openAdminBtn.disabled = false;
@@ -70,28 +69,44 @@ function showSummary(){
   const votes = Number(voteLimitInput.value) || 0;
   document.getElementById('settingsSummary').textContent = `Topics ${durCreate.value} · Voting ${durVote.value} · Each topic ${durDiscuss.value} min · ${plural(votes, 'vote')} each`;
 }
-for (const input of [durCreate, durVote, durDiscuss, voteLimitInput, hideVotesInput]) {
-  input.addEventListener('input', () => { edited = true; showSummary(); });
+// Settings save themselves: a moment after a change, when every value is valid. A value that is
+// not is explained under its own field (all of them at once), and nothing is sent until fixed.
+const FIELDS = [[durCreate, 60], [durVote, 60], [durDiscuss, 60], [voteLimitInput, 10]];
+function checkField(input, max){
+  const n = Number(input.value);
+  const bad = input.value.trim() === '' || !Number.isInteger(n) || n < 1 || n > max;
+  const error = document.getElementById(`${input.id}Error`);
+  error.textContent = bad ? `Enter a whole number from 1 to ${max}.` : '';
+  error.hidden = !bad;
+  if (bad) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+  return !bad;
 }
-
-const FIELDS = [
-  [durCreate, 'the time for collecting topics', 60],
-  [durVote, 'the voting time', 60],
-  [durDiscuss, 'the discussion time', 60],
-  [voteLimitInput, 'votes per participant', 10],
-];
-// Catches empty or out-of-range numbers before anything is sent.
+// Checks every field; returns the first one that is wrong (or null)
 function invalidField(){
-  for (const [input, name, max] of FIELDS) {
-    const n = Number(input.value);
-    if (input.value.trim() === '' || !Number.isInteger(n) || n < 1 || n > max) {
-      toast(`Enter a whole number from 1 to ${max} for ${name}.`, 'error', 5000);
-      document.getElementById('settingsDetails').open = true; // the field may be folded away
-      input.focus();
-      return true;
-    }
+  let first = null;
+  for (const [input, max] of FIELDS) if (!checkField(input, max) && !first) first = input;
+  if (first) {
+    document.getElementById('settingsDetails').open = true; // the field may be folded away
+    first.focus();
   }
-  return false;
+  return first;
+}
+let autosaveTimer = null;
+const savedNote = document.getElementById('settingsSaved');
+for (const input of [durCreate, durVote, durDiscuss, voteLimitInput, hideVotesInput]) {
+  input.addEventListener('input', () => {
+    edited = true;
+    showSummary();
+    const field = FIELDS.find(([f]) => f === input);
+    if (field) checkField(field[0], field[1]);
+    savedNote.textContent = '';
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(autosave, 600);
+  });
+}
+async function autosave(){
+  if (!isFacilitator || FIELDS.some(([input, max]) => !checkField(input, max))) return;
+  if (await saveSettings({ quiet: true })) savedNote.textContent = 'Saved';
 }
 
 let lastState = null;
@@ -109,8 +124,9 @@ function showState(state){
 }
 
 // Saves every setting on the page. Resolves true when the server accepted them all.
-async function saveSettings(){
-  if (invalidField()) return false;
+async function saveSettings({ quiet = false } = {}){
+  clearTimeout(autosaveTimer);
+  if (quiet ? FIELDS.some(([input, max]) => !checkField(input, max)) : invalidField()) return false;
   const durations = await CafeLean.send(socket, 'set_durations', { create: durCreate.value, voting: durVote.value, discuss: durDiscuss.value });
   if (!durations.ok) return false;
   const votes = await CafeLean.send(socket, 'set_vote_limit', { maxVotes: voteLimitInput.value });
@@ -122,9 +138,6 @@ async function saveSettings(){
   return true;
 }
 
-saveBtn.onclick = async () => {
-  if (await saveSettings()) toast('Saved settings', 'success');
-};
 startBtn.onclick = async () => {
   hideAdminQr();
   startBtn.disabled = true;

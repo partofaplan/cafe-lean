@@ -362,7 +362,7 @@ test('setup shows the join code, keeps settings folded with their values, and un
   await expect(fold.locator('summary')).toContainText('Each topic 12 min');
   // Starting with a bad value opens the fold and puts the cursor in the field
   await setup.locator('#startCreate').click();
-  await expect(setup.locator('.toast.error')).toContainText('votes per participant');
+  await expect(setup.locator('#voteLimitError')).toHaveText('Enter a whole number from 1 to 10.');
   await expect(fold).toHaveAttribute('open', '');
   await expect(setup.locator('#voteLimit')).toBeFocused();
   await expect(setup).toHaveURL(new RegExp(`/setup/${meetingId}$`));
